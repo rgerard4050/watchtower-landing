@@ -2,8 +2,9 @@
 
 const { randomUUID } = require('node:crypto');
 const { AppError } = require('../server/errors');
+const { getLedger, recordPaidCorrection, recordVerifiedReferral } = require('../server/earn-rule');
 const { runMorrowPreflight } = require('../server/morrow-preflight');
-const { claimCheckout, completeCheckout, paymentMode, releaseCheckout } = require('../server/stripe-payments');
+const { PILOT_PRICE_CENTS, claimCheckout, completeCheckout, paymentMode, releaseCheckout } = require('../server/stripe-payments');
 const { normalizeReviewRequest } = require('../server/validation');
 
 function parseBody(value) {
@@ -26,7 +27,7 @@ module.exports = async function reviewHandler(req, res) {
   let claimedSessionId = '';
   try {
     const input = normalizeReviewRequest(parseBody(req.body));
-    await claimCheckout(input.sessionId, {
+    const claimed = await claimCheckout(input.sessionId, {
       key: process.env.STRIPE_SECRET_KEY,
       mode,
       requestId,
@@ -38,12 +39,39 @@ module.exports = async function reviewHandler(req, res) {
       mode,
       requestId,
     });
+    let earn = null;
+    try {
+      const metadata = claimed.metadata || {};
+      const grossCents = Number.isInteger(claimed.amount_total) ? claimed.amount_total : PILOT_PRICE_CENTS;
+      const feeCents = Number.parseInt(metadata.fee_cents, 10);
+      earn = recordPaidCorrection({
+        paymentId: input.sessionId,
+        paymentIntent: typeof claimed.payment_intent === 'string' ? claimed.payment_intent : '',
+        requestId,
+        grossCents,
+        feeCents: Number.isInteger(feeCents) ? feeCents : 0,
+      }, getLedger());
+      const referralId = metadata.referral_status === 'verified'
+        ? (metadata.referral_id || metadata.referral_code || '')
+        : '';
+      if (referralId) {
+        recordVerifiedReferral({
+          referralId,
+          paymentId: input.sessionId,
+          referrerPlaceholder: metadata.referrer_placeholder || 'pending_referrer',
+          referredPlaceholder: metadata.referred_placeholder || 'pending_referred',
+        }, getLedger());
+      }
+    } catch (earnError) {
+      console.error('[submittal-earn] attribution failed', { requestId, error: String(earnError) });
+    }
     return res.status(200).json({
       report: result.report,
       model: result.model,
       usage: result.usage,
       request_id: requestId,
       temporary_files_deleted: result.temporaryFilesDeleted,
+      earn,
     });
   } catch (error) {
     if (claimedSessionId) {

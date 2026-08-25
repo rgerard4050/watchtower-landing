@@ -6,7 +6,9 @@ const path = require('node:path');
 
 const checkout = require('./api/checkout');
 const config = require('./api/config');
+const earn = require('./api/earn');
 const review = require('./api/review');
+const webhook = require('./api/webhook');
 const { localDemoHandler } = require('./server/local-demo');
 const PORT = Number(process.env.PORT || 4175);
 const MAX_BODY = 4_200_000;
@@ -39,15 +41,19 @@ async function readJson(request) {
 
 http.createServer(async (request, response) => {
   const pathname = new URL(request.url, `http://${request.headers.host}`).pathname;
-  if (pathname === '/api/checkout' || pathname === '/api/config' || pathname === '/api/review' || pathname === '/api/local-demo-review') {
+  if (pathname === '/api/checkout' || pathname === '/api/config' || pathname === '/api/review' || pathname === '/api/local-demo-review' || pathname === '/api/earn' || pathname === '/api/webhook') {
     try {
-      request.body = await readJson(request);
+      request.body = pathname === '/api/config' || pathname === '/api/earn' ? '' : await readJson(request);
       const handler = pathname === '/api/checkout'
         ? checkout
         : pathname === '/api/config'
           ? config
         : pathname === '/api/review'
           ? review
+        : pathname === '/api/earn'
+          ? earn
+        : pathname === '/api/webhook'
+          ? webhook
           : localDemoHandler;
       return await handler(request, responseAdapter(response));
     } catch (error) {

@@ -6,7 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "dev": "node dev-server.js",
-    "test": "node --test --test-isolation=none tests/submittal.test.js"
+    "test": "node --test --test-isolation=none tests/submittal.test.js tests/earn-rule.test.js"
   },
   "engines": {
     "node": ">=20"

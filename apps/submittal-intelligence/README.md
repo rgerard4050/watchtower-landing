@@ -52,6 +52,12 @@ is supplied. Vercel AI Gateway uses the deployment's automatic OIDC token.
   for the founding pilot, but a durable database lock is required before higher-
   volume or multi-instance processing.
 
+Earn Rule v1 is attribution only. Free diagnostics log a no-charge event. Paid
+corrections attribute 20% of net payment to the Morrow Guard Mode wallet
+`0xe0ce5435667eb48ac643fbca061061f00a4df95c` without moving funds. Verified
+referrals store placeholders only. Refunds reverse attribution. The on-page
+wallet card is read-only ETH / USDC / WTWR.
+
 `/pilot` is the contractor-facing sales page. `/` is the paid intake and working
 demonstration.
 

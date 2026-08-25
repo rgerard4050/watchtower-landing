@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { AppError } = require('./errors');
+const { getLedger, recordFreeDiagnostic } = require('./earn-rule');
 const { normalizeDemoReviewRequest } = require('./validation');
 
 function parseBody(value) {
@@ -142,11 +143,16 @@ async function localDemoHandler(req, res) {
       ];
     }
     const input = normalizeDemoReviewRequest(body);
+    const earn = recordFreeDiagnostic({
+      requestId,
+      source: body.use_sample_pair === true ? 'sample' : 'upload',
+    }, getLedger());
     return res.status(200).json({
       report: buildLocalDemoReport(input),
       model: 'LOCAL DEMO - NO AI',
       local_only: true,
       request_id: requestId,
+      earn,
     });
   } catch (error) {
     const known = error instanceof AppError;
