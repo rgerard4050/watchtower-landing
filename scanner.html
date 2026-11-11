@@ -12,6 +12,7 @@
     <meta name="apple-mobile-web-app-title" content="Watchtower">
     <script src="/pwa.js" defer></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="/supabase-browser.js"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@400;500;600;700&display=swap');
 
@@ -275,9 +276,7 @@
     <!-- Non-executable historical controller retained temporarily for review; canonical behavior is the active controller below. -->
     <script type="text/plain" id="legacy-single-scan-controller">
         // ---- Supabase (public anon key — safe to expose; scans are write-only) ----
-        const SUPABASE_URL  = "https://eypovuxuddiqgncjdpkq.supabase.co";
-        const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV5cG92dXh1ZGRpcWduY2pkcGtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5MzU1NDgsImV4cCI6MjA5ODUxMTU0OH0.JLSmCx7bZe7yIxxdXZwCWrLeyV1zAoPTXbSP24IckBY";
-        const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+        throw new Error('Archived controller is intentionally disabled; runtime configuration is required.');
 
         // A loose per-device id so you can group one person's scans later (no login needed).
         let sessionId = localStorage.getItem('wt_session');
@@ -648,9 +647,7 @@
     </script>
     <script type="text/plain" id="pre-demo-resident-controller">
     (() => {
-      const SUPABASE_URL = 'https://eypovuxuddiqgncjdpkq.supabase.co';
-      const SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJIUzI1NiIsInJlZiI6ImV5cG92dXh1ZGRpcWduY2pkcGtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5MzU1NDgsImV4cCI6MjA5ODUxMTU0OH0.JLSmCx7bZe7yIxxdXZwCWrLeyV1zAoPTXbSP24IckBY';
-      const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+      throw new Error('Archived controller is intentionally disabled; runtime configuration is required.');
       const $ = (id) => document.getElementById(id);
       const video=$('webcam'), image=$('capturedImg'), canvas=$('snapshot'), capture=$('capture-btn'), retake=$('retake-btn');
       const add=$('log-btn'), another=$('new-collection-btn'), stage=$('stage-btn'), pickup=$('pickup-btn');

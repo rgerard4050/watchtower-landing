@@ -9,7 +9,8 @@ test.beforeEach(async ({ page, context }) => {
   await context.grantPermissions(['geolocation'], { origin: 'http://127.0.0.1:4173' });
   await context.setGeolocation({ latitude: 29.1, longitude: -82.1 });
   await page.addInitScript(() => {
-    window.supabase={createClient(){return {auth:{getSession:async()=>({data:{session:{access_token:'resident-token',user:{id:'resident-user'}}}})}}}};
+    window.__supabaseCreateClientCalls=0;
+    window.supabase={createClient(){window.__supabaseCreateClientCalls+=1;return {auth:{getSession:async()=>({data:{session:{access_token:'resident-token',user:{id:'resident-user'}}}})}}}};
     window.__cameraRequests=0;
     navigator.mediaDevices={getUserMedia:async()=>{window.__cameraRequests+=1;return {};}};
     HTMLCanvasElement.prototype.getContext=()=>({drawImage(){}});
@@ -33,11 +34,20 @@ test.beforeEach(async ({ page, context }) => {
       learningRecommendations:[{moduleId:'safe_battery_handling',version:1,title:'Safe Battery Handling',objective:'Recognize batteries that must not be dismantled.',safetyClassification:'hazard_awareness',completed:learningCompleted}],championRecognition:false};
   };
   await page.route('**/npm/@supabase/supabase-js@2*', route=>route.fulfill({contentType:'text/javascript',body:'window.supabase=window.supabase||{}'}));
+  await page.route('**/api/resident?resource=config', route=>route.fulfill({json:{SUPABASE_URL:'https://example.supabase.co',SUPABASE_ANON_KEY:'anon-key'}}));
   await page.route('**/api/scan', route=>route.fulfill({json:{summary:'Copper wire and cans.',items_seen:['Copper','Aluminum'],estimated_value_low:10,estimated_value_high:40,analysis_id:'a',analysis_token:'signed',estimate_notice:'Estimated — subject to Operator verification.'}}));
   await page.route('**/api/resident-collection**', async route=>{
     const req=route.request(); const body=req.postDataJSON?.()||{};
     if(req.method()==='GET') return route.fulfill({json:state});
-    if(body.action==='add_item') { addCalls++; if(!state.items.length){state={...state,version:1,itemCount:1,estimatedResidentDollars:16,estimatedWtwr:1600,items:[{id:'item-1',capturedAt:new Date().toISOString(),summary:'Copper wire and cans.',materials:['Copper','Aluminum'],estimatedResidentDollars:16,estimatedWtwr:1600,reviewState:'proposed',evidenceId:'e1',previewUrl:null}]};} return route.fulfill({json:state}); }
+    if(body.action==='add_item') {
+      addCalls++;
+      if(!state.items.some(item=>item.clientItemId===body.clientItemId)){
+        const ordinal=state.items.length+1;
+        const item={id:`item-${ordinal}`,clientItemId:body.clientItemId,capturedAt:new Date().toISOString(),summary:'Copper wire and cans.',materials:['Copper','Aluminum'],estimatedResidentDollars:16,estimatedWtwr:1600,reviewState:'proposed',evidenceId:`e${ordinal}`,previewUrl:null};
+        state={...state,version:state.version+1,itemCount:ordinal,estimatedResidentDollars:16*ordinal,estimatedWtwr:1600*ordinal,items:[...state.items,item]};
+      }
+      return route.fulfill({json:state});
+    }
     if(body.action==='stage'){stageCalls++;state={...state,status:'staged',version:2,scanId:'scan-1'};return route.fulfill({json:state});}
     return route.fulfill({status:422,json:{error:{message:'bad'}}});
   });
@@ -54,6 +64,7 @@ test.beforeEach(async ({ page, context }) => {
 });
 
 test('requires and displays explicit Basic Resident context', async ({page})=>{
+  expect(await page.evaluate(()=>window.__supabaseCreateClientCalls)).toBe(1);
   await expect(page.locator('#residentContext')).toContainText('PERSONAL / RESIDENT');
   await expect(page.locator('#capture-btn')).toBeEnabled();
   await expect(page.locator('#xpTotal')).toHaveText('0 XP');
@@ -69,6 +80,7 @@ test('camera permission waits for an explicit resident action', async ({page})=>
 });
 
 test('new resident demo supports upload, correction, asset, transfer, buyer, and simulated sale timeline', async ({page})=>{
+  await page.unroute('**/api/resident?resource=config');
   await page.goto('/scanner.html?demo=1');
   await page.evaluate(()=>localStorage.removeItem('watchtower_resident_demo_v1'));
   await page.reload();
@@ -77,6 +89,8 @@ test('new resident demo supports upload, correction, asset, transfer, buyer, and
   await expect(page.locator('#demoLifecycle')).toBeVisible();
   await page.locator('#materialCorrection').fill('Corrected aluminum can');
   await page.locator('#confirm-material-btn').click();
+  await page.reload();
+  await expect(page.locator('#materialCorrection')).toHaveValue('Corrected aluminum can');
   await page.locator('#create-asset-btn').click();
   await page.locator('#list-asset-btn').click();
   await page.locator('#receive-asset-btn').click();
@@ -100,10 +114,16 @@ test('accepts repeated captures as durable items without browser financial math'
   await page.locator('#capture-btn').click(); await expect(page.locator('#log-btn')).toBeVisible();
   await expect(page.locator('#earnedText')).toContainText('calculated by the server');
   await page.locator('#log-btn').click();
-  await expect(page.locator('#collectionCount')).toHaveText('1');
-  await expect(page.locator('#collectionValue')).toHaveText('$16.00');
-  await expect(page.locator('#collectionWtwr')).toContainText('1,600');
-  await page.locator('#drawer-btn').click(); await expect(page.locator('#collection-ledger')).toContainText('Item item-1');
+  await page.locator('#new-collection-btn').click();
+  await page.locator('#capture-btn').click(); await expect(page.locator('#log-btn')).toBeEnabled();
+  await page.locator('#log-btn').click();
+  await expect(page.locator('#collectionCount')).toHaveText('2');
+  await expect(page.locator('#collectionValue')).toHaveText('$32.00');
+  await expect(page.locator('#collectionWtwr')).toContainText('3,200');
+  await page.locator('#drawer-btn').click();
+  await expect(page.locator('#collection-ledger')).toContainText('Item item-1');
+  await expect(page.locator('#collection-ledger')).toContainText('Item item-2');
+  expect((await page.evaluate(()=>window.testCounts())).addCalls).toBe(2);
 });
 
 test('retake changes only pending capture and keeps accepted ledger', async ({page})=>{
@@ -119,6 +139,40 @@ test('stages once then requests pickup separately and shows durable Job status',
   await expect(page.locator('#pickup-btn')).toHaveText('PICKUP REQUESTED');
   await expect(page.locator('#console')).toContainText('JOB PENDING');
   const counts=await page.evaluate(()=>window.testCounts());expect(counts.stageCalls).toBe(1);expect(counts.pickupCalls).toBe(1);
+});
+
+test('retries uncertain stage and pickup responses with stable idempotency keys', async ({page})=>{
+  await page.locator('#capture-btn').click(); await page.locator('#log-btn').click();
+
+  await page.unroute('**/api/resident-collection**');
+  const stageKeys=[];
+  await page.route('**/api/resident-collection**',route=>{
+    const body=route.request().postDataJSON();
+    stageKeys.push(body.idempotencyKey);
+    if(stageKeys.length===1)return route.fulfill({status:503,json:{error:{message:'Stage response lost.'}}});
+    return route.fulfill({json:{...collection,status:'staged',version:2,scanId:'scan-1',itemCount:1,items:[{id:'item-1',materials:['Copper']} ]}});
+  });
+  await page.locator('#stage-btn').click();
+  await expect(page.locator('#console')).toContainText('STAGE FAILED');
+  await page.locator('#stage-btn').click();
+  await expect(page.locator('#collectionStatus')).toHaveText('staged');
+  expect(stageKeys).toHaveLength(2);
+  expect(stageKeys[1]).toBe(stageKeys[0]);
+
+  await page.unroute('**/api/resident-pickup**');
+  const pickupKeys=[];
+  await page.route('**/api/resident-pickup**',route=>{
+    const body=route.request().postDataJSON();
+    pickupKeys.push(body.idempotencyKey);
+    if(pickupKeys.length===1)return route.fulfill({status:503,json:{error:{message:'Pickup response lost.'}}});
+    return route.fulfill({json:{collectionId:collection.collectionId,scanId:'scan-1',pickupRequested:true,pickupStatus:'open',job:{id:7,status:'PENDING'}}});
+  });
+  await page.locator('#pickup-btn').click();
+  await expect(page.locator('#console')).toContainText('PICKUP FAILED');
+  await page.locator('#pickup-btn').click();
+  await expect(page.locator('#pickup-btn')).toHaveText('PICKUP REQUESTED');
+  expect(pickupKeys).toHaveLength(2);
+  expect(pickupKeys[1]).toBe(pickupKeys[0]);
 });
 
 test('reload recovers the same durable collection', async ({page})=>{

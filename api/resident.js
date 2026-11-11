@@ -1,4 +1,14 @@
 const { auth, cors, fail, projectPreviews, rpc, serviceRpc, uploadEvidence, verifyAnalysis } = require('../server/resident');
+const { getBrowserSupabaseConfig } = require('../server/supabase-config');
+
+function config(req, res) {
+  if (cors(req, res, 'GET,OPTIONS')) return;
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET, OPTIONS');
+    return fail(res, 405, 'method_not_allowed', 'Method not allowed.');
+  }
+  return res.status(200).json(getBrowserSupabaseConfig());
+}
 
 async function collection(req, res) {
   if (cors(req, res)) return;
@@ -93,6 +103,7 @@ async function progression(req, res) {
 
 module.exports = async function handler(req, res) {
   const resource = String(req.query?.resource || '').toLowerCase();
+  if (resource === 'config') return config(req, res);
   if (resource === 'collection') return collection(req, res);
   if (resource === 'pickup') return pickup(req, res);
   if (resource === 'progression') return progression(req, res);

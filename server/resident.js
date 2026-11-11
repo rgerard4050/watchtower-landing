@@ -1,8 +1,11 @@
 const crypto = require('node:crypto');
+const { getSupabaseConfig } = require('./supabase-config');
 
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://eypovuxuddiqgncjdpkq.supabase.co';
-const ANON_KEY = process.env.SUPABASE_ANON_KEY;
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const {
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY: ANON_KEY,
+  SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+} = getSupabaseConfig();
 
 function cors(req, res, methods = 'GET,POST,DELETE,OPTIONS') {
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');

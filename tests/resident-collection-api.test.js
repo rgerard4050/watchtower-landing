@@ -4,6 +4,21 @@ function response(){return {headers:{},statusCode:200,setHeader(k,v){this.header
 function fresh(path){for(const dependency of [path,'../server/resident'])delete require.cache[require.resolve(dependency)];return require(path);}
 function residentRequest(overrides={}){return {query:{resource:'collection'},...overrides};}
 
+test.beforeEach(()=>{
+  process.env.SUPABASE_URL='https://example.supabase.co';
+  process.env.SUPABASE_ANON_KEY='anon';
+  process.env.SUPABASE_SERVICE_ROLE_KEY='service';
+});
+
+test('Supabase configuration fails closed and browser config exposes only public values',async()=>{
+  const {getSupabaseConfig}=require('../server/supabase-config');
+  assert.throws(()=>getSupabaseConfig({}),/SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY/);
+  const res=response();
+  await fresh('../api/resident')({method:'GET',query:{resource:'config'},headers:{}},res);
+  assert.deepEqual(Object.keys(res.body).sort(),['SUPABASE_ANON_KEY','SUPABASE_URL']);
+  assert.equal(JSON.stringify(res.body).includes('service'),false);
+});
+
 test('analysis returns a signed, expiring server reference without calculating WTWR',async()=>{
   process.env.ANTHROPIC_API_KEY='test';process.env.ANALYSIS_SIGNING_SECRET='secret';
   global.fetch=async()=>({json:async()=>({content:[{type:'text',text:JSON.stringify({summary:'Wire',estimated_value_low:2,estimated_value_high:10,items_seen:['Copper'],coaching_tip:'Separate it.',safety_warning:''})}]})});
