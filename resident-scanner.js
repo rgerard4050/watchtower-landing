@@ -55,16 +55,18 @@
     preview.style.display = 'block';
     video.style.display = 'none';
     capture.disabled = true;
-    analyze.hidden = collection?.status === 'staged';
-    analyze.disabled = false;
+    analyze.hidden = !accessToken || !collection || collection.status === 'staged';
+    analyze.disabled = !accessToken;
     saveItem.hidden = true;
     requestPickup.hidden = collection?.status !== 'staged'
       || collection.pickupRequested === true || collection.meetsMinimumOffer !== true;
     requestPickup.disabled = false;
     retake.hidden = false;
     result.hidden = true;
-    collectionPanel.hidden = false;
-    setStatus(collection?.status === 'staged'
+    collectionPanel.hidden = !collection;
+    setStatus(!accessToken
+      ? 'Photo captured on your device. Sign in to your Resident account before analysis or saving.'
+      : collection?.status === 'staged'
       ? 'Pickup photo ready. Request pickup to publish this locked collection to Drivers.'
       : 'Photo ready. Analyze it to add materials to your Resident collection.');
   }
@@ -145,9 +147,9 @@
       analyze.disabled = false;
     } finally {
       busy = false;
-      startCamera.disabled = !accessToken;
-      capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
-      fileInput.disabled = !accessToken;
+      startCamera.disabled = false;
+      capture.disabled = !video.videoWidth || !video.videoHeight;
+      fileInput.disabled = false;
       retake.disabled = false;
     }
   }
@@ -315,7 +317,7 @@
   });
 
   video.addEventListener('loadedmetadata', () => {
-    capture.disabled = !accessToken || video.videoWidth <= 0 || video.videoHeight <= 0;
+    capture.disabled = video.videoWidth <= 0 || video.videoHeight <= 0;
     if (!capture.disabled) setStatus('Camera ready.');
   });
 
@@ -369,9 +371,9 @@
     requestPickup.hidden = true;
     requestPickup.disabled = false;
     retake.hidden = true;
-    capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
+    capture.disabled = !video.videoWidth || !video.videoHeight;
     result.hidden = true;
-    collectionPanel.hidden = false;
+    collectionPanel.hidden = !collection;
     setStatus(video.srcObject ? 'Camera ready.' : 'Choose a photo or enable the camera.');
   });
 
@@ -385,10 +387,11 @@
       const { data: { session }, error } = await client.auth.getSession();
       if (error) throw error;
       if (!session) {
-        setStatus('Sign in to your Resident account before scanning.', true);
+        setStatus('You can take a photo now. Sign in to your Resident account to analyze materials and save a bucket.');
         return;
       }
       accessToken = session.access_token;
+      $('resident-auth-action').hidden = true;
       const { data: driver, error: driverError } = await client.from('drivers')
         .select('verification_status').eq('user_id', session.user.id).maybeSingle();
       if (driverError) throw driverError;
@@ -401,13 +404,21 @@
       setStatus('Ready. Scan materials into your private Resident collection.');
       client.auth.onAuthStateChange((_event, updatedSession) => {
         accessToken = updatedSession?.access_token || null;
-        startCamera.disabled = !accessToken;
-        capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
-        fileInput.disabled = !accessToken;
-        if (!accessToken) setStatus('Your session ended. Sign in again to scan.', true);
+        $('resident-auth-action').hidden = !!accessToken;
+        startCamera.disabled = false;
+        capture.disabled = !video.videoWidth || !video.videoHeight;
+        fileInput.disabled = false;
+        if (!accessToken) {
+          analyze.hidden = true;
+          saveItem.hidden = true;
+          requestPickup.hidden = true;
+          collectionPanel.hidden = true;
+          collection = null;
+          setStatus('Your session ended. You can still take a photo, but must sign in before analysis or saving.', true);
+        }
       });
     } catch (error) {
-      setStatus(`Resident scanner could not initialize: ${error.message || 'configuration unavailable.'}`, true);
+      setStatus(`You can still take a photo. Resident login/analysis is unavailable: ${error.message || 'configuration unavailable.'}`, true);
       console.error('Resident scanner initialization failed.', error);
     }
   })();
