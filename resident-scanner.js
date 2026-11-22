@@ -153,9 +153,18 @@
       analysisToken = body.analysis_token;
       analyzedOffer = body.resident_offer;
       renderAnalysis(body);
-      saveItem.hidden = false;
-      saveItem.disabled = false;
-      setStatus(`Offer: $${body.resident_offer.toFixed(2)}. Accept it to add this new material to your bucket.`);
+      const eligible = body.resident_offer > 0 && body.items_seen.some((item) => typeof item === 'string' && item.trim());
+      saveItem.hidden = !eligible;
+      saveItem.disabled = !eligible;
+      if (!eligible) {
+        analysisToken = null;
+        analyzedOffer = null;
+        $('estimate').textContent = 'No eligible material offer';
+        $('estimate-notice').textContent = 'No payable recyclable material was identified in this photo. Nothing has been added to your bucket.';
+        setStatus('No eligible recyclable materials identified. Choose another photo or retake.', true);
+      } else {
+        setStatus(`Offer: ${body.resident_offer.toFixed(2)}. Accept it to add this new material to your bucket.`);
+      }
     } catch (error) {
       setStatus(error.message || 'Analysis failed. Try again.', true);
       analyze.disabled = false;
