@@ -268,23 +268,7 @@
       </div>
     <div class="tab-panel active" id="tab-email">
       <div id="emailForm">
-        <div class="field"><label for="fname">Full Name</label><input type="text" id="fname" placeholder="Your name" autocomplete="name"></div>
-        <div class="field"><label for="femail">Email</label><input type="email" id="femail" placeholder="you@email.com" autocomplete="email"></div>
-        <div class="field"><label for="faddress">Address</label><input type="text" id="faddress" placeholder="123 Main St, Ocala FL" autocomplete="street-address"><div class="input-note">Required for driveway pickup service</div></div>
-        <div class="field"><label for="fzip">Zip Code</label><input type="text" id="fzip" placeholder="34470" maxlength="5" inputmode="numeric"><div class="input-note">Used to match you to your nearest node</div></div>
-        <div class="field"><label for="fpass">Password</label><div class="pw-wrap"><input type="password" id="fpass" placeholder="Min 8 characters"><button type="button" class="pw-eye" onclick="togglePw('fpass',this)">show</button></div></div>
-        <div class="divider"><div class="divider-line"></div><div class="divider-text">OPTIONAL — ADD DRIVEWAY SERVICE</div><div class="divider-line"></div></div>
-        <div class="stripe-section">
-          <div class="stripe-label"><span class="stripe-lock">♻️</span> Two ways to recycle</div>
-          <p style="font-size:14px;color:var(--text);margin:0 0 10px;line-height:1.6;"><b style="color:var(--green);">RESIDENT SCANNER —</b> Sign in to record new additions to your private 5-gallon bucket, review the estimated Resident offer, and choose whether to lock it.</p>
-          <p style="font-size:14px;color:var(--text);margin:0 0 10px;line-height:1.6;"><b style="color:var(--green);">PILOT SERVICE —</b> Driveway collection is being prepared and will be offered only where route capacity is confirmed.</p>
-          <p style="font-size:13px;color:var(--muted);margin:0;line-height:1.5;">A scan is an estimate and a request for review, not a guaranteed offer or pickup.</p>
-        </div>
-        <button class="primary-btn" style="margin-top:16px" onclick="createEmailWallet()">CREATE MY FREE WALLET →</button>
-        <button class="secondary-btn" type="button" disabled>DRIVEWAY PILOT — COMING SOON</button>
-        <a class="secondary-btn" href="scanner.html" style="display:block;text-align:center;text-decoration:none;margin-top:12px;">OPEN RESIDENT SCANNER →</a>
-        <p class="input-note" style="margin-top:8px;">Estimates are advisory. Pickup becomes visible to verified Drivers only after you explicitly request it.</p>
-        <div class="login-card">
+        <div class="login-card" id="resident-login">
           <div class="login-divider">— ALREADY JOINED? LOG IN —</div>
           <div class="field"><label for="loginEmail">Email</label><input type="email" id="loginEmail" placeholder="you@email.com"></div>
           <div class="field"><label for="loginPass">Password</label><div class="pw-wrap"><input type="password" id="loginPass" placeholder="Your password"><button type="button" class="pw-eye" onclick="togglePw('loginPass',this)">show</button></div></div>
@@ -293,6 +277,16 @@
           <button class="link-btn" onclick="sendMagicLink()">Trouble signing in? Get a link instead</button>
           <p id="authStatus" class="input-note" role="status" aria-live="polite"></p>
         </div>
+        <div class="login-divider" id="resident-register">— NEW HERE? CREATE AN ACCOUNT —</div>
+        <div class="field"><label for="fname">Full Name</label><input type="text" id="fname" placeholder="Your name" autocomplete="name"></div>
+        <div class="field"><label for="femail">Email</label><input type="email" id="femail" placeholder="you@email.com" autocomplete="email"></div>
+        <div class="field"><label for="faddress">Address</label><input type="text" id="faddress" placeholder="123 Main St, Ocala FL" autocomplete="street-address"><div class="input-note">Required for driveway pickup service</div></div>
+        <div class="field"><label for="fzip">Zip Code</label><input type="text" id="fzip" placeholder="34470" maxlength="5" inputmode="numeric"><div class="input-note">Used to match you to your nearest node</div></div>
+        <div class="field"><label for="fpass">Password</label><div class="pw-wrap"><input type="password" id="fpass" placeholder="Min 8 characters"><button type="button" class="pw-eye" onclick="togglePw('fpass',this)">show</button></div></div>
+        <button class="primary-btn" style="margin-top:16px" onclick="createEmailWallet()">CREATE MY FREE WALLET →</button>
+        <a class="secondary-btn" href="scanner.html" style="display:block;text-align:center;text-decoration:none;margin-top:12px;">OPEN RESIDENT SCANNER →</a>
+        <p class="input-note" style="margin-top:8px;">Estimates are advisory. Pickup becomes visible to verified Drivers only after you explicitly request it.</p>
+
       </div>
       <div class="success-wrap" id="emailSuccess">
         <div class="success-glyph">✅</div>
