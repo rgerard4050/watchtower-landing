@@ -13,6 +13,20 @@
   const status = $('status');
   const result = $('result');
   const collectionPanel = $('collection-panel');
+  const collectionToggle = $('collection-toggle');
+  let showSavedBucket = false;
+
+  function updateBucketVisibility() {
+    collectionToggle.hidden = !collection;
+    collectionToggle.textContent = showSavedBucket ? 'Hide saved bucket' : 'View saved bucket';
+    collectionToggle.setAttribute('aria-expanded', String(showSavedBucket && !!collection));
+    collectionPanel.hidden = !collection || !showSavedBucket;
+  }
+
+  collectionToggle.addEventListener('click', () => {
+    showSavedBucket = !showSavedBucket;
+    updateBucketVisibility();
+  });
   let accessToken;
   let stream;
   let imageBase64;
@@ -63,7 +77,7 @@
     requestPickup.disabled = false;
     retake.hidden = false;
     result.hidden = true;
-    collectionPanel.hidden = !collection;
+    updateBucketVisibility();
     setStatus(!accessToken
       ? 'Photo captured on your device. Sign in to your Resident account before analysis or saving.'
       : collection?.status === 'staged'
@@ -92,7 +106,7 @@
 
   function renderCollection() {
     if (!collection) return;
-    collectionPanel.hidden = false;
+    updateBucketVisibility();
     const locked = collection.status === 'staged';
     const meetsMinimum = collection.meetsMinimumOffer === true;
     $('collection-status').textContent = locked && !meetsMinimum
@@ -173,6 +187,7 @@
         const pickup = await api(`resident-pickup?collectionId=${encodeURIComponent(collection.collectionId)}`, null, 'GET');
         collection.pickupRequested = pickup.pickupRequested === true;
       }
+      showSavedBucket = true;
       renderCollection();
       analyze.hidden = true;
       saveItem.hidden = true;
@@ -307,6 +322,19 @@
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
       video.srcObject = stream;
+      preview.removeAttribute('src');
+      preview.style.display = 'none';
+      video.style.display = 'block';
+      imageBase64 = null;
+      captureId = null;
+      analysisToken = null;
+      fileInput.value = '';
+      analyze.hidden = true;
+      saveItem.hidden = true;
+      requestPickup.hidden = true;
+      retake.hidden = true;
+      result.hidden = true;
+      updateBucketVisibility();
       await video.play();
       capture.disabled = video.videoWidth <= 0 || video.videoHeight <= 0;
       setStatus(capture.disabled ? 'Waiting for camera preview...' : 'Camera ready.');
@@ -373,7 +401,7 @@
     retake.hidden = true;
     capture.disabled = !video.videoWidth || !video.videoHeight;
     result.hidden = true;
-    collectionPanel.hidden = !collection;
+    updateBucketVisibility();
     setStatus(video.srcObject ? 'Camera ready.' : 'Choose a photo or enable the camera.');
   });
 
@@ -412,8 +440,9 @@
           analyze.hidden = true;
           saveItem.hidden = true;
           requestPickup.hidden = true;
-          collectionPanel.hidden = true;
           collection = null;
+          showSavedBucket = false;
+          updateBucketVisibility();
           setStatus('Your session ended. You can still take a photo, but must sign in before analysis or saving.', true);
         }
       });
