@@ -14,6 +14,12 @@
   const result = $('result');
   const collectionPanel = $('collection-panel');
   const collectionToggle = $('collection-toggle');
+  const residentNavLink = $('resident-nav-link');
+
+  function setResidentNavigation(signedIn) {
+    residentNavLink.href = signedIn ? '/resident.html' : '/#resident-login';
+    residentNavLink.textContent = signedIn ? 'RESIDENT' : 'RESIDENT SIGN IN';
+  }
   let showSavedBucket = false;
 
   function updateBucketVisibility() {
@@ -428,6 +434,7 @@
         return;
       }
       accessToken = session.access_token;
+      setResidentNavigation(true);
       $('resident-auth-action').hidden = true;
       const { data: driver, error: driverError } = await client.from('drivers')
         .select('verification_status').eq('user_id', session.user.id).maybeSingle();
@@ -441,6 +448,7 @@
       setStatus('Ready. Scan materials into your private Resident collection.');
       client.auth.onAuthStateChange((_event, updatedSession) => {
         accessToken = updatedSession?.access_token || null;
+        setResidentNavigation(!!accessToken);
         $('resident-auth-action').hidden = !!accessToken;
         startCamera.disabled = false;
         capture.disabled = !video.videoWidth || !video.videoHeight;
