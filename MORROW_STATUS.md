@@ -4,7 +4,7 @@
 
 - The public Morrow founding-pilot sales page and payment-locked intake/demo are deployed at https://morrow-submittal-pilot.vercel.app/.
 - Checkout and review fail closed unless payment verification and analysis fulfillment are both configured.
-- The read-only wallet card and attribution-only earn API are present only in uncommitted local work; they are not on the current public deployment.
+- The read-only wallet card and attribution-only earn API exist in the Morrow app. The earn ledger is a durable local JSON file. Neither has been deployed.
 
 ## What is intentionally disabled
 
@@ -19,4 +19,4 @@
 
 ## Next recommended build
 
-After founder approval, make the existing attribution-only earn ledger durable and idempotent while keeping the wallet strictly read-only.
+Cross-instance durability on Vercel still needs a later approved store. Local JSON persistence is the current ledger. Keep the wallet strictly read-only.

@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#060a0d">
 <meta name="description" content="Watchtower gives overlooked material a record, a route, and a next use.">
 <meta property="og:title" content="Watchtower — Value Is Leaving Every Property">
-<meta property="og:description" content="Scan it. Record it. Move it. Verify what happens next.">
+<meta property="og:description" content="Fill a 5-gallon bucket, record each new addition, then choose when to lock and request pickup.">
 <meta property="og:image" content="https://watchtower-landing-lime.vercel.app/icon-maskable-512.png">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://watchtower-landing-lime.vercel.app/">
@@ -22,6 +22,7 @@
 <script src="/pwa.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/supabase-browser.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@300;400;500;600;700;800&display=swap');
   :root {
@@ -215,24 +216,28 @@
   <div class="hero-content">
     <div class="hero-eyebrow">Ocala, FL &middot; Field System 000</div>
     <h1>Value is leaving<br>every property.<br><span class="accent">Catch the signal.</span></h1>
-    <p class="hero-sub">Watchtower gives overlooked material a record, a route, and a next use. Scan what you have. Turn it into an asset. Follow what happens next.</p>
+    <p class="hero-sub">Watchtower helps residents turn a physical <strong>5-gallon bucket of sorted material</strong> into a documented pickup request. Add new material over time, see an estimate build, then choose when to lock and offer it to a Driver.</p>
     <div class="hero-actions">
-      <a class="primary-btn" href="scanner.html?demo=1">OPEN PHONE SCANNER &#8594;</a>
+      <a class="primary-btn" href="scanner.html">OPEN RESIDENT SCANNER &#8594;</a>
       <a class="secondary-btn" href="business.html">EXPLORE BUSINESS NODES</a>
       <a class="secondary-btn" href="journal.html">READ JOURNAL #000</a>
     </div>
-    <div class="truth-line">RESIDENT DEMO IS LIVE &middot; SALES, PAYOUTS, AND WTWR MOVEMENT SHOWN IN DEMO ARE SIMULATED</div>
+    <div class="truth-line">ESTIMATES ARE NOT GUARANTEED OFFERS &middot; PICKUP IS REQUESTED EXPLICITLY &middot; DRIVER VERIFICATION IS INDEPENDENT</div>
     <div class="joincount"><span id="signupCount">&mdash;</span> neighbors have already joined</div>
   </div>
 </div>
 
 <section>
-  <div class="section-tag">Not a trash app</div>
-  <h2>A map of<br>overlooked value.</h2>
+  <div class="section-tag">Resident → Driver · Pickup flow</div>
+  <h2>One physical bucket.<br>A clear handoff.</h2>
+  <p>Each digital bucket tracks one physical 5-gallon bucket. Scan each new addition once; its estimate adds to that bucket. A $25 estimated Resident offer unlocks the option to lock—not an obligation to post. $100 can be a personal target, not a cap.</p>
   <div class="how-grid">
-    <div class="how-card"><span class="how-icon">&#128248;</span><div class="how-title">See it</div><p class="how-desc">A camera captures the material before the next move disappears.</p></div>
-    <div class="how-card"><span class="how-icon">&#9783;</span><div class="how-title">Record it</div><p class="how-desc">Identity, evidence, custody, and status stay attached to the asset.</p></div>
-    <div class="how-card"><span class="how-icon">&#8644;</span><div class="how-title">Move it better</div><p class="how-desc">The network can match material to the right pickup, node, processor, or next use.</p></div>
+    <div class="how-card"><span class="how-icon">01</span><div class="how-title">Fill the physical bucket</div><p class="how-desc">Put copper, aluminum, or other accepted material in one 5-gallon bucket. The digital bucket represents those contents.</p></div>
+    <div class="how-card"><span class="how-icon">02</span><div class="how-title">Scan each new addition</div><p class="how-desc">Photograph material as it is added. Do not scan the same contents twice; each accepted photo is saved as evidence.</p></div>
+    <div class="how-card"><span class="how-icon">03</span><div class="how-title">Build toward the minimum</div><p class="how-desc">Estimated Resident value accumulates across scans in this bucket. At $25, locking becomes available. $100 is an optional goal, not a limit.</p></div>
+    <div class="how-card"><span class="how-icon">04</span><div class="how-title">Lock when you choose</div><p class="how-desc">Locking freezes the bucket but does not publish it. You can wait until you are ready to request pickup.</p></div>
+    <div class="how-card"><span class="how-icon">05</span><div class="how-title">Request a Driver pickup</div><p class="how-desc">A separate confirmation and fresh pickup location publish the locked bucket to verified Drivers. A new private bucket opens for your next 5-gallon bucket.</p></div>
+    <div class="how-card"><span class="how-icon">06</span><div class="how-title">Driver verifies independently</div><p class="how-desc">The Driver claims from the map and captures separate pickup evidence. Verified pickup enters Active Load; this is not a delivery or payment promise.</p></div>
   </div>
 </section>
 
@@ -271,14 +276,14 @@
         <div class="divider"><div class="divider-line"></div><div class="divider-text">OPTIONAL — ADD DRIVEWAY SERVICE</div><div class="divider-line"></div></div>
         <div class="stripe-section">
           <div class="stripe-label"><span class="stripe-lock">♻️</span> Two ways to recycle</div>
-          <p style="font-size:14px;color:var(--text);margin:0 0 10px;line-height:1.6;"><b style="color:var(--green);">FREE DEMO —</b> Scan material, review the identification, and walk through the material lifecycle without creating a payment or obligation.</p>
+          <p style="font-size:14px;color:var(--text);margin:0 0 10px;line-height:1.6;"><b style="color:var(--green);">RESIDENT SCANNER —</b> Sign in to record new additions to your private 5-gallon bucket, review the estimated Resident offer, and choose whether to lock it.</p>
           <p style="font-size:14px;color:var(--text);margin:0 0 10px;line-height:1.6;"><b style="color:var(--green);">PILOT SERVICE —</b> Driveway collection is being prepared and will be offered only where route capacity is confirmed.</p>
           <p style="font-size:13px;color:var(--muted);margin:0;line-height:1.5;">A scan is an estimate and a request for review, not a guaranteed offer or pickup.</p>
         </div>
         <button class="primary-btn" style="margin-top:16px" onclick="createEmailWallet()">CREATE MY FREE WALLET →</button>
         <button class="secondary-btn" type="button" disabled>DRIVEWAY PILOT — COMING SOON</button>
-        <a class="secondary-btn" href="scanner.html?demo=1" style="display:block;text-align:center;text-decoration:none;margin-top:12px;">ENTER AS A NEW RESIDENT · DEMO →</a>
-        <p class="input-note" style="margin-top:8px;">Try the complete scanner lifecycle without changing production data. Sales and values are clearly simulated.</p>
+        <a class="secondary-btn" href="scanner.html" style="display:block;text-align:center;text-decoration:none;margin-top:12px;">OPEN RESIDENT SCANNER →</a>
+        <p class="input-note" style="margin-top:8px;">Estimates are advisory. Pickup becomes visible to verified Drivers only after you explicitly request it.</p>
         <div class="login-card">
           <div class="login-divider">— ALREADY JOINED? LOG IN —</div>
           <div class="field"><label for="loginEmail">Email</label><input type="email" id="loginEmail" placeholder="you@email.com"></div>
@@ -286,6 +291,7 @@
           <button class="primary-btn" style="margin-top:12px" onclick="loginUser()">LOG IN →</button>
           <button class="link-btn" onclick="forgotPassword()">Forgot password?</button>
           <button class="link-btn" onclick="sendMagicLink()">Trouble signing in? Get a link instead</button>
+          <p id="authStatus" class="input-note" role="status" aria-live="polite"></p>
         </div>
       </div>
       <div class="success-wrap" id="emailSuccess">
@@ -352,9 +358,26 @@
 </footer>
 
 <script>
-const SUPABASE_URL = 'https://eypovuxuddiqgncjdpkq.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_ZlykauNc-3YY80w6nxzsKw_Z2lgAgU1';
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let residentClientPromise;
+
+function setAuthStatus(message, isError=false) {
+  const status=document.getElementById('authStatus');
+  if(!status)return;
+  status.textContent=message;
+  status.style.color=isError?'#ff8a8a':'var(--muted)';
+}
+
+function getResidentClient() {
+  if(!residentClientPromise){
+    residentClientPromise=window.WatchtowerSupabase.getClient().catch(error=>{
+      residentClientPromise=undefined;
+      setAuthStatus('Resident sign-in is temporarily unavailable. Use Resident Demo while configuration is restored.',true);
+      console.error('Resident authentication initialization failed:',error);
+      throw error;
+    });
+  }
+  return residentClientPromise;
+}
 
 function switchTab(tab, btn) {
   document.querySelectorAll('.wtab').forEach(t=>t.classList.remove('active'));
@@ -364,6 +387,8 @@ function switchTab(tab, btn) {
 }
 
 async function createResident(subscriber) {
+  let sb;
+  try{sb=await getResidentClient();}catch{return;}
   const name=document.getElementById('fname').value.trim();
   const email=document.getElementById('femail').value.trim().toLowerCase();
   const address=document.getElementById('faddress').value.trim();
@@ -375,7 +400,7 @@ async function createResident(subscriber) {
 
   const { data:auth, error:authErr } = await sb.auth.signUp({
     email, password: pass,
-    options: { data:{ name, address, zip }, emailRedirectTo: 'https://app.ocalaassetsecurity.com/index.html' }
+    options: { data:{ name, address, zip }, emailRedirectTo:new URL('/index.html',location.origin).href }
   });
   if (authErr) {
     if((authErr.message||'').toLowerCase().includes('already')) alert("Welcome back! You're already signed up with that email - log in below, or tap \"Trouble signing in?\" for a link instead of a password.");
@@ -426,6 +451,8 @@ async function createResident(subscriber) {
 function createEmailWallet() { createResident(false); }
 function togglePw(id,btn){const el=document.getElementById(id);if(!el)return;if(el.type==='password'){el.type='text';btn.textContent='hide';}else{el.type='password';btn.textContent='show';}}
 async function loginUser(){
+  let sb;
+  try{sb=await getResidentClient();}catch{return;}
   const email=document.getElementById('loginEmail').value.trim();
   const pass=document.getElementById('loginPass').value;
   if(!email||!pass){alert('Enter your email and password.');return;}
@@ -434,18 +461,22 @@ async function loginUser(){
   showLoggedIn(data.user);
 }
 async function forgotPassword(){
+  let sb;
+  try{sb=await getResidentClient();}catch{return;}
   const email=(document.getElementById('loginEmail').value||document.getElementById('femail').value||'').trim();
   if(!email){alert('Type your email in the login box first, then tap Forgot password.');return;}
-  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:'https://app.ocalaassetsecurity.com/index.html'});
+  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:new URL('/index.html',location.origin).href});
   if(error){alert('Could not send reset link: '+error.message);return;}
   alert('Reset link sent to '+email+'. Check your inbox and spam folder.');
 }
 async function sendMagicLink(){
+  let sb;
+  try{sb=await getResidentClient();}catch{return;}
   const email=(document.getElementById('loginEmail').value||document.getElementById('femail').value||'').trim().toLowerCase();
   if(!email){alert('Type your email in the login box first, then tap "Get a link instead".');return;}
   const {error}=await sb.auth.signInWithOtp({
     email,
-    options:{ shouldCreateUser:false, emailRedirectTo:'https://app.ocalaassetsecurity.com/index.html' }
+    options:{ shouldCreateUser:false, emailRedirectTo:new URL('/index.html',location.origin).href }
   });
   if(error){
     const m=(error.message||'').toLowerCase();
@@ -461,14 +492,16 @@ async function sendMagicLink(){
 function showLoggedIn(user){
   location.href='resident.html';
 }
-sb.auth.onAuthStateChange((event)=>{
-  if(event==='PASSWORD_RECOVERY'){
-    const np=prompt('Enter a new password (at least 8 characters):');
-    if(np&&np.length>=8){ sb.auth.updateUser({password:np}).then(({error})=>{ alert(error?('Error: '+error.message):'Password updated - you can log in now.'); }); }
-    else if(np){ alert('Password too short.'); }
-  }
-});
-sb.auth.getSession().then(({data})=>{ if(data&&data.session){ location.href='resident.html'; } });
+getResidentClient().then(sb=>{
+  sb.auth.onAuthStateChange((event)=>{
+    if(event==='PASSWORD_RECOVERY'){
+      const np=prompt('Enter a new password (at least 8 characters):');
+      if(np&&np.length>=8){ sb.auth.updateUser({password:np}).then(({error})=>{ alert(error?('Error: '+error.message):'Password updated - you can log in now.'); }); }
+      else if(np){ alert('Password too short.'); }
+    }
+  });
+  return sb.auth.getSession();
+}).then(({data})=>{ if(data&&data.session){ location.href='resident.html'; } }).catch(()=>{});
 
 async function subscribeStripe(event) {
   const name=document.getElementById('fname').value.trim();
@@ -541,11 +574,11 @@ function formatExp(el){let v=el.value.replace(/\D/g,'');if(v.length>=2)v=v.subst
   try{
     // Via RPC, not a table count: residents is no longer readable by anon, and
     // this definer function exposes the count without exposing any rows.
-    sb.rpc('resident_signup_count').then(function(r){
+    getResidentClient().then(function(sb){return sb.rpc('resident_signup_count');}).then(function(r){
       var el=document.getElementById('signupCount');
       if(!el)return;
       el.textContent=(!r.error && typeof r.data==='number')?r.data:'0';
-    });
+    }).catch(function(){});
   }catch(e){}
 })();
 </script>

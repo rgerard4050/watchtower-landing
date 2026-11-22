@@ -54,11 +54,17 @@ function installOperatorFetch(finalBody, finalStatus = 200) {
 }
 
 test.beforeEach(() => {
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'test-anon-key';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  delete process.env.SUPABASE_EXPECTED_PROJECT_REF;
+  delete process.env.VERCEL_ENV;
 });
 
 test.afterEach(() => {
   delete global.fetch;
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_ANON_KEY;
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 });
 
@@ -207,7 +213,7 @@ test('stale offer rejection remains 409 with a string error', async () => {
   assert.equal(res.body.code, 'OFFER_NOT_PENDING');
 });
 
-test('deployable API set excludes duplicates and includes twelve canonical handlers', () => {
+test('Preview 001 packages exactly seven non-financial Asset Recovery handlers', () => {
   const ignored = new Set(
     fs.readFileSync(path.join(repositoryRoot, '.vercelignore'), 'utf8')
       .split(/\r?\n/)
@@ -222,6 +228,15 @@ test('deployable API set excludes duplicates and includes twelve canonical handl
     'api/transactions.js',
     'api/resident-collection.js',
     'api/resident-pickup.js',
+    'api/create-business-checkout.js',
+    'api/create-checkout.js',
+    'api/driver-connect-onboarding.js',
+    'api/driver-connect-return.js',
+    'api/pay-driver.js',
+    'api/stripe-webhook.js',
+    'apps/submittal-intelligence',
+    'sites/gate-repair',
+    'sites/watchtower-delay-brief',
   ];
   for (const file of requiredExclusions) assert.equal(ignored.has(file), true, file);
 
@@ -236,10 +251,15 @@ test('deployable API set excludes duplicates and includes twelve canonical handl
     .map((file) => path.relative(repositoryRoot, file).replaceAll(path.sep, '/'))
     .filter((file) => !ignored.has(file));
 
-  assert.equal(deployable.length, 12);
-  assert.equal(deployable.includes('api/marketplace.js'), true);
-  assert.equal(deployable.includes('api/resident.js'), true);
-  assert.equal(deployable.includes('api/resident-collection.js'), false);
-  assert.equal(deployable.includes('api/resident-pickup.js'), false);
+  assert.deepEqual(deployable.sort(), [
+    'api/driver.js',
+    'api/grade.js',
+    'api/marketplace.js',
+    'api/resident.js',
+    'api/scan.js',
+    'api/verify-pickup.js',
+  ]);
+  assert.equal(ignored.has('api/compass.py'), false);
+  assert.equal(fs.existsSync(path.join(repositoryRoot, 'api/compass.py')), true);
   for (const file of requiredExclusions) assert.equal(deployable.includes(file), false, file);
 });

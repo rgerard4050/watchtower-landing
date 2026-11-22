@@ -1,8 +1,22 @@
 # Canonical Resident Scanner Checkpoint
 
-Audit date: 2026-08-04  
-Canonical surface: root `scanner.html` (provisional)  
-Scope: `scanner.html` and only the runtime paths it directly invokes. No UI, API, database, migration, RPC, marketplace, or experimental-scanner implementation was changed.
+Audit date: 2026-11-11
+Canonical surface: root `scanner.html`
+Scope: Resident-to-Driver pickup flow through `PICKUP_VERIFIED → Active Load`; yard, receiving, settlement, and payment remain out of scope.
+
+## Current checkpoint (2026-11-11)
+
+The Resident scanner uses authenticated `POST /api/scan`, persists a photo/evidence record for each new material addition into the private digital record of the Resident's physical 5-gallon bucket, and presents only the estimated Resident offer. The $25 minimum is cumulative across photos in that bucket. Stage is a separate, server-validated lock; pickup publication is a later explicit action that requires a fresh photo of the staged bucket and a fresh GPS fix with at most 100 m accuracy. Only that request opens the bounty for verified Drivers and atomically creates a new digital bucket.
+
+Resident and verified Driver contexts are visibly separated. Both use `scanner-camera.js`, but the Driver's capture is sent only to the independent `/api/driver?resource=verify` path. Driver map cards and Active Load show only the estimated 10% Driver offer. Gross, Resident, and Watchtower estimates are stored in a service-role-only table; the browser analysis token is encrypted. No XP triggers run on collection evidence or lock. Values remain estimates, not guaranteed payment.
+
+Required deployment configuration: `SUPABASE_URL`, `SUPABASE_ANON_KEY` (or `SUPABASE_PUBLISHABLE_KEY`), `ANTHROPIC_API_KEY`, and `ANALYSIS_SIGNING_SECRET`. Camera and API use require a signed-in Resident session; map/verification require verified Driver privilege.
+
+The local migration `20261111230000_rosetta_private_collection_offers.sql` is prepared but has not been executed. It rebases existing locked-collection estimates to the selected split, backfills active job offers, and zeros the public gross-estimate columns; locked collections below the new floor remain unpublished and can be preserved while a new collection is started. Apply it only after explicit staging authorization and review. No database or deployment operation was run in this task.
+
+## Historical analysis-only checkpoint
+
+The remainder of this document records the 2026-08-04 implementation state and is retained as historical audit evidence.
 
 ## Executive conclusion
 

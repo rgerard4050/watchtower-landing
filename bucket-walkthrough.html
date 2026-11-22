@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080c0f">
+  <title>Watchtower | Bucket flow walkthrough</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, Arial, sans-serif;
+      --bg: #080c0f;
+      --panel: #111820;
+      --border: #263744;
+      --text: #e2edf4;
+      --muted: #9aabb7;
+      --green: #00ff88;
+      --amber: #ffaa00;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px max(16px, calc((100vw - 760px) / 2));
+      border-bottom: 1px solid var(--border);
+      background: #0d1318;
+    }
+    header strong { color: var(--green); letter-spacing: .12em; font-size: 13px; }
+    nav { display: flex; gap: 8px; }
+    nav button, button, .upload {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 11px 14px;
+      background: var(--panel);
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    nav button[aria-pressed="true"], button.primary {
+      border-color: var(--green);
+      color: var(--green);
+    }
+    button:disabled { opacity: .48; cursor: not-allowed; }
+    main { width: min(100% - 32px, 680px); margin: 24px auto 48px; }
+    h1 { margin: 0 0 8px; color: #fff; font-size: 26px; }
+    h2 { margin: 0 0 12px; color: var(--green); font-size: 15px; letter-spacing: .06em; }
+    p { line-height: 1.55; }
+    .muted, .fine { color: var(--muted); }
+    .fine { font-size: 13px; }
+    .simulation-banner {
+      margin: 18px 0;
+      padding: 13px 15px;
+      border: 1px solid var(--amber);
+      border-radius: 9px;
+      color: #ffd37a;
+      background: #201a0e;
+      line-height: 1.5;
+    }
+    .panel {
+      margin: 14px 0;
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #0d1318;
+    }
+    .stack { display: grid; gap: 10px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .row > button { flex: 1 1 190px; }
+    .stat { margin: 0; font-size: 24px; font-weight: 700; }
+    .amount { color: var(--green); }
+    .upload {
+      display: inline-block;
+      text-align: center;
+      flex: 1 1 190px;
+    }
+    input[type=file] { display: none; }
+    .status { min-height: 24px; color: #ffd37a; }
+    .notice { padding: 12px; border-left: 3px solid var(--amber); background: #17160f; }
+    .map {
+      min-height: 150px;
+      display: grid;
+      place-items: center;
+      border: 1px dashed #3c5868;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #10211c, #101820);
+      color: var(--muted);
+      text-align: center;
+    }
+    .list { margin: 0; padding-left: 20px; }
+    @media (max-width: 500px) {
+      header { align-items: flex-start; flex-direction: column; }
+      nav { width: 100%; }
+      nav button { flex: 1; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>WATCHTOWER / ROSETTA</strong>
+    <nav aria-label="Walkthrough mode">
+      <button id="resident-mode" type="button" aria-pressed="true">RESIDENT</button>
+      <button id="driver-mode" type="button" aria-pressed="false">DRIVER</button>
+    </nav>
+  </header>
+
+  <main>
+    <h1>One physical bucket. Two distinct roles.</h1>
+    <p class="muted">Walk through adding material as a Resident, then switching to Driver to pick up and independently verify that posted bucket.</p>
+    <aside class="simulation-banner" role="note">
+      LOCAL WALKTHROUGH — every scan, offer, map listing, and verification on this page is simulated in memory. Nothing is sent to Watchtower APIs or saved to a database. Reloading clears the walkthrough.
+    </aside>
+
+    <section id="resident-view" aria-labelledby="resident-title">
+      <h2 id="resident-title">RESIDENT · ADD TO YOUR BUCKET</h2>
+      <p>Photograph each new addition to your physical 5-gallon bucket. Review one offer for that scan; accept it to add the new material to your digital bucket.</p>
+
+      <section id="scan-panel" class="panel stack" aria-label="Simulated Resident scan">
+        <p id="photo-status" class="fine">No new-addition photo selected.</p>
+        <div class="row">
+          <label class="upload" for="resident-photo">Choose a local photo</label>
+          <input id="resident-photo" type="file" accept="image/*">
+          <button id="sample-photo" type="button">Use simulated photo</button>
+        </div>
+        <button id="analyze-scan" class="primary" type="button" disabled>Simulate scan analysis</button>
+        <article id="offer-review" class="notice" hidden aria-live="polite">
+          <p>YOUR OFFER FOR THIS SCAN</p>
+          <p id="scan-offer" class="stat amount"></p>
+          <p class="fine">Simulated example only. Accept only if you added this new material to your physical bucket.</p>
+          <div class="row">
+            <button id="accept-offer" class="primary" type="button">Accept offer and add to bucket</button>
+            <button id="reject-offer" type="button">Do not add this scan</button>
+          </div>
+        </article>
+      </section>
+
+      <section class="panel" aria-labelledby="bucket-title">
+        <h2 id="bucket-title">YOUR PRIVATE BUCKET</h2>
+        <p id="bucket-status" role="status">OPEN · no accepted additions yet</p>
+        <p class="stat">Bucket offer total: <span id="bucket-total" class="amount">$0.00</span></p>
+        <p id="bucket-count" class="fine">0 accepted additions</p>
+        <ul id="bucket-items" class="list"></ul>
+        <p id="lock-guidance" class="fine">The simulated lock becomes available at a cumulative $25. There is no upper cap or scan-count limit.</p>
+        <div class="stack">
+          <button id="lock-bucket" class="primary" type="button" disabled>Lock bucket</button>
+          <section id="pickup-proof" class="notice stack" hidden aria-labelledby="pickup-proof-title">
+            <h2 id="pickup-proof-title">FINAL PICKUP PROOF</h2>
+            <p>After locking, take one fresh photo of the physical bucket at its pickup location and GPS-stamp it. The bounty is not placed on the Driver map until both are ready and you submit.</p>
+            <div class="row">
+              <label class="upload" for="pickup-photo">Choose final bucket photo</label>
+              <input id="pickup-photo" type="file" accept="image/*">
+              <button id="sample-pickup-photo" type="button">Use simulated final photo</button>
+            </div>
+            <p id="pickup-photo-status" class="fine">No final pickup photo selected.</p>
+            <button id="stamp-pickup-gps" type="button" disabled>Simulate GPS stamp (8m accuracy)</button>
+            <p id="pickup-gps-status" class="fine">No GPS stamp captured.</p>
+            <button id="request-pickup" class="primary" type="button" disabled>Place bounty on Driver map</button>
+          </section>
+        </div>
+        <p id="posted-message" class="notice" hidden></p>
+      </section>
+    </section>
+
+    <section id="driver-view" hidden aria-labelledby="driver-title">
+      <h2 id="driver-title">DRIVER · FIND AND VERIFY A PICKUP</h2>
+      <p class="fine">Simulated Driver privilege. The Driver sees a posted pickup offer, not the Resident's private bucket total or individual scan offers.</p>
+      <section class="panel stack" aria-label="Simulated Driver map">
+        <h2>OCALA PICKUP MAP</h2>
+        <div class="map" aria-label="Simulated Ocala map">SIMULATED MAP · posted pickup opportunities appear here</div>
+        <article id="bounty-card" class="notice" hidden>
+          <h2>AVAILABLE PICKUP</h2>
+          <p>Resident bucket · Ocala</p>
+          <p id="driver-offer" class="stat amount"></p>
+          <button id="arrive" class="primary" type="button">Arrive at pickup</button>
+        </article>
+        <p id="no-bounty" class="muted">No pickup is on the map yet. Lock the Resident bucket and separately request pickup first.</p>
+      </section>
+      <section id="verification-panel" class="panel stack" hidden aria-labelledby="verification-title">
+        <h2 id="verification-title">INDEPENDENT PICKUP VERIFICATION</h2>
+        <p id="arrival-status" class="fine">Arrive before recording independent evidence.</p>
+        <div class="row">
+          <label class="upload" for="driver-photo">Choose independent pickup photo</label>
+          <input id="driver-photo" type="file" accept="image/*" disabled>
+          <button id="sample-driver-photo" type="button" disabled>Use simulated evidence</button>
+        </div>
+        <p id="driver-evidence-status" class="fine">No Driver evidence provided.</p>
+        <button id="verify-pickup" class="primary" type="button" disabled>Verify pickup</button>
+        <article id="active-load" class="notice" hidden>
+          <h2>ACTIVE LOAD</h2>
+          <p>Pickup verification complete in this simulation. Return to the map to continue hunting.</p>
+          <button id="return-to-map" type="button">Return to Driver map</button>
+        </article>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const minimum = 25;
+      const simulatedOffers = [24, 6, 12, 4];
+      let acceptedCount = 0;
+      let currentOffer = null;
+      let photoReady = false;
+      let pickupPhotoReady = false;
+      let pickupGpsReady = false;
+      let collection = { status: 'open', total: 0, items: [] };
+      let bountyPosted = false;
+      let pickupNotice = false;
+      let arrived = false;
+      let evidenceReady = false;
+      let activeLoad = false;
+      let mode = 'resident';
+
+      const $ = (id) => document.getElementById(id);
+      const money = (amount) => `$${amount.toFixed(2)}`;
+
+      function render() {
+        const locked = collection.status === 'locked';
+        $('resident-view').hidden = mode !== 'resident';
+        $('driver-view').hidden = mode !== 'driver';
+        $('resident-mode').setAttribute('aria-pressed', String(mode === 'resident'));
+        $('driver-mode').setAttribute('aria-pressed', String(mode === 'driver'));
+        $('bucket-status').textContent = locked
+          ? 'LOCKED · private until you separately request pickup'
+          : collection.items.length
+          ? 'OPEN · accepted additions are private to you'
+          : 'OPEN · no accepted additions yet';
+        $('bucket-total').textContent = money(collection.total);
+        $('bucket-count').textContent = `${collection.items.length} accepted addition${collection.items.length === 1 ? '' : 's'}`;
+        $('bucket-items').replaceChildren(...collection.items.map((item) => {
+          const row = document.createElement('li');
+          row.textContent = item;
+          return row;
+        }));
+        $('lock-bucket').disabled = locked || collection.total < minimum || collection.items.length === 0;
+        $('lock-bucket').hidden = locked;
+        $('lock-guidance').textContent = collection.total < minimum
+          ? `Add new material until the cumulative bucket total reaches $${minimum.toFixed(2)}. There is no upper cap or scan-count limit.`
+          : 'The minimum is met. You may keep adding material or lock this bucket; there is no upper cap.';
+        $('pickup-proof').hidden = !locked;
+        $('stamp-pickup-gps').disabled = !pickupPhotoReady || pickupGpsReady;
+        $('request-pickup').disabled = !pickupPhotoReady || !pickupGpsReady;
+        $('posted-message').hidden = !pickupNotice;
+        $('posted-message').textContent = pickupNotice
+          ? 'Pickup requested. The posted bounty is separate from your Resident bucket offer. A fresh private bucket is ready for more material.'
+          : '';
+        $('bounty-card').hidden = !bountyPosted;
+        $('driver-offer').textContent = `Simulated Driver pickup offer: ${money(8)}`;
+        $('no-bounty').hidden = bountyPosted;
+        $('verification-panel').hidden = !bountyPosted;
+        $('arrival-status').textContent = arrived
+          ? 'Arrived. Provide fresh, independent Driver pickup evidence.'
+          : 'Arrive before recording independent evidence.';
+        $('driver-photo').disabled = !arrived || activeLoad;
+        $('sample-driver-photo').disabled = !arrived || activeLoad;
+        $('verify-pickup').disabled = !arrived || !evidenceReady || activeLoad;
+        $('active-load').hidden = !activeLoad;
+        $('arrive').disabled = arrived;
+        $('scan-panel').hidden = locked;
+      }
+
+      function selectPhoto(message) {
+        if (collection.status !== 'open' || mode !== 'resident') return;
+        photoReady = true;
+        currentOffer = null;
+        $('photo-status').textContent = message;
+        $('analyze-scan').disabled = false;
+        $('offer-review').hidden = true;
+        render();
+      }
+
+      $('resident-mode').addEventListener('click', () => { mode = 'resident'; render(); });
+      $('driver-mode').addEventListener('click', () => { mode = 'driver'; render(); });
+      $('sample-photo').addEventListener('click', () => selectPhoto('Simulated new-addition photo ready. No image was uploaded.'));
+      $('resident-photo').addEventListener('change', (event) => {
+        if (event.target.files?.length) selectPhoto('Local photo selected. The analysis below will still be simulated.');
+      });
+      $('analyze-scan').addEventListener('click', () => {
+        if (!photoReady || collection.status !== 'open') return;
+        currentOffer = simulatedOffers[acceptedCount % simulatedOffers.length];
+        $('scan-offer').textContent = money(currentOffer);
+        $('offer-review').hidden = false;
+        $('analyze-scan').disabled = true;
+      });
+      $('accept-offer').addEventListener('click', () => {
+        if (currentOffer === null || collection.status !== 'open') return;
+        collection.total = Math.round((collection.total + currentOffer) * 100) / 100;
+        acceptedCount += 1;
+        collection.items.push(`Accepted addition ${collection.items.length + 1}`);
+        currentOffer = null;
+        photoReady = false;
+        $('resident-photo').value = '';
+        $('photo-status').textContent = 'No new-addition photo selected.';
+        $('offer-review').hidden = true;
+        $('analyze-scan').disabled = true;
+        render();
+      });
+      $('reject-offer').addEventListener('click', () => {
+        currentOffer = null;
+        photoReady = false;
+        $('resident-photo').value = '';
+        $('photo-status').textContent = 'Scan not accepted. Choose a new-addition photo before the next simulated scan.';
+        $('offer-review').hidden = true;
+        $('analyze-scan').disabled = true;
+      });
+      $('lock-bucket').addEventListener('click', () => {
+        if (collection.status !== 'open' || collection.total < minimum) return;
+        collection.status = 'locked';
+        pickupPhotoReady = false;
+        pickupGpsReady = false;
+        $('pickup-photo').value = '';
+        $('pickup-photo-status').textContent = 'No final pickup photo selected.';
+        $('pickup-gps-status').textContent = 'No GPS stamp captured.';
+        render();
+      });
+      function selectPickupPhoto(message) {
+        if (collection.status !== 'locked') return;
+        pickupPhotoReady = true;
+        pickupGpsReady = false;
+        $('pickup-photo-status').textContent = message;
+        $('pickup-gps-status').textContent = 'No GPS stamp captured.';
+        render();
+      }
+      $('sample-pickup-photo').addEventListener('click', () =>
+        selectPickupPhoto('Simulated final photo ready. No image was uploaded.'));
+      $('pickup-photo').addEventListener('change', (event) => {
+        if (event.target.files?.length) selectPickupPhoto('Local final photo selected. No image was uploaded.');
+      });
+      $('stamp-pickup-gps').addEventListener('click', () => {
+        if (!pickupPhotoReady || collection.status !== 'locked') return;
+        pickupGpsReady = true;
+        $('pickup-gps-status').textContent = 'Simulated GPS stamp captured · 8m accuracy.';
+        render();
+      });
+      $('request-pickup').addEventListener('click', () => {
+        if (collection.status !== 'locked' || !pickupPhotoReady || !pickupGpsReady) return;
+        bountyPosted = true;
+        pickupNotice = true;
+        collection = { status: 'open', total: 0, items: [] };
+        $('posted-message').hidden = false;
+        mode = 'resident';
+        render();
+      });
+      $('arrive').addEventListener('click', () => { arrived = true; render(); });
+      $('sample-driver-photo').addEventListener('click', () => {
+        evidenceReady = true;
+        $('driver-evidence-status').textContent = 'Simulated independent Driver evidence ready. No image was uploaded.';
+        render();
+      });
+      $('driver-photo').addEventListener('change', (event) => {
+        if (!event.target.files?.length) return;
+        evidenceReady = true;
+        $('driver-evidence-status').textContent = 'Independent local photo selected. No image was uploaded.';
+        render();
+      });
+      $('verify-pickup').addEventListener('click', () => {
+        if (!arrived || !evidenceReady) return;
+        activeLoad = true;
+        render();
+      });
+      $('return-to-map').addEventListener('click', () => {
+        activeLoad = false;
+        mode = 'driver';
+        render();
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>

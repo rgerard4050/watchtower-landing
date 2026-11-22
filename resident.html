@@ -12,6 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Watchtower">
 <script src="/pwa.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/supabase-browser.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -63,7 +64,7 @@ nav button{background:transparent;border:1px solid var(--border);color:var(--mut
     <a href="index.html" style="color:var(--muted);text-decoration:none;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;">Home</a>
     <a href="business.html" style="color:var(--muted);text-decoration:none;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;">Businesses</a>
     <a href="terminal.html" style="color:var(--muted);text-decoration:none;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;">Operators</a>
-    <a href="driver-board.html" id="driverNavLink" style="display:none;color:var(--green);text-decoration:none;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;">Driver</a>
+    <a href="job.html" id="driverNavLink" style="display:none;color:var(--green);text-decoration:none;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;">GO DRIVER &#8594;</a>
     <button onclick="signOut()">SIGN OUT</button>
   </div>
 </nav>
@@ -113,7 +114,7 @@ nav button{background:transparent;border:1px solid var(--border);color:var(--mut
 </div>
 
 <script>
-const sb = supabase.createClient('https://eypovuxuddiqgncjdpkq.supabase.co','sb_publishable_ZlykauNc-3YY80w6nxzsKw_Z2lgAgU1');
+let sb;
 
 async function loadAccount(){
   const { data:{ session } } = await sb.auth.getSession();
@@ -222,10 +223,20 @@ async function requestPickup(){
   alert("Got it! Your pickup request is in. We'll be in touch to schedule it.");
 }
 
-loadAccount();
-loadWtwrBalance();
-refreshWalletQr();
-setInterval(refreshWalletQr, 90000);
+async function initializeResidentHome(){
+  try {
+    sb = await window.WatchtowerSupabase.getClient();
+    await loadAccount();
+    await loadWtwrBalance();
+    await refreshWalletQr();
+    setInterval(refreshWalletQr, 90000);
+  } catch (error) {
+    console.error('Resident configuration failed:', error);
+    document.getElementById('loadingState').textContent = 'ACCOUNT CONFIGURATION UNAVAILABLE.';
+  }
+}
+
+initializeResidentHome();
 </script>
 </body>
 </html>

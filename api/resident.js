@@ -1,13 +1,27 @@
 const { auth, cors, fail, projectPreviews, rpc, serviceRpc, uploadEvidence, verifyAnalysis } = require('../server/resident');
 const { getBrowserSupabaseConfig } = require('../server/supabase-config');
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function config(req, res) {
   if (cors(req, res, 'GET,OPTIONS')) return;
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET, OPTIONS');
     return fail(res, 405, 'method_not_allowed', 'Method not allowed.');
   }
-  return res.status(200).json(getBrowserSupabaseConfig());
+  try {
+    const browserConfig = getBrowserSupabaseConfig();
+    if (String(req.query?.format || '').toLowerCase() === 'script') {
+      const serialized = JSON.stringify(browserConfig).replace(/</g, '\\u003c');
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.status(200).send(`window.WatchtowerRuntimeConfig=Object.freeze(${serialized});`);
+    }
+    return res.status(200).json(browserConfig);
+  } catch (error) {
+    return fail(res, 500, error.code || 'server_configuration', 'Resident scanner configuration is unavailable.');
+  }
 }
 
 async function collection(req, res) {
@@ -24,13 +38,31 @@ async function collection(req, res) {
       const result = await rpc(token, 'resident_collection_remove_item', { p_collection_id: body.collectionId, p_item_id: body.itemId, p_expected_version: body.expectedVersion });
       return res.status(200).json(await projectPreviews(result));
     }
+    if (body.action === 'new') {
+      if (body.confirmNew !== true) return fail(res, 422, 'validation_error', 'Explicit confirmation is required to start a new collection.');
+      return res.status(200).json(await projectPreviews(await rpc(token, 'resident_collection_start_new')));
+    }
     if (body.action === 'stage') {
-      const result = await rpc(token, 'resident_collection_stage', { p_collection_id: body.collectionId, p_expected_version: body.expectedVersion, p_idempotency_key: body.idempotencyKey });
+      if (!UUID_PATTERN.test(String(body.collectionId || ''))
+        || !UUID_PATTERN.test(String(body.idempotencyKey || ''))
+        || !Number.isInteger(body.expectedVersion) || body.expectedVersion < 0
+        || body.confirmStage !== true) {
+        return fail(res, 422, 'validation_error', 'Collection version and explicit stage confirmation are required.');
+      }
+      const result = await rpc(token, 'resident_collection_stage', {
+        p_collection_id: body.collectionId,
+        p_expected_version: body.expectedVersion,
+        p_idempotency_key: body.idempotencyKey,
+      });
       return res.status(200).json(await projectPreviews(result));
     }
-    if (body.action !== 'add_item' || !body.clientItemId || !body.analysisToken || !body.imageBase64) return fail(res, 422, 'validation_error', 'Invalid item request.');
+    if (body.action !== 'add_item' || body.acceptOffer !== true
+      || !body.clientItemId || !body.analysisToken || !body.imageBase64) {
+      return fail(res, 422, 'validation_error', 'Explicit offer acceptance is required to add an item.');
+    }
     const analysis = verifyAnalysis(body.analysisToken);
     const itemId = body.clientItemId;
+    if (analysis.captureId !== itemId) return fail(res, 422, 'validation_error', 'Analysis does not match this capture.');
     const evidenceId = analysis.analysisId;
     let result = await serviceRpc('resident_collection_add_item', {
       p_resident_user_id: user.id, p_collection_id: body.collectionId, p_item_id: itemId,
@@ -56,12 +88,37 @@ async function pickup(req, res) {
   if (cors(req, res, 'GET,POST,OPTIONS')) return;
   if (!['GET', 'POST'].includes(req.method)) return fail(res, 405, 'method_not_allowed', 'Method not allowed.');
   try {
-    const { token } = await auth(req);
+    const { token, user } = await auth(req);
     const body = req.body || {};
-    const name = req.method === 'POST' ? 'resident_collection_request_pickup' : 'resident_collection_pickup_status';
-    return res.status(200).json(await rpc(token, name, {
+    if (req.method === 'POST') {
+      if (!UUID_PATTERN.test(String(body.collectionId || ''))
+        || !UUID_PATTERN.test(String(body.pickupCaptureId || ''))
+        || !UUID_PATTERN.test(String(body.idempotencyKey || ''))
+        || !body.imageBase64 || body.confirmPickup !== true) {
+        return fail(res, 422, 'validation_error', 'A staged collection, fresh pickup photo, and explicit confirmation are required.');
+      }
+      const latitude = Number(body.latitude);
+      const longitude = Number(body.longitude);
+      const locationAccuracyM = Number(body.locationAccuracyM);
+      if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90
+        || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+        || !Number.isFinite(locationAccuracyM) || locationAccuracyM <= 0 || locationAccuracyM > 100) {
+        return fail(res, 422, 'validation_error', 'A fresh pickup location with accuracy of 100 meters or better is required.');
+      }
+      const pickupPhotoPath = `${user.id}/${body.collectionId}/pickup/${body.pickupCaptureId}.jpg`;
+      await uploadEvidence(pickupPhotoPath, body.imageBase64);
+      return res.status(200).json(await rpc(token, 'resident_collection_request_pickup', {
+        p_collection_id: body.collectionId,
+        p_pickup_lat: latitude,
+        p_pickup_lng: longitude,
+        p_location_accuracy_m: locationAccuracyM,
+        p_idempotency_key: body.idempotencyKey,
+        p_pickup_capture_id: body.pickupCaptureId,
+        p_pickup_photo_path: pickupPhotoPath,
+      }));
+    }
+    return res.status(200).json(await rpc(token, 'resident_collection_pickup_status', {
       p_collection_id: body.collectionId || req.query?.collectionId,
-      ...(req.method === 'POST' ? { p_pickup_lat: body.latitude, p_pickup_lng: body.longitude, p_location_accuracy_m: body.locationAccuracyM, p_idempotency_key: body.idempotencyKey } : {}),
     }));
   } catch (error) {
     return fail(res, error.status || 500, error.code || 'server_failure', error.status ? error.message : 'Pickup operation failed.');

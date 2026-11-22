@@ -1,768 +1,146 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Watchtower Scanner</title>
-    <meta name="theme-color" content="#060a0d">
-    <link rel="manifest" href="/manifest.json">
-    <link rel="apple-touch-icon" href="/icon-192.png">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="Watchtower">
-    <script src="/pwa.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="/supabase-browser.js"></script>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@400;500;600;700&display=swap');
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060a0d">
+  <meta name="description" content="Identify recyclable materials with the Watchtower scanner.">
+  <title>Watchtower Scanner</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <script src="/pwa.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/supabase-browser.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --black: #080c0f;
+      --dark: #0d1318;
+      --panel: #111820;
+      --border: #1e2d3a;
+      --green: #00ff88;
+      --amber: #ffaa00;
+      --red: #ff6677;
+      --muted: #8ba0ae;
+      --text: #e2edf4;
+      font-family: Inter, Arial, sans-serif;
+    }
 
-        :root {
-            --black: #080c0f;
-            --dark: #0d1318;
-            --panel: #111820;
-            --panel2: #161f28;
-            --border: #1e2d3a;
-            --green: #00ff88;
-            --green-dim: #00cc6a;
-            --green-glow: rgba(0,255,136,0.10);
-            --amber: #ffaa00;
-            --red: #ff4455;
-            --muted: #5a7a8a;
-            --text: #c8d8e8;
-            --sans: 'Inter', sans-serif;
-        }
-
-        body {
-            margin: 0; padding: 0;
-            background-color: var(--black);
-            color: #fff;
-            font-family: 'Share Tech Mono', monospace;
-            display: flex; flex-direction: column; align-items: center;
-            min-height: 100vh; box-sizing: border-box; padding-bottom: 40px;
-        }
-
-        .terminal-header {
-            width: 100%; padding: 14px; background: var(--dark);
-            border-bottom: 1px solid var(--border); text-align: center;
-            color: var(--green); text-shadow: 0 0 5px var(--green-dim);
-            letter-spacing: 2px; font-size: 13px; display:flex; align-items:center; justify-content:space-between; box-sizing:border-box;
-        }
-        .terminal-header a { color: var(--muted); text-decoration:none; font-size:11px; }
-
-        .friendly-sub {
-            max-width: 450px; width: 90%; margin-top: 16px;
-            font-family: var(--sans); font-size: 14px; color: var(--muted);
-            line-height: 1.6; text-align: center;
-        }
-
-        .viewscreen-container {
-            position: relative; width: 90%; max-width: 450px; aspect-ratio: 4/3;
-            margin: 18px 0; background: var(--panel); border: 1px solid var(--border);
-            border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
-        }
-        video, #capturedImg { width: 100%; height: 100%; object-fit: cover; display:block; }
-        #capturedImg { display: none; }
-
-        .reticle {
-            position: absolute; top: 50%; left: 50%; width: 60%; height: 60%;
-            border: 1px dashed var(--green-dim); transform: translate(-50%, -50%);
-            pointer-events: none; box-shadow: 0 0 10px var(--green-glow);
-        }
-        .reticle::before, .reticle::after {
-            content: ''; position: absolute; width: 10px; height: 10px; border: 2px solid var(--green);
-        }
-        .reticle::before { top: -2px; left: -2px; border-right: none; border-bottom: none; }
-        .reticle::after { bottom: -2px; right: -2px; border-left: none; border-top: none; }
-
-        .controls { width: 90%; max-width: 450px; display: flex; flex-direction: column; gap: 12px; }
-
-        .btn {
-            background: var(--panel); border: 1px solid var(--green); color: var(--green);
-            padding: 16px; font-family: 'Share Tech Mono', monospace; font-size: 1rem; font-weight: bold;
-            cursor: pointer; text-transform: uppercase; letter-spacing: 1px;
-            transition: all 0.15s ease; box-shadow: 0 0 5px var(--green-glow); border-radius: 6px;
-        }
-        .btn:active { background: var(--green); color: var(--black); box-shadow: 0 0 15px var(--green); }
-        .btn.secondary { border-color: var(--border); color: var(--muted); box-shadow:none; }
-        .btn.secondary:active { background: var(--panel2); color: var(--text); }
-        .btn[disabled] { opacity: .5; pointer-events: none; }
-
-        .console-output {
-            background: var(--dark); border: 1px solid var(--border); padding: 10px;
-            min-height: 40px; overflow-y: auto; font-size: 0.85rem; color: var(--amber);
-            border-radius: 6px;
-        }
-
-        /* ---- Current collection (one collection = one durable scan) ---- */
-        #resultPanel { width: 90%; max-width: 450px; font-family: var(--sans); margin-top: 16px; }
-        .collection-card { background: var(--dark); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 12px; }
-        .collection-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
-        .collection-head h2 { margin:0; font-family:'Share Tech Mono',monospace; font-size:15px; color:var(--green); letter-spacing:.08em; }
-        .collection-status { border:1px solid var(--border); border-radius:20px; color:var(--muted); padding:5px 9px; font:10px 'Share Tech Mono',monospace; text-transform:uppercase; }
-        .collection-status.locked, .collection-status.pickup { border-color:var(--green-dim); color:var(--green); }
-        .collection-stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
-        .collection-stat { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:12px; }
-        .collection-stat span { display:block; color:var(--muted); font-size:11px; margin-bottom:5px; }
-        .collection-stat strong { color:var(--text); font-size:16px; }
-        #collectionSummary { color:var(--text); font-size:14px; line-height:1.5; margin:0 0 12px; }
-        #collectionEmpty { color:var(--muted); font-size:13px; margin:0; }
-        #collectionMaterials { margin:0; padding-left:20px; color:var(--text); font-size:13px; line-height:1.7; }
-        .collection-actions { display:flex; flex-direction:column; gap:10px; margin-top:14px; }
-        .safety {
-            background: rgba(255,68,85,.08); border: 1px solid var(--red); border-radius: 10px;
-            padding: 14px; margin-bottom: 12px;
-        }
-        .safety .tag { font-family:'Share Tech Mono',monospace; font-size:11px; color: var(--red); letter-spacing:.1em; margin-bottom:6px; }
-        .safety p { font-size: 14px; color: var(--text); line-height:1.5; margin:0; }
-
-        .summary-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 12px; }
-        .summary-card p { font-size: 14px; line-height: 1.6; color: var(--text); margin:0; }
-
-        .tip-card { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
-        .tip-card .tag { font-family:'Share Tech Mono',monospace; font-size: 10px; color: var(--amber); letter-spacing:.1em; margin-bottom:6px; }
-        .tip-card p { font-size: 13px; color: var(--text); line-height: 1.5; margin:0; }
-
-        .items { display:flex; flex-wrap:wrap; gap:8px; margin-bottom: 14px; }
-        .items span { background: var(--panel2); border: 1px solid var(--border); border-radius: 20px; padding: 5px 11px; font-size: 12px; color: var(--muted); font-family: var(--sans); }
-
-        .verify-note { margin-top: 6px; text-align:center; font-size:12px; color:var(--muted); font-family: var(--sans); }
-        .verify-note button { background:none; border:none; color: var(--green); text-decoration: underline; font-size: 12px; cursor:pointer; font-family: var(--sans); }
-
-        #logConfirm { text-align:center; font-family: var(--sans); font-size: 13px; margin-bottom: 12px; }
-        .progression-card { background:var(--dark); border:1px solid var(--border); border-radius:10px; padding:14px; margin-bottom:12px; }
-        .progression-summary { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
-        .progression-summary strong { display:block; color:var(--green); font:18px 'Share Tech Mono',monospace; }
-        .progression-summary span, .progression-note { color:var(--muted); font-size:11px; }
-        .level-track { height:8px; background:var(--panel); border-radius:10px; overflow:hidden; margin:8px 0; }
-        #levelProgress { display:block; width:0; height:100%; background:var(--green); transition:width .2s ease; }
-        .progression-list { margin:8px 0 12px; padding-left:20px; color:var(--text); font-size:13px; line-height:1.6; }
-        .xp-state { color:var(--amber); font-size:11px; text-transform:uppercase; }
-        .learning-card { border-top:1px solid var(--border); padding:10px 0; }
-        .learning-card p { color:var(--muted); font-size:12px; line-height:1.5; }
-        .learning-card .btn { padding:9px; font-size:12px; }
-        #achievementCelebration { border:1px solid var(--green); color:var(--green); padding:10px; margin-bottom:10px; border-radius:8px; }
-        .camera-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-        .upload-label { display:flex; align-items:center; justify-content:center; text-align:center; }
-        .permission-error { color:var(--red); font:13px var(--sans); line-height:1.5; margin:0; }
-        .demo-banner { width:90%; max-width:450px; box-sizing:border-box; margin-top:14px; padding:12px; border:1px solid var(--amber); border-radius:8px; color:var(--amber); font:12px var(--sans); line-height:1.5; }
-        .lifecycle-card { background:var(--dark); border:1px solid var(--green-dim); border-radius:10px; padding:16px; margin-bottom:12px; }
-        .lifecycle-card h2 { color:var(--green); font:15px 'Share Tech Mono',monospace; letter-spacing:.08em; }
-        .review-field { display:block; width:100%; box-sizing:border-box; margin:10px 0; padding:13px; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:6px; font:16px var(--sans); }
-        .timeline { list-style:none; padding:0; margin:16px 0 0; }
-        .timeline li { position:relative; padding:0 0 16px 28px; color:var(--muted); font:13px var(--sans); line-height:1.4; }
-        .timeline li::before { content:''; position:absolute; left:4px; top:3px; width:10px; height:10px; border:2px solid var(--border); border-radius:50%; background:var(--dark); }
-        .timeline li::after { content:''; position:absolute; left:10px; top:17px; bottom:2px; width:1px; background:var(--border); }
-        .timeline li:last-child::after { display:none; }
-        .timeline li.done { color:var(--text); }
-        .timeline li.done::before { border-color:var(--green); background:var(--green); box-shadow:0 0 8px var(--green); }
-        .timeline strong { display:block; color:inherit; }
-        @media (max-width:380px) { .camera-actions { grid-template-columns:1fr; } }
-    </style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-height: 100vh; background: var(--black); color: var(--text); }
+    header {
+      display: flex; justify-content: space-between; align-items: center; gap: 16px;
+      padding: 16px 20px; border-bottom: 1px solid var(--border); background: var(--dark);
+    }
+    header strong { color: var(--green); font: 14px "Share Tech Mono", monospace; letter-spacing: .12em; }
+    a { color: var(--green); }
+    .context-switch { display:flex; align-items:center; gap:8px; }
+    .context-switch a { padding:8px 10px; border:1px solid var(--border); border-radius:999px; font-size:11px; text-decoration:none; white-space:nowrap; }
+    .context-switch a[aria-current="page"] { color:var(--black); background:var(--green); border-color:var(--green); font-weight:700; }
+    main { width: min(100% - 32px, 520px); margin: 24px auto 48px; }
+    h1 { margin: 0 0 8px; color: #fff; font-size: 25px; }
+    .intro, .notice { color: var(--muted); line-height: 1.55; }
+    .camera {
+      position: relative; overflow: hidden; aspect-ratio: 4 / 3; margin: 20px 0 12px;
+      border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
+    }
+    video, #preview { width: 100%; height: 100%; object-fit: cover; }
+    #preview { display: none; }
+    .reticle {
+      position: absolute; inset: 18%; border: 1px dashed var(--green); border-radius: 8px;
+      pointer-events: none;
+    }
+    .actions { display: grid; gap: 10px; }
+    button, .upload-label {
+      display: block; width: 100%; padding: 14px; border: 1px solid var(--green);
+      border-radius: 8px; background: var(--panel); color: var(--green); cursor: pointer;
+      font: 600 14px Inter, Arial, sans-serif; text-align: center;
+    }
+    button.secondary, .upload-label { border-color: var(--border); color: var(--text); }
+    button:disabled { cursor: not-allowed; opacity: .48; }
+    input[type=file] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+    #status {
+      min-height: 44px; margin: 12px 0; padding: 12px; border: 1px solid var(--border);
+      border-radius: 8px; background: var(--dark); color: var(--amber); line-height: 1.45;
+    }
+    #status.error { color: var(--red); }
+    #result { margin-top: 16px; }
+    #result[hidden], #analyze-btn[hidden], #retake-btn[hidden] { display: none; }
+    .card { margin-top: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--dark); }
+    .card h2 { margin: 0 0 10px; color: var(--green); font-size: 14px; letter-spacing: .08em; }
+    .card p { margin: 0; line-height: 1.55; }
+    #items { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    #items span { padding: 6px 10px; border: 1px solid var(--border); border-radius: 99px; color: var(--text); font-size: 13px; }
+    #safety { border-color: var(--red); }
+    .notice { font-size: 13px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+  </style>
 </head>
 <body>
+  <header>
+    <strong>WATCHTOWER / ROSETTA</strong>
+    <nav class="context-switch" aria-label="Watchtower context">
+      <a href="/scanner.html" aria-current="page">RESIDENT</a>
+      <a id="driver-mode-link" href="/job.html" hidden>DRIVER PRIVILEGE</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Resident bucket</h1>
+    <p class="intro">Scan each new addition to your physical 5-gallon bucket. Review the offer for that scan and accept it to add the material to your physical bucket and its digital record. Keep adding accepted scans until the bucket reaches the $25 minimum; then lock it and request pickup. There is no upper limit.</p>
+    <p class="notice">The estimate can change after the material is inspected and weighed.</p>
 
-    <div class="terminal-header">
-        <span>WATCHTOWER // SCANNER</span>
-        <a href="index.html">&#8592; HOME</a>
+    <div class="camera">
+      <video id="webcam" autoplay playsinline muted aria-label="Live camera preview"></video>
+      <img id="preview" alt="Photo selected for material analysis">
+      <div class="reticle" aria-hidden="true"></div>
     </div>
+    <canvas id="snapshot" hidden></canvas>
 
-    <p class="friendly-sub">Point your camera at what you've got. We'll tell you what it's worth, how to sort it for more, and flag anything that needs careful handling.</p>
-
-    <div id="demoBanner" class="demo-banner" hidden><strong>RESIDENT DEMO</strong> — This walkthrough uses device-only demo records. Any buyer, transfer, value, or sale shown is simulated and creates no payment or obligation.</div>
-
-    <div class="viewscreen-container">
-        <video id="webcam" autoplay playsinline></video>
-        <img id="capturedImg" alt="Captured photo">
-        <div class="reticle"></div>
+    <div class="actions">
+      <button id="start-camera-btn" type="button" disabled>Enable camera</button>
+      <button id="capture-btn" type="button" disabled>Capture photo</button>
+      <label class="upload-label" for="file-input">Choose a photo</label>
+      <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled>
+      <button id="analyze-btn" type="button" hidden>Analyze Resident materials</button>
+      <button id="save-item-btn" type="button" hidden>Accept offer and add to bucket</button>
+      <button id="request-pickup-btn" type="button" hidden>Request Driver pickup</button>
+      <button id="retake-btn" class="secondary" type="button" hidden>Choose another photo</button>
     </div>
+    <p id="status" role="status" aria-live="polite">Checking your Resident sign-in...</p>
 
-    <div class="controls">
-        <div class="camera-actions">
-            <button class="btn" id="start-camera-btn">Enable Camera</button>
-            <label class="btn secondary upload-label" for="file-input">Upload Photo</label>
-            <input id="file-input" type="file" accept="image/*" capture="environment" hidden>
-        </div>
-        <button class="btn" id="capture-btn" disabled>Execute Optical Scan</button>
-        <button class="btn secondary" id="retake-btn" style="display:none">Retake Photo</button>
-        <p id="cameraError" class="permission-error" role="alert" hidden></p>
-        <div class="console-output" id="console">SYSTEM READY. AWAITING SCAN INPUT...</div>
-    </div>
+    <section id="collection-panel" class="card" hidden aria-labelledby="collection-title">
+      <h2 id="collection-title">YOUR PRIVATE BUCKET</h2>
+      <p id="collection-status"></p>
+      <p id="collection-offer"></p>
+      <div id="collection-items"></div>
+      <button id="stage-btn" type="button" hidden>Lock bucket and prepare pickup</button>
+      <button id="new-collection-btn" type="button" hidden>Start a new bucket</button>
+      <p class="notice">The digital record represents accepted material in your physical bucket. Locking freezes the record. The Driver map only receives it after you separately request pickup; a new bucket opens for your next collection.</p>
+    </section>
 
-    <div id="resultPanel">
-        <p id="residentContext" class="tag">BASIC · PERSONAL / RESIDENT</p>
-        <section class="collection-card" aria-labelledby="collectionTitle">
-            <div class="collection-head">
-                <h2 id="collectionTitle">CURRENT COLLECTION</h2>
-                <span id="collectionStatus" class="collection-status">Empty</span>
-            </div>
-            <div class="collection-stats">
-                <div class="collection-stat">
-                    <span>Estimated dollars</span>
-                    <strong id="collectionValue">$0.00</strong>
-                </div>
-                <div class="collection-stat">
-                    <span>Collection items</span>
-                    <strong id="collectionCount">0</strong>
-                </div>
-            </div>
-            <p id="estimateNotice">Estimated — subject to Operator verification.</p>
-            <p id="collectionWtwr">Estimated WTWR: 0</p>
-            <p id="collectionEmpty">Capture a Resource or Material to begin.</p>
-            <p id="collectionSummary" style="display:none;"></p>
-            <ul id="collectionMaterials" style="display:none;"></ul>
-            <div class="collection-actions">
-                <button class="btn" id="log-btn" style="display:none;">ADD TO COLLECTION</button>
-                <button class="btn secondary" id="new-collection-btn" style="display:none;">SCAN ANOTHER ITEM</button>
-                <button class="btn" id="stage-btn" style="display:none;">STAGE BOUNTY</button>
-                <button class="btn" id="pickup-btn" style="display:none;">REQUEST PICKUP</button>
-            </div>
-            <button class="btn secondary" id="drawer-btn" aria-expanded="false" aria-controls="collection-ledger">VIEW COLLECTION ITEMS</button>
-            <div id="collection-ledger" hidden></div>
-            <div id="logConfirm" style="display:none;"></div>
-        </section>
-        <section class="progression-card" aria-labelledby="progressionTitle">
-            <div class="collection-head">
-                <h2 id="progressionTitle">LEARN MORE, EARN MORE</h2>
-                <span class="collection-status">NON-FINANCIAL XP</span>
-            </div>
-            <div id="achievementCelebration" role="status" aria-live="polite" hidden></div>
-            <div class="progression-summary">
-                <div><span>Verified XP</span><strong id="xpTotal">0 XP</strong></div>
-                <div><span>Current level</span><strong id="levelValue">Level 1</strong></div>
-            </div>
-            <div class="level-track" role="progressbar" aria-label="Progress to next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="levelProgress"></span></div>
-            <p id="levelNext" class="progression-note">Progress loads with your Resident account.</p>
-            <p id="xpProvisional" class="progression-note">Provisional XP awaiting review: 0</p>
-            <h3>ACTIVE MISSIONS</h3>
-            <ul id="missionList" class="progression-list"><li>Loading missionsâ€¦</li></ul>
-            <button class="btn secondary" id="xp-drawer-btn" aria-expanded="false" aria-controls="xp-history">VIEW XP HISTORY</button>
-            <div id="xp-history" hidden></div>
-            <h3>RECOMMENDED LEARNING</h3>
-            <div id="learningRecommendations"><p class="progression-note">Recommendations appear from server-confirmed Material discoveries.</p></div>
-            <p class="progression-note">XP tracks learning and participation only. It is not WTWR, money, Wallet credit, compensation, or authority.</p>
-        </section>
-        <div id="safetyBlock" class="safety" style="display:none">
-            <div class="tag">&#9888; SAFETY FIRST</div>
-            <p id="safetyText"></p>
-        </div>
-        <div class="summary-card"><p id="summaryText"></p></div>
-        <div class="summary-card" style="text-align:center;">
-            <p id="earnedText" style="font-size:18px;color:var(--green);font-weight:700;margin:0;">Estimated resident share: 0 WTWR ($0.00)</p>
-        </div>
-        <div id="tipBlock" class="tip-card" style="display:none">
-            <div class="tag">&#128161; EARN MORE</div>
-            <p id="tipText"></p>
-        </div>
-        <div id="itemsBlock" class="items"></div>
-
-        <div class="verify-note">Think we got it wrong? Review and correct the material name before creating the asset.</div>
-        <section id="demoLifecycle" class="lifecycle-card" hidden aria-labelledby="demoLifecycleTitle">
-            <h2 id="demoLifecycleTitle">MATERIAL LIFECYCLE · DEMO</h2>
-            <p class="progression-note">Review the identification before creating a demo asset.</p>
-            <label for="materialCorrection">Identified material</label>
-            <input id="materialCorrection" class="review-field" autocomplete="off">
-            <button class="btn" id="confirm-material-btn">Confirm Identification</button>
-            <button class="btn" id="create-asset-btn" hidden>Create Recorded Asset</button>
-            <button class="btn" id="list-asset-btn" hidden>List / Transfer Asset (Demo)</button>
-            <button class="btn" id="receive-asset-btn" hidden>Receive at Demo Buyer Node</button>
-            <button class="btn" id="simulate-sale-btn" hidden>Simulate Sale — No Payment</button>
-            <p id="finalValue" class="progression-note" role="status"></p>
-            <ol id="lifecycleTimeline" class="timeline"></ol>
-        </section>
-    </div>
-
-    <canvas id="snapshot" style="display:none;"></canvas>
-
-    <!-- Non-executable historical controller retained temporarily for review; canonical behavior is the active controller below. -->
-    <script type="text/plain" id="legacy-single-scan-controller">
-        // ---- Supabase (public anon key — safe to expose; scans are write-only) ----
-        throw new Error('Archived controller is intentionally disabled; runtime configuration is required.');
-
-        // A loose per-device id so you can group one person's scans later (no login needed).
-        let sessionId = localStorage.getItem('wt_session');
-        if (!sessionId) { sessionId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())); localStorage.setItem('wt_session', sessionId); }
-
-        let lastScan = null; // holds the current analysis until it becomes one durable scan
-        let persistedScanId = null;
-        let persistenceInFlight = false;
-        let currentResidentId = null;
-
-        // Look up the logged-in resident (if any) so scans can be tied to their account
-        async function loadCurrentResident() {
-            try {
-                const { data: { session } } = await db.auth.getSession();
-                if (!session) return;
-                const { data } = await db.from('residents').select('id').eq('user_id', session.user.id).maybeSingle();
-                if (data) currentResidentId = data.id;
-            } catch (e) {
-                // not logged in, or lookup failed — scan can still be logged without a resident_id
-            }
-        }
-        loadCurrentResident();
-
-        // A bounty sends a driver to a physical address, so it is only ever created from
-        // a fix taken at the pile during this scan. If the fix is missing, refused, or too
-        // coarse to tell one house from the next, the haul is logged without a bounty —
-        // we never fall back to the resident's address on file to place a pickup.
-        const BOUNTY_MIN_VALUE   = 25;   // dollars, estimated high
-        const BOUNTY_MAX_ACCURACY_M = 100; // reject anything vaguer than this
-
-        // Grabs a one-shot GPS fix, failing gracefully (denied / unavailable / slow).
-        // maximumAge:0 so we never reuse a cached fix from somewhere the user has left.
-        function getGeolocation() {
-            return new Promise((resolve) => {
-                const noFix = { lat: null, lng: null, accuracy: null };
-                if (!navigator.geolocation) { resolve(noFix); return; }
-                navigator.geolocation.getCurrentPosition(
-                    (pos) => resolve({
-                        lat: pos.coords.latitude,
-                        lng: pos.coords.longitude,
-                        accuracy: pos.coords.accuracy
-                    }),
-                    () => resolve(noFix),
-                    { timeout: 10000, enableHighAccuracy: true, maximumAge: 0 }
-                );
-            });
-        }
-
-        const video = document.getElementById('webcam');
-        const capturedImg = document.getElementById('capturedImg');
-        const canvas = document.getElementById('snapshot');
-        const captureBtn = document.getElementById('capture-btn');
-        const retakeBtn = document.getElementById('retake-btn');
-        const consoleLog = document.getElementById('console');
-        const resultPanel = document.getElementById('resultPanel');
-        const logBtn = document.getElementById('log-btn');
-        const logConfirm = document.getElementById('logConfirm');
-        const newCollectionBtn = document.getElementById('new-collection-btn');
-        const collectionStatus = document.getElementById('collectionStatus');
-        const collectionValue = document.getElementById('collectionValue');
-        const collectionCount = document.getElementById('collectionCount');
-        const collectionEmpty = document.getElementById('collectionEmpty');
-        const collectionSummary = document.getElementById('collectionSummary');
-        const collectionMaterials = document.getElementById('collectionMaterials');
-        let cameraReady = false;
-
-        function setCollectionStatus(label, styleName = '') {
-            collectionStatus.textContent = label;
-            collectionStatus.className = 'collection-status' + (styleName ? ' ' + styleName : '');
-        }
-
-        function resetCollection() {
-            lastScan = null;
-            persistedScanId = null;
-            persistenceInFlight = false;
-            setCollectionStatus('Empty');
-            collectionValue.textContent = '$0.00';
-            collectionCount.textContent = '0';
-            collectionEmpty.style.display = 'block';
-            collectionSummary.style.display = 'none';
-            collectionSummary.textContent = '';
-            collectionMaterials.style.display = 'none';
-            collectionMaterials.replaceChildren();
-            logBtn.style.display = 'none';
-            newCollectionBtn.style.display = 'none';
-            logConfirm.style.display = 'none';
-            document.getElementById('safetyBlock').style.display = 'none';
-            document.getElementById('tipBlock').style.display = 'none';
-            document.getElementById('itemsBlock').replaceChildren();
-            document.getElementById('summaryText').textContent = '';
-            document.getElementById('earnedText').textContent = 'Estimated resident share: 0 WTWR ($0.00)';
-        }
-
-        function printLog(msg) {
-            consoleLog.innerHTML += `<br>&gt; ${msg}`;
-            consoleLog.scrollTop = consoleLog.scrollHeight;
-        }
-
-        function hasUsableVideoDimensions() {
-            return video.videoWidth > 0 && video.videoHeight > 0;
-        }
-
-        function handleCameraReadiness() {
-            if (!hasUsableVideoDimensions()) return;
-            captureBtn.removeAttribute('disabled');
-            if (!cameraReady) printLog("CAMERA READY.");
-            cameraReady = true;
-        }
-
-        video.addEventListener('loadedmetadata', handleCameraReadiness);
-        video.addEventListener('canplay', handleCameraReadiness);
-
-        async function initCamera() {
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { exact: "environment" } }, audio: false
-                });
-                video.srcObject = stream;
-            } catch (err) {
-                printLog("BACK CAMERA UNAVAILABLE. TRYING DEFAULT...");
-                navigator.mediaDevices.getUserMedia({ video: true, audio: false })
-                    .then(stream => { video.srcObject = stream; })
-                    .catch(e => printLog("CAMERA ACCESS DENIED. CHECK PERMISSIONS."));
-            }
-        }
-
-        captureBtn.addEventListener('click', () => {
-            if (video.style.display === 'none') return; // already captured, ignore
-            if (!hasUsableVideoDimensions()) {
-                captureBtn.setAttribute('disabled', 'true');
-                printLog("CAMERA NOT READY. WAIT FOR THE PREVIEW, THEN TRY AGAIN.");
-                return;
-            }
-
-            printLog("CAPTURING...");
-            const context = canvas.getContext('2d');
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-            const jpegPrefix = 'data:image/jpeg;base64,';
-            const base64Image = dataUrl.startsWith(jpegPrefix)
-                ? dataUrl.slice(jpegPrefix.length)
-                : '';
-
-            if (!base64Image.trim()) {
-                printLog("CAPTURE FAILED. TRY AGAIN.");
-                captureBtn.removeAttribute('disabled');
-                return;
-            }
-
-            capturedImg.src = dataUrl;
-            video.style.display = 'none';
-            capturedImg.style.display = 'block';
-            captureBtn.textContent = 'Reading Pile...';
-            captureBtn.setAttribute('disabled', 'true');
-            retakeBtn.style.display = 'block';
-
-            printLog("PHOTO CAPTURED. SENDING FOR ANALYSIS...");
-            analyzePayload(base64Image);
-        });
-
-        retakeBtn.addEventListener('click', () => {
-            video.style.display = 'block';
-            capturedImg.style.display = 'none';
-            captureBtn.textContent = 'Execute Optical Scan';
-            captureBtn.removeAttribute('disabled');
-            retakeBtn.style.display = 'none';
-            consoleLog.innerHTML = 'SYSTEM READY. AWAITING SCAN INPUT...';
-            resetCollection();
-        });
-
-        async function analyzePayload(base64Image) {
-            try {
-                const resp = await fetch('/api/scan', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ imageBase64: base64Image, mediaType: 'image/jpeg' })
-                });
-                const data = await resp.json();
-
-                if (data.error) {
-                    printLog("ERROR: " + data.error);
-                    captureBtn.textContent = 'Execute Optical Scan';
-                    captureBtn.removeAttribute('disabled');
-                    return;
-                }
-
-                printLog("ANALYSIS COMPLETE.");
-                showResult(data);
-            } catch (e) {
-                printLog("CONNECTION ERROR. TRY AGAIN.");
-                captureBtn.textContent = 'Execute Optical Scan';
-                captureBtn.removeAttribute('disabled');
-            }
-        }
-
-        function showResult(data) {
-            lastScan = data; // remember it for the LOG button
-
-            if (data.safety_warning) {
-                document.getElementById('safetyText').textContent = data.safety_warning;
-                document.getElementById('safetyBlock').style.display = 'block';
-            } else {
-                document.getElementById('safetyBlock').style.display = 'none';
-            }
-            document.getElementById('summaryText').textContent = data.summary || "Here's what we found.";
-
-            // Resident-facing: only ever their own share, never the raw scan
-            // estimate and never a platform/driver split. Computed from
-            // estimated_value_high -- the same number that becomes
-            // accepted_value if this haul gets logged.
-            const residentShareUsd = (Number(data.estimated_value_high) || 0) * 0.40;
-            const residentShareWtwr = Math.round(residentShareUsd * 100);
-            document.getElementById('earnedText').textContent =
-                'Estimated resident share: ' + residentShareWtwr.toLocaleString() + ' WTWR ($' + residentShareUsd.toFixed(2) + ')';
-
-            if (data.coaching_tip) {
-                document.getElementById('tipText').textContent = data.coaching_tip;
-                document.getElementById('tipBlock').style.display = 'block';
-            } else {
-                document.getElementById('tipBlock').style.display = 'none';
-            }
-
-            const itemsBlock = document.getElementById('itemsBlock');
-            itemsBlock.innerHTML = '';
-            (data.items_seen || []).forEach(item => {
-                const s = document.createElement('span');
-                s.textContent = item;
-                itemsBlock.appendChild(s);
-            });
-
-            setCollectionStatus('Ready to add');
-            collectionValue.textContent = 'Pending · est. $' + (Number(data.estimated_value_high) || 0).toFixed(2);
-            collectionCount.textContent = String((data.items_seen || []).length);
-            collectionEmpty.style.display = 'none';
-            collectionSummary.textContent = data.summary || "Here's what we found.";
-            collectionSummary.style.display = 'block';
-            collectionMaterials.replaceChildren();
-            (data.items_seen || []).forEach(item => {
-                const li = document.createElement('li');
-                li.textContent = item;
-                collectionMaterials.appendChild(li);
-            });
-            collectionMaterials.style.display = (data.items_seen || []).length ? 'block' : 'none';
-
-            // reset the durable action for this fresh, not-yet-persisted result
-            logBtn.style.display = 'block';
-            logBtn.removeAttribute('disabled');
-            logBtn.textContent = 'ADD TO COLLECTION';
-            logConfirm.style.display = 'none';
-        }
-
-        // ---- ADD TO COLLECTION -> save exactly one scan to Supabase ----
-        logBtn.addEventListener('click', async () => {
-            if (!lastScan || persistedScanId || persistenceInFlight) return;
-            persistenceInFlight = true;
-            setCollectionStatus('Saving');
-            logBtn.setAttribute('disabled', 'true');
-            logBtn.textContent = 'Adding...';
-
-            logBtn.textContent = 'Getting location...';
-            const { lat, lng, accuracy } = await getGeolocation();
-            logBtn.textContent = 'Adding...';
-
-            // Three independent conditions, all required. A driver is only sent out when
-            // we know where to send them and who is waiting there.
-            const worthDispatch = (lastScan.estimated_value_high ?? 0) >= BOUNTY_MIN_VALUE;
-            const haveFix       = lat != null && lng != null;
-            const fixIsPrecise  = haveFix && accuracy != null && accuracy <= BOUNTY_MAX_ACCURACY_M;
-            const bountyCreated = worthDispatch && fixIsPrecise && currentResidentId != null;
-
-            const { data: inserted, error } = await db.from('scans').insert({
-                session_id: sessionId,
-                resident_id: currentResidentId,
-                summary: lastScan.summary || null,
-                items_seen: lastScan.items_seen || [],
-                est_low: lastScan.estimated_value_low ?? null,
-                est_high: lastScan.estimated_value_high ?? null,
-                coaching_tip: lastScan.coaching_tip || null,
-                safety_warning: lastScan.safety_warning || null,
-                lat, lng,
-                location_accuracy_m: accuracy,
-                accepted: true,
-                // Locks a single number at accept time -- the high estimate,
-                // same figure already shown everywhere downstream (queue,
-                // dispatch, map). No separate resident confirm-tap: an AI
-                // estimate isn't made more "agreed" by a second tap when no
-                // other party has seen it yet.
-                accepted_value: lastScan.estimated_value_high ?? null,
-                bounty_created: bountyCreated,
-                bounty_status: null
-            }).select();
-
-            if (error) {
-                persistenceInFlight = false;
-                setCollectionStatus('Save failed');
-                logBtn.textContent = 'TRY ADDING AGAIN';
-                logBtn.removeAttribute('disabled');
-                logConfirm.style.color = 'var(--red)';
-                logConfirm.textContent = 'Could not log. Try again.';
-                logConfirm.style.display = 'block';
-                printLog("LOG FAILED: " + error.message);
-                return;
-            }
-
-            if (!inserted || !inserted[0] || !inserted[0].id) {
-                persistenceInFlight = false;
-                setCollectionStatus('Save failed');
-                logBtn.textContent = 'TRY ADDING AGAIN';
-                logBtn.removeAttribute('disabled');
-                logConfirm.style.color = 'var(--red)';
-                logConfirm.textContent = 'Could not confirm the saved collection. Try again.';
-                logConfirm.style.display = 'block';
-                printLog("LOG FAILED: NO SAVED SCAN RETURNED.");
-                return;
-            }
-
-            persistedScanId = inserted[0].id;
-            persistenceInFlight = false;
-            setCollectionStatus('Bucket locked', 'locked');
-            collectionValue.textContent = '$' + Number(
-                inserted[0].accepted_value ?? lastScan.estimated_value_high ?? 0
-            ).toFixed(2);
-            logBtn.setAttribute('disabled', 'true');
-            logBtn.textContent = 'COLLECTION ADDED';
-
-            // A bounty isn't done here -- it still needs a pickup-spot photo
-            // before it can go live on the dispatch map, so hand off there
-            // right away instead of stopping on this screen.
-            if (bountyCreated) {
-                printLog(`BOUNTY LOGGED. FIX \u00b1${Math.round(accuracy)}M. ROUTING TO PICKUP PHOTO...`);
-                location.href = 'pickup-photo.html?bounty=' + encodeURIComponent(persistedScanId);
-                return;
-            }
-
-            logConfirm.style.color = 'var(--green)';
-            newCollectionBtn.style.display = 'block';
-
-            const dropPoint = '\u2713 Haul logged. Bring it to a drop point to claim your WTWR.';
-            let confirmMsg = dropPoint;
-            if (worthDispatch && !fixIsPrecise) {
-                // Say why, so a denied permission doesn't just look like a lost pickup.
-                confirmMsg = haveFix
-                    ? '\u2713 Haul logged. We couldn\u2019t pin your location precisely enough to send a driver \u2014 bring it to a drop point to claim your WTWR.'
-                    : '\u2713 Haul logged. Location sharing is off, so we can\u2019t send a driver \u2014 turn it on and rescan for pickup, or bring it to a drop point.';
-            } else if (worthDispatch && !currentResidentId) {
-                confirmMsg = '\u2713 Haul logged. Sign in before scanning to have a driver come to you \u2014 otherwise bring it to a drop point.';
-            }
-
-            logConfirm.textContent = confirmMsg;
-            logConfirm.style.display = 'block';
-            printLog("HAUL LOGGED. NO BOUNTY.");
-        });
-
-        newCollectionBtn.addEventListener('click', () => {
-            if (!persistedScanId || persistenceInFlight) return;
-            video.style.display = 'block';
-            capturedImg.style.display = 'none';
-            captureBtn.textContent = 'Execute Optical Scan';
-            captureBtn.toggleAttribute('disabled', !hasUsableVideoDimensions());
-            retakeBtn.style.display = 'none';
-            consoleLog.textContent = 'SYSTEM READY. AWAITING SCAN INPUT...';
-            resetCollection();
-        });
-
-        window.addEventListener('load', initCamera);
-    </script>
-    <script type="text/plain" id="pre-demo-resident-controller">
-    (() => {
-      throw new Error('Archived controller is intentionally disabled; runtime configuration is required.');
-      const $ = (id) => document.getElementById(id);
-      const video=$('webcam'), image=$('capturedImg'), canvas=$('snapshot'), capture=$('capture-btn'), retake=$('retake-btn');
-      const add=$('log-btn'), another=$('new-collection-btn'), stage=$('stage-btn'), pickup=$('pickup-btn');
-      let collection=null, progression=null, pending=null, pendingImage=null, clientItemId=null, busy=false, accessToken=null;
-      let knownAchievements=null;
-
-      function log(message) { $('console').textContent += `\n> ${message}`; }
-      function authHeaders() { return { Authorization:`Bearer ${accessToken}`, 'Content-Type':'application/json' }; }
-      async function request(url, options={}) {
-        const response=await fetch(url,{...options,headers:{...authHeaders(),...(options.headers||{})}});
-        const body=await response.json().catch(()=>({}));
-        if(!response.ok) throw new Error(body.error?.message||body.error||'Request failed.');
-        return body;
-      }
-      function renderLedger() {
-        const ledger=$('collection-ledger'); ledger.replaceChildren();
-        for(const item of collection?.items||[]) {
-          const row=document.createElement('article'); row.className='summary-card'; row.tabIndex=0;
-          const title=document.createElement('strong'); title.textContent=`Item ${item.id}`; row.append(title);
-          const time=document.createElement('p'); time.textContent=new Date(item.capturedAt).toLocaleString(); row.append(time);
-          if(item.previewUrl){const preview=document.createElement('img');preview.src=item.previewUrl;preview.alt='Protected collection evidence preview';preview.style.maxWidth='160px';row.append(preview);}
-          for(const text of [item.summary,`Materials: ${(item.materials||[]).join(', ')}`,`Estimated WTWR: ${item.estimatedWtwr}`,`Estimated dollars: $${Number(item.estimatedResidentDollars).toFixed(2)}`,`Confidence/review: ${item.confidence??'not supplied'} / ${item.reviewState}`]) { const p=document.createElement('p');p.textContent=text;row.append(p); }
-          if(collection.status==='open'){const remove=document.createElement('button');remove.className='btn secondary';remove.textContent='REMOVE ITEM';remove.onclick=()=>removeItem(item.id);row.append(remove);}
-          ledger.append(row);
-        }
-      }
-      function render() {
-        const count=collection?.itemCount||0;
-        $('collectionCount').textContent=String(count);
-        $('collectionValue').textContent=`$${Number(collection?.estimatedResidentDollars||0).toFixed(2)}`;
-        $('collectionWtwr').textContent=`Estimated WTWR: ${Number(collection?.estimatedWtwr||0).toLocaleString()}`;
-        $('collectionStatus').textContent=collection?.status||'Loading';
-        $('collectionEmpty').style.display=count?'none':'block';
-        stage.style.display=collection?.status==='open'&&count?'block':'none';
-        pickup.style.display=collection?.status==='staged'?'block':'none';
-        another.style.display=collection?.status==='open'&&count?'block':'none';
-        renderLedger();
-      }
-      function renderProgression() {
-        if(!progression)return;
-        const level=progression.level||{};
-        $('xpTotal').textContent=`${Number(progression.verifiedXp||0).toLocaleString()} XP`;
-        $('xpProvisional').textContent=`Provisional XP awaiting review: ${Number(progression.provisionalXp||0).toLocaleString()}`;
-        $('levelValue').textContent=`Level ${level.number||1} · ${level.title||'Observer'}`;
-        const percent=Math.max(0,Math.min(100,Number(level.progressPercent||0)));
-        $('levelProgress').style.width=`${percent}%`;
-        $('levelProgress').parentElement.setAttribute('aria-valuenow',String(percent));
-        $('levelNext').textContent=level.nextThreshold==null?'Highest current level reached.':`${Number(level.xpToNext||0).toLocaleString()} verified XP to the next level.`;
-        const missions=$('missionList');missions.replaceChildren();
-        for(const mission of progression.missions||[]){const li=document.createElement('li');li.textContent=`${mission.title}: ${mission.progress}/${mission.target}${mission.status==='completed'?' · COMPLETE':''}`;missions.append(li);}
-        if(!missions.children.length){const li=document.createElement('li');li.textContent='No active missions yet.';missions.append(li);}
-        const history=$('xp-history');history.replaceChildren();
-        for(const event of progression.recentXp||[]){const row=document.createElement('article');row.className='summary-card';
-          const title=document.createElement('strong');title.textContent=`${event.amount>0?'+':''}${event.amount} XP · ${event.reason}`;row.append(title);
-          const state=document.createElement('p');state.className='xp-state';state.textContent=`${event.state} · rule v${event.ruleVersion}`;row.append(state);history.append(row);}
-        if(!history.children.length){const p=document.createElement('p');p.className='progression-note';p.textContent='No XP events yet.';history.append(p);}
-        const learning=$('learningRecommendations');learning.replaceChildren();
-        for(const module of progression.learningRecommendations||[]){const card=document.createElement('article');card.className='learning-card';
-          const title=document.createElement('strong');title.textContent=module.title;card.append(title);
-          const objective=document.createElement('p');objective.textContent=module.objective;card.append(objective);
-          const button=document.createElement('button');button.className='btn secondary';button.textContent=module.completed?'COMPLETED':'ACKNOWLEDGE LEARNING';button.disabled=Boolean(module.completed);
-          button.onclick=()=>completeLearning(module.moduleId,module.version,button);card.append(button);learning.append(card);}
-        const current=new Set((progression.achievements||[]).map(item=>`${item.code}:${item.version}`));
-        if(knownAchievements){const earned=(progression.achievements||[]).find(item=>!knownAchievements.has(`${item.code}:${item.version}`));
-          if(earned){$('achievementCelebration').textContent=`ACHIEVEMENT UNLOCKED: ${earned.title}`;$('achievementCelebration').hidden=false;}}
-        knownAchievements=current;
-      }
-      async function loadProgression(){try{progression=await request('/api/resident-progression');renderProgression();}catch(error){log(`PROGRESSION UNAVAILABLE: ${error.message}`);}}
-      async function completeLearning(moduleId,moduleVersion,button){if(button.disabled)return;button.disabled=true;
-        const key=button.dataset.key||(button.dataset.key=crypto.randomUUID());
-        try{progression=await request('/api/resident-progression',{method:'POST',body:JSON.stringify({action:'complete_learning',moduleId,moduleVersion,idempotencyKey:key})});renderProgression();log('LEARNING COMPLETION SAVED.');}
-        catch(error){button.disabled=false;log(`LEARNING ERROR: ${error.message}`);}}
-      async function load() {
-        const {data:{session}}=await db.auth.getSession();
-        if(!session){ $('residentContext').textContent='SIGN IN REQUIRED · PERSONAL / RESIDENT'; capture.disabled=true; log('AUTHENTICATED RESIDENT CONTEXT REQUIRED.'); return; }
-        accessToken=session.access_token; collection=await request('/api/resident-collection'); render(); await loadProgression(); await initCamera();
-        if(collection.status==='staged') await loadPickupStatus();
-      }
-      async function initCamera(){
-        try { video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}); }
-        catch { log('CAMERA ACCESS DENIED. CHECK PERMISSIONS.'); }
-      }
-      function ready(){if(video.videoWidth&&video.videoHeight){capture.disabled=false;capture.textContent='Execute Optical Scan';}}
-      video.addEventListener('loadedmetadata',ready); video.addEventListener('canplay',ready);
-      capture.onclick=async()=>{
-        if(busy||!video.videoWidth||!video.videoHeight)return; busy=true; capture.disabled=true; capture.textContent='Analyzing…';
-        canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
-        const url=canvas.toDataURL('image/jpeg',.85);pendingImage=url.split(',')[1];image.src=url;video.style.display='none';image.style.display='block';retake.style.display='block';
-        try{pending=await request('/api/scan',{method:'POST',body:JSON.stringify({imageBase64:pendingImage,mediaType:'image/jpeg'})});clientItemId=crypto.randomUUID();
-          $('summaryText').textContent=pending.summary;$('itemsBlock').replaceChildren(...pending.items_seen.map(value=>{const s=document.createElement('span');s.textContent=value;return s;}));
-          $('earnedText').textContent='Estimate will be calculated by the server when this item is added.';add.style.display='block';log('ANALYSIS COMPLETE. REVIEW BEFORE ADDING.');
-        }catch(error){log(`ANALYSIS ERROR: ${error.message}`);capture.disabled=false;capture.textContent='TRY ANALYSIS AGAIN';}finally{busy=false;}
-      };
-      retake.onclick=()=>{pending=null;pendingImage=null;clientItemId=null;image.style.display='none';video.style.display='block';retake.style.display='none';add.style.display='none';capture.disabled=false;capture.textContent='Execute Optical Scan';log('PENDING PHOTO DISCARDED. ACCEPTED ITEMS PRESERVED.');};
-      add.onclick=async()=>{if(busy||!pending)return;busy=true;add.disabled=true;
-        try{collection=await request('/api/resident-collection',{method:'POST',body:JSON.stringify({action:'add_item',collectionId:collection.collectionId,expectedVersion:collection.version,clientItemId,analysisToken:pending.analysis_token,imageBase64:pendingImage})});
-          pending=null;pendingImage=null;add.style.display='none';retake.style.display='none';render();await loadProgression();log('ONE COLLECTION ITEM ADDED.');
-        }catch(error){log(`ADD FAILED: ${error.message}`);add.disabled=false;}finally{busy=false;}
-      };
-      another.onclick=()=>{image.style.display='none';video.style.display='block';capture.disabled=false;capture.textContent='Execute Optical Scan';$('summaryText').textContent='';$('itemsBlock').replaceChildren();log('READY FOR ANOTHER ITEM. COLLECTION PRESERVED.');};
-      stage.onclick=async()=>{if(busy)return;busy=true;stage.disabled=true;const key=stage.dataset.key||(stage.dataset.key=crypto.randomUUID());
-        try{collection=await request('/api/resident-collection',{method:'POST',body:JSON.stringify({action:'stage',collectionId:collection.collectionId,expectedVersion:collection.version,idempotencyKey:key})});render();await loadProgression();log(`BOUNTY STAGED. SCAN ${collection.scanId}.`);}catch(error){stage.disabled=false;log(`STAGE FAILED: ${error.message}`);}finally{busy=false;}
-      };
-      pickup.onclick=async()=>{if(busy)return;busy=true;pickup.disabled=true;const position=await new Promise(resolve=>navigator.geolocation?.getCurrentPosition(p=>resolve(p),()=>resolve(null),{enableHighAccuracy:true,timeout:10000}));if(!position){busy=false;pickup.disabled=false;log('PICKUP NEEDS A CURRENT LOCATION.');return;}
-        const key=pickup.dataset.key||(pickup.dataset.key=crypto.randomUUID());
-        try{const state=await request('/api/resident-pickup',{method:'POST',body:JSON.stringify({collectionId:collection.collectionId,latitude:position.coords.latitude,longitude:position.coords.longitude,locationAccuracyM:position.coords.accuracy,idempotencyKey:key})});showPickup(state);}catch(error){pickup.disabled=false;log(`PICKUP FAILED: ${error.message}`);}finally{busy=false;}
-      };
-      async function loadPickupStatus(){try{showPickup(await request(`/api/resident-pickup?collectionId=${encodeURIComponent(collection.collectionId)}`));}catch{} }
-      function showPickup(state){if(state?.pickupRequested){pickup.textContent='PICKUP REQUESTED';pickup.disabled=true;log(`PICKUP REQUESTED${state.job?` · JOB ${state.job.status}`:''}.`);}}
-      async function removeItem(id){try{collection=await request('/api/resident-collection',{method:'DELETE',body:JSON.stringify({collectionId:collection.collectionId,itemId:id,expectedVersion:collection.version})});render();}catch(error){log(`REMOVE FAILED: ${error.message}`);}}
-      $('drawer-btn').onclick=()=>{const open=$('collection-ledger').hidden;$('collection-ledger').hidden=!open;$('drawer-btn').setAttribute('aria-expanded',String(open));};
-      $('xp-drawer-btn').onclick=()=>{const open=$('xp-history').hidden;$('xp-history').hidden=!open;$('xp-drawer-btn').setAttribute('aria-expanded',String(open));};
-      window.__residentScanner={load,loadProgression,render,renderProgression,getState:()=>({collection,progression,pending})}; window.addEventListener('load',load);
-    })();
-    </script>
-    <script src="/resident-scanner.js"></script>
+    <section id="result" hidden aria-labelledby="result-title">
+      <article class="card">
+        <h2 id="result-title">SCAN ANALYSIS</h2>
+        <p id="summary"></p>
+        <div id="items" aria-label="Identified materials"></div>
+      </article>
+      <article class="card">
+        <h2>YOUR OFFER FOR THIS SCAN</h2>
+        <p id="estimate"></p>
+        <p id="estimate-notice" class="notice"></p>
+      </article>
+      <article class="card" id="tip-card" hidden>
+        <h2>PREPARATION TIP</h2>
+        <p id="tip"></p>
+      </article>
+      <article class="card" id="safety" hidden>
+        <h2>SAFETY NOTE</h2>
+        <p id="safety-text"></p>
+      </article>
+    </section>
+  </main>
+  <script src="/scanner-camera.js"></script>
+  <script src="/resident-scanner.js"></script>
 </body>
 </html>

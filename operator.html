@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>Watchtower Operator</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/api/resident?resource=config&amp;format=script"></script>
 <script src="operator-auth.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@400;500;600;700&display=swap');
@@ -123,8 +124,7 @@
   const RESIDENT_SHARE = 0.40;          // resident gets 40% of gross (locked split)
   // ================================
 
-  const SUPABASE_URL  = "https://eypovuxuddiqgncjdpkq.supabase.co";
-  const SUPABASE_ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImV5cG92dXh1ZGRpcWduY2pkcGtxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5MzU1NDgsImV4cCI6MjA5ODUxMTU0OH0.JLSmCx7bZe7yIxxdXZwCWrLeyV1zAoPTXbSP24IckBY";
+  const { SUPABASE_URL, SUPABASE_ANON_KEY: SUPABASE_ANON } = window.WatchtowerRuntimeConfig;
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 
   let opId = localStorage.getItem('wt_operator');

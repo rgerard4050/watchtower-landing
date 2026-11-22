@@ -13,6 +13,7 @@
 <script src="/pwa.js" defer></script>
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/api/resident?resource=config&amp;format=script"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -394,8 +395,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
 </div>
 
 <script>
-const SUPABASE_URL = 'https://eypovuxuddiqgncjdpkq.supabase.co';
-const SUPABASE_ANON = 'sb_publishable_ZlykauNc-3YY80w6nxzsKw_Z2lgAgU1';
+const { SUPABASE_URL, SUPABASE_ANON_KEY: SUPABASE_ANON } = window.WatchtowerRuntimeConfig;
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 
 let selectedTier = 'Signal';

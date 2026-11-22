@@ -6,6 +6,7 @@
     <title>Watchtower Operations — Marketplace</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="/api/resident?resource=config&amp;format=script"></script>
     <script src="../operator-auth.js"></script>
   </head>
   <body class="min-h-screen bg-slate-950 text-slate-100">
@@ -164,8 +165,8 @@
 
     <script>
       const mktSb = window.supabase.createClient(
-        'https://eypovuxuddiqgncjdpkq.supabase.co',
-        'sb_publishable_ZlykauNc-3YY80w6nxzsKw_Z2lgAgU1'
+        window.WatchtowerRuntimeConfig.SUPABASE_URL,
+        window.WatchtowerRuntimeConfig.SUPABASE_ANON_KEY
       );
 
       function fmtMoney(n) { return '$' + (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }

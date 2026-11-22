@@ -1,8 +1,19 @@
 # Watchtower Scanner Surface Inventory
 
-Audit date: 2026-08-04  
-Scope: repository inspection only  
-Canonical decision: root `scanner.html` is the provisional canonical resident scanner
+Audit date: 2026-11-11
+Scope: scanner entry points, API wiring, and current production behavior
+Canonical decision: root `scanner.html` is the canonical Resident scanner
+
+## Current status (2026-11-11)
+
+- `/scanner.html` is the canonical Resident context: authenticated camera/photo analysis, private collection evidence, server-enforced $25 Resident minimum, explicit immutable lock, then a separate pickup request with a fresh photo and GPS fix.
+- `/api/scan` calls Anthropic and returns only the Resident's estimated 30% offer. The signed analysis reference is encrypted; gross estimates remain server-side.
+- Collection locking does not publish to the Driver map. Only the explicit pickup request opens the bounty and creates the pending map job.
+- Verified Drivers enter through `/job.html`; the same `scanner-camera.js` capture helper is used for independent Driver pickup verification. The map and Active Load show only the estimated Driver 10% offer.
+- A prepared migration keeps gross/Resident/Driver/Watchtower estimates in a service-role-only table, removes the collection XP triggers, and corrects the staging RPC contract. It has not been applied to staging or production.
+- `/app` directs to the canonical scanner. The scanner and bounty flow contain no XP award or bucket-holding UI.
+
+The detailed alternative-surface findings below document the 2026-08-04 repository state and should be read as historical where they conflict with this status.
 
 ## Classification rules
 
@@ -28,6 +39,10 @@ A surface may receive more than one classification. “Dead/unreferenced” desc
 | `app/` | **active experiment** | **duplicate**, partially broken | Tracked; deployable at `/app/`, but has no product-nav incoming link |
 
 No audited alternative qualifies as “legacy but still referenced”: the noncanonical surfaces have either only internal prototype references or no incoming product references at all.
+
+## Historical scanner surface audit
+
+The following detailed surface findings describe the 2026-08-04 implementation and are retained as audit evidence; they do not describe the current Rosetta flow above.
 
 ## 1. Root `scanner.html`
 

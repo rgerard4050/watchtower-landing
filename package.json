@@ -8,10 +8,13 @@
   },
   "scripts": {
     "dev": "node tests/static-server.js",
-    "test": "npm run test:api-marketplace && npm run test:api-resident && npm run test:scanner-checkpoint",
-    "test:api-resident": "node --test --test-isolation=none tests/resident-collection-api.test.js",
+    "test": "npm run test:api-marketplace && npm run test:api-resident && npm run test:api-driver && npm run test:scanner-checkpoint && npm run test:driver-map",
+    "test:api-resident": "node --test --test-isolation=none tests/resident-collection-api.test.js tests/scan-api.test.js",
     "test:api-marketplace": "node --test --test-isolation=none tests/api-marketplace.test.js",
+    "test:api-driver": "node --test --test-isolation=none tests/driver-api.test.js",
+    "test:home": "playwright test tests/home-page.spec.js",
     "test:scanner-checkpoint": "playwright test tests/canonical-scanner.spec.js",
+    "test:driver-map": "playwright test tests/driver-map.spec.js",
     "test:scanner-checkpoint:headed": "playwright test tests/canonical-scanner.spec.js --headed"
   },
   "repository": {
@@ -27,9 +30,20 @@
   },
   "homepage": "https://github.com/rgerard4050/watchtower-landing#readme",
   "dependencies": {
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.29.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-leaflet": "^5.0.0",
     "stripe": "^22.3.2"
   },
   "devDependencies": {
-    "@playwright/test": "1.62.1"
+    "@playwright/test": "1.62.1",
+    "@tailwindcss/postcss": "^4.3.3",
+    "@vitejs/plugin-react": "^6.0.5",
+    "autoprefixer": "^10.5.4",
+    "postcss": "^8.5.26",
+    "tailwindcss": "^4.3.3",
+    "vite": "^8.2.1"
   }
 }

@@ -1,11 +1,5 @@
 const crypto = require('node:crypto');
-const { getSupabaseConfig } = require('./supabase-config');
-
-const {
-  SUPABASE_URL,
-  SUPABASE_ANON_KEY: ANON_KEY,
-  SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
-} = getSupabaseConfig();
+const { getBrowserSupabaseConfig, getSupabaseConfig } = require('./supabase-config');
 
 function cors(req, res, methods = 'GET,POST,DELETE,OPTIONS') {
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
@@ -26,8 +20,9 @@ function bearer(req) {
 }
 
 async function auth(req) {
+  const { SUPABASE_URL, SUPABASE_ANON_KEY: ANON_KEY } = getBrowserSupabaseConfig();
   const token = bearer(req);
-  if (!token || !ANON_KEY) throw Object.assign(new Error('Authentication required.'), { status: 401, code: 'unauthorized' });
+  if (!token) throw Object.assign(new Error('Authentication required.'), { status: 401, code: 'unauthorized' });
   const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` } });
   if (!response.ok) throw Object.assign(new Error('Authentication required.'), { status: 401, code: 'unauthorized' });
   const user = await response.json();
@@ -35,27 +30,37 @@ async function auth(req) {
 }
 
 async function rpc(token, name, body = {}) {
+  const { SUPABASE_URL, SUPABASE_ANON_KEY: ANON_KEY } = getBrowserSupabaseConfig();
   const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
     method: 'POST', headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const status = data.code === '40001' ? 409 : data.code === '42501' ? 403 : data.code === '22023' ? 422 : 500;
-    const code = status === 409 ? 'version_conflict' : status === 403 ? 'forbidden' : status === 422 ? 'validation_error' : 'server_failure';
+    const status = data.code === '40001' || data.code === '55000' ? 409 : data.code === '42501' ? 403 : data.code === '22023' ? 422 : 500;
+    const code = data.code === '55000' ? 'invalid_state_transition' : status === 409 ? 'version_conflict' : status === 403 ? 'forbidden' : status === 422 ? 'validation_error' : 'server_failure';
     throw Object.assign(new Error(data.message || 'Resident operation failed.'), { status, code });
   }
   return data;
 }
 
 async function serviceRpc(name, body = {}) {
-  if (!SERVICE_KEY) throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY.');
+  const {
+    SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+  } = getSupabaseConfig();
   const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
-    method: 'POST', headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST',
+    headers: {
+      apikey: SERVICE_KEY,
+      ...(!SERVICE_KEY.startsWith('sb_secret_') ? { Authorization: `Bearer ${SERVICE_KEY}` } : {}),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const status = data.code === '40001' ? 409 : data.code === '42501' ? 403 : data.code === '22023' || data.code === '23505' ? 422 : 500;
-    const code = status === 409 ? 'version_conflict' : status === 403 ? 'forbidden' : status === 422 ? 'validation_error' : 'server_failure';
+    const status = data.code === '40001' || data.code === '55000' ? 409 : data.code === '42501' ? 403 : data.code === '22023' || data.code === '23505' ? 422 : 500;
+    const code = data.code === '55000' ? 'invalid_state_transition' : status === 409 ? 'version_conflict' : status === 403 ? 'forbidden' : status === 422 ? 'validation_error' : 'server_failure';
     throw Object.assign(new Error(data.message || 'Resident operation failed.'), { status, code });
   }
   return data;
@@ -64,29 +69,59 @@ async function serviceRpc(name, body = {}) {
 function signAnalysis(payload) {
   const secret = process.env.ANALYSIS_SIGNING_SECRET;
   if (!secret) throw new Error('Missing ANALYSIS_SIGNING_SECRET.');
-  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const signature = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
-  return `${encoded}.${signature}`;
+  const iv = crypto.randomBytes(12);
+  const key = crypto.createHash('sha256').update(secret).digest();
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(payload)), cipher.final()]);
+  return `v1.${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${ciphertext.toString('base64url')}`;
 }
 
 function verifyAnalysis(token) {
   const secret = process.env.ANALYSIS_SIGNING_SECRET;
-  const [encoded, signature] = String(token || '').split('.');
-  if (!secret || !encoded || !signature) throw Object.assign(new Error('Invalid analysis reference.'), { status: 422, code: 'validation_error' });
-  const expected = crypto.createHmac('sha256', secret).update(encoded).digest();
-  const supplied = Buffer.from(signature, 'base64url');
-  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) throw Object.assign(new Error('Invalid analysis reference.'), { status: 422, code: 'validation_error' });
-  const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString());
+  const [version, encodedIv, encodedTag, encodedCiphertext] = String(token || '').split('.');
+  if (!secret || version !== 'v1' || !encodedIv || !encodedTag || !encodedCiphertext) {
+    throw Object.assign(new Error('Invalid analysis reference.'), { status: 422, code: 'validation_error' });
+  }
+  let payload;
+  try {
+    const key = crypto.createHash('sha256').update(secret).digest();
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(encodedIv, 'base64url'));
+    decipher.setAuthTag(Buffer.from(encodedTag, 'base64url'));
+    const plaintext = Buffer.concat([
+      decipher.update(Buffer.from(encodedCiphertext, 'base64url')),
+      decipher.final(),
+    ]);
+    payload = JSON.parse(plaintext.toString());
+  } catch {
+    throw Object.assign(new Error('Invalid analysis reference.'), { status: 422, code: 'validation_error' });
+  }
+  if (!payload || typeof payload !== 'object') throw Object.assign(new Error('Invalid analysis reference.'), { status: 422, code: 'validation_error' });
   if (payload.expiresAt < Date.now()) throw Object.assign(new Error('Analysis reference expired.'), { status: 422, code: 'validation_error' });
   return payload;
 }
 
 async function uploadEvidence(path, imageBase64) {
-  if (!SERVICE_KEY) throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY.');
+  const {
+    SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+  } = getSupabaseConfig();
+  if (typeof imageBase64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+    throw Object.assign(new Error('Evidence image is invalid or too large.'), { status: 422, code: 'validation_error' });
+  }
   const bytes = Buffer.from(imageBase64, 'base64');
-  if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw Object.assign(new Error('Evidence image is invalid or too large.'), { status: 422, code: 'validation_error' });
+  if (!bytes.length || bytes.length > 10 * 1024 * 1024
+    || bytes.toString('base64').replace(/=+$/, '') !== imageBase64.replace(/=+$/, '')) {
+    throw Object.assign(new Error('Evidence image is invalid or too large.'), { status: 422, code: 'validation_error' });
+  }
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/collection-evidence/${path}`, {
-    method: 'POST', headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'image/jpeg', 'x-upsert': 'false' }, body: bytes,
+    method: 'POST',
+    headers: {
+      apikey: SERVICE_KEY,
+      ...(!SERVICE_KEY.startsWith('sb_secret_') ? { Authorization: `Bearer ${SERVICE_KEY}` } : {}),
+      'Content-Type': 'image/jpeg',
+      'x-upsert': 'false',
+    },
+    body: bytes,
   });
   if (!response.ok) {
     const message = await response.text().catch(() => '');
@@ -95,9 +130,18 @@ async function uploadEvidence(path, imageBase64) {
 }
 
 async function signedPreview(path) {
-  if (!SERVICE_KEY) return null;
+  const {
+    SUPABASE_URL,
+    SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
+  } = getSupabaseConfig();
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/collection-evidence/${path}`, {
-    method: 'POST', headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 300 }),
+    method: 'POST',
+    headers: {
+      apikey: SERVICE_KEY,
+      ...(!SERVICE_KEY.startsWith('sb_secret_') ? { Authorization: `Bearer ${SERVICE_KEY}` } : {}),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ expiresIn: 300 }),
   });
   const data = await response.json().catch(() => ({}));
   return response.ok && data.signedURL ? `${SUPABASE_URL}/storage/v1${data.signedURL}` : null;

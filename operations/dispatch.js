@@ -1,5 +1,4 @@
-const SUPABASE_URL = 'https://eypovuxuddiqgncjdpkq.supabase.co';
-const SUPABASE_ANON = 'sb_publishable_ZlykauNc-3YY80w6nxzsKw_Z2lgAgU1';
+const { SUPABASE_URL, SUPABASE_ANON_KEY: SUPABASE_ANON } = window.WatchtowerRuntimeConfig;
 const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON) : null;
 
 const STATUS_APPROVED = 'APPROVED';

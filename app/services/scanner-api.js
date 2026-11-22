@@ -1,33 +1,28 @@
-export async function scanMaterial(imageBase64, mediaType = "image/jpeg") {
+export async function scanMaterial(imageBase64, mediaType = "image/jpeg", { accessToken, captureId } = {}) {
+    if (!accessToken || !captureId) {
+        throw new Error("A signed-in Resident session and capture ID are required.");
+    }
 
-    const response = await fetch("/api/scan.js", {
+    const response = await fetch("/api/scan", {
         method: "POST",
         headers: {
-            "Content-Type": "application/json"
+            "Authorization": `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+            "Accept": "application/json"
         },
         body: JSON.stringify({
             imageBase64,
-            mediaType
+            mediaType,
+            captureId
         })
     });
 
-    const raw = await response.text();
-
-    console.log("WATCHTOWER SCAN API RESPONSE:", raw);
-
-    let data;
-
-    try {
-        data = JSON.parse(raw);
-    } catch (error) {
-        throw new Error(
-            "Scan API returned invalid JSON: " + raw
-        );
-    }
-
+    const data = await response.json().catch(() => null);
     if (!response.ok) {
-        throw new Error(data.error || "Scanner request failed");
+        throw new Error(data?.error?.message || "Scanner request failed.");
     }
-
+    if (!data || typeof data.summary !== "string" || !Array.isArray(data.items_seen)) {
+        throw new Error("Scanner returned an incomplete result.");
+    }
     return data;
 }

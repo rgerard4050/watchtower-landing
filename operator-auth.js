@@ -1,6 +1,5 @@
 (function () {
-  var SUPABASE_URL = 'https://eypovuxuddiqgncjdpkq.supabase.co';
-  var SUPABASE_ANON = 'sb_publishable_ZlykauNc-3YY80w6nxzsKw_Z2lgAgU1';
+  var runtimeConfig = window.WatchtowerRuntimeConfig;
 
   var thisScript = document.currentScript;
   var loginUrl = new URL('operator-login.html', thisScript.src).href;
@@ -12,13 +11,13 @@
     window.location.replace(loginUrl + '?next=' + next);
   }
 
-  if (!window.supabase) {
+  if (!window.supabase || !runtimeConfig || !runtimeConfig.SUPABASE_URL || !runtimeConfig.SUPABASE_ANON_KEY) {
     window.watchtowerOperatorReady = Promise.resolve(false);
     redirectToLogin();
     return;
   }
 
-  var client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+  var client = window.supabase.createClient(runtimeConfig.SUPABASE_URL, runtimeConfig.SUPABASE_ANON_KEY);
   window.watchtowerAuth = client;
 
   window.watchtowerOperatorReady = client.auth.getSession().then(function (res) {

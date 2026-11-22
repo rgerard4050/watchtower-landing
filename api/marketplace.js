@@ -2,8 +2,7 @@
 // Compatibility rewrites in vercel.json route the former buyers, listings,
 // offers, and transactions endpoints here with a server-selected resource.
 
-const SUPABASE_URL = 'https://eypovuxuddiqgncjdpkq.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_ZlykauNc-3YY80w6nxzsKw_Z2lgAgU1';
+const { getSupabaseConfig } = require('../server/supabase-config');
 const RESOURCES = new Set(['buyers', 'listings', 'offers', 'transactions']);
 
 class HttpError extends Error {
@@ -53,6 +52,7 @@ async function readResponse(response) {
 
 async function getAuthedUser(accessToken) {
   if (!accessToken) return null;
+  const { SUPABASE_URL, SUPABASE_ANON_KEY } = getSupabaseConfig();
   const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: {
       apikey: SUPABASE_ANON_KEY,
@@ -64,7 +64,7 @@ async function getAuthedUser(accessToken) {
 }
 
 async function serviceRequest(path, options = {}) {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: key } = getSupabaseConfig();
   const { prefer, headers, ...fetchOptions } = options;
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...fetchOptions,
@@ -80,7 +80,7 @@ async function serviceRequest(path, options = {}) {
 }
 
 async function serviceRpc(fn, args) {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: key } = getSupabaseConfig();
   const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: 'POST',
     headers: {
@@ -297,8 +297,10 @@ module.exports = async function handler(req, res) {
   if (!resource) {
     return sendError(res, 400, 'INVALID_RESOURCE', 'A valid marketplace resource is required.');
   }
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return sendError(res, 500, 'SERVER_MISCONFIGURED', 'Missing SUPABASE_SERVICE_ROLE_KEY.');
+  try {
+    getSupabaseConfig();
+  } catch (_) {
+    return sendError(res, 500, 'SERVER_MISCONFIGURED', 'Marketplace server configuration is unavailable.');
   }
 
   try {

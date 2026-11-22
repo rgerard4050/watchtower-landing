@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Watchtower — Job</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="/supabase-browser.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <style>
@@ -15,7 +16,7 @@
             --blue: #00aaff; --red: #ff4455; --muted: #5a7a8a; --text: #c8d8e8; --sans: 'Inter', sans-serif;
         }
         * { box-sizing: border-box; }
-        body { margin:0; padding:0 0 40px; background:var(--black); color:#fff; font-family:var(--sans); min-height:100vh; }
+        body { margin:0; padding:0; background:var(--black); color:#fff; font-family:var(--sans); min-height:100vh; overflow-x:hidden; }
         .terminal-header {
             width:100%; padding:14px 18px; background:var(--dark); border-bottom:1px solid var(--border);
             text-align:center; color:var(--green); text-shadow:0 0 5px var(--green-dim); letter-spacing:2px;
@@ -23,8 +24,11 @@
             font-family:'Share Tech Mono', monospace; position:sticky; top:0; z-index:10;
         }
         .terminal-header a { color:var(--muted); text-decoration:none; font-size:11px; }
-        .wrap { max-width:520px; margin:0 auto; padding:18px 16px; }
-        #map { width:100%; height:280px; border-radius:10px; border:1px solid var(--border); margin-bottom:16px; }
+        .context-switch { display:flex; align-items:center; gap:8px; }
+        .context-switch a { padding:8px 10px; border:1px solid var(--border); border-radius:999px; font-size:11px; text-decoration:none; white-space:nowrap; }
+        .context-switch a[aria-current="page"] { color:var(--black); background:var(--green); border-color:var(--green); font-weight:700; }
+        .wrap { max-width:520px; margin:0 auto; padding:12px; }
+        #map { width:100%; height:58vh; min-height:360px; border-radius:12px; border:1px solid var(--border); margin-bottom:10px; }
         .leaflet-popup-content-wrapper { background:var(--panel); color:var(--text); border:1px solid var(--border); }
         .leaflet-popup-tip { background:var(--panel); }
         .friendly-sub { font-size:14px; color:var(--muted); line-height:1.6; margin-bottom:16px; }
@@ -66,23 +70,35 @@
         #stateScreen { display:none; text-align:center; margin-top:30px; }
         #stateScreen p { font-size:14px; color:var(--text); line-height:1.6; }
         #stateScreen a { color:var(--green); }
+        .active-load { display:none; margin-bottom:10px; padding:11px 13px; border:1px solid var(--green); border-radius:10px; background:rgba(0,255,136,.07); }
+        .active-load strong { display:block; color:var(--green); font-family:'Share Tech Mono',monospace; font-size:11px; letter-spacing:.12em; }
+        .active-load span { display:block; margin-top:3px; color:#fff; font-size:14px; }
+        .target-sheet { display:none; position:relative; margin-top:-34px; z-index:500; border:1px solid var(--green); border-radius:16px 16px 10px 10px; background:var(--panel); padding:14px; box-shadow:0 -10px 30px rgba(0,0,0,.45); }
+        .target-sheet.open { display:block; }
+        .resident-photo { display:block; width:100%; max-height:180px; object-fit:cover; border-radius:9px; margin:8px 0 10px; background:#000; }
+        .address-wrap { overflow-wrap:anywhere; word-break:break-word; }
     </style>
 </head>
 <body>
 
     <div class="terminal-header">
-        <span>WATCHTOWER // JOB</span>
-        <a href="index.html">&#8592; HOME</a>
+        <span>WATCHTOWER // ROSETTA</span>
+        <nav class="context-switch" aria-label="Watchtower context">
+            <a id="residentContextLink" href="/scanner.html" aria-current="page">RESIDENT</a>
+            <a id="driverContextLink" href="/job.html">DRIVER PRIVILEGE</a>
+        </nav>
     </div>
 
     <div class="wrap" id="mapView" style="display:none">
-        <p class="friendly-sub">No active job. Claim an open bounty below — it becomes your job and stays on this screen the whole way through.</p>
+        <p class="friendly-sub">DRIVER PRIVILEGE · Your verified Driver capability on your Resident account. Hunt only Resident-posted bounties here. This mode does not let you scan, list, or offer your personal material.</p>
+        <div class="active-load" id="activeLoad"><strong>ACTIVE LOAD</strong><span id="activeLoadText"></span></div>
         <div id="map"></div>
-        <div class="sh">Open Bounties</div>
-        <div id="openList"></div>
+        <div class="target-sheet" id="targetSheet"></div>
+        <div id="openList" class="empty"></div>
     </div>
 
     <div class="wrap" id="jobView" style="display:none">
+        <p class="friendly-sub">DRIVER VERIFICATION SCANNER · Capture the Resident's load at pickup as independent evidence. It cannot add to your Resident bucket or create a personal bounty. Switch to Resident above to manage your own bucket.</p>
         <div id="jobCard"></div>
         <div id="operatorDetail"></div>
     </div>
@@ -94,10 +110,8 @@
     <canvas id="snap" style="display:none;"></canvas>
     <div class="toast" id="toast"></div>
 
-    <script>
-        const SUPABASE_URL  = "https://eypovuxuddiqgncjdpkq.supabase.co";
-        const SUPABASE_ANON = "sb_publishable_ZlykauNc-3YY80w6nxzsKw_Z2lgAgU1";
-        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+    <script type="text/plain" id="legacyJobScript">
+        throw new Error('Archived controller is intentionally disabled; runtime configuration is required.');
 
         let currentUserId = null;
         let isOperator = false;
@@ -478,5 +492,7 @@
             setInterval(loadCurrentView, 20000);
         })();
     </script>
+    <script src="/scanner-camera.js"></script>
+    <script src="driver-map.js"></script>
 </body>
 </html>

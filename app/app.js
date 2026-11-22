@@ -11,6 +11,11 @@ window.loadPage = async function(page) {
     try {
         const module = await import(pages[page]);
 
+        document.body.dataset.page = page;
+        document.querySelectorAll(".tab-bar button").forEach((button) => {
+            button.classList.toggle("active", button.dataset.route === page);
+        });
+
         document.getElementById("app").innerHTML =
             module.render();
 

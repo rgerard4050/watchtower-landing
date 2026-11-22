@@ -1,230 +1,272 @@
 const { test, expect } = require('@playwright/test');
 
-const collection = {
-  collectionId:'10000000-0000-4000-8000-000000000001',status:'open',version:0,scanId:null,itemCount:0,
-  estimatedResidentDollars:0,estimatedWtwr:0,items:[]
-};
-
-test.beforeEach(async ({ page, context }) => {
-  await context.grantPermissions(['geolocation'], { origin: 'http://127.0.0.1:4173' });
-  await context.setGeolocation({ latitude: 29.1, longitude: -82.1 });
-  await page.addInitScript(() => {
-    window.__supabaseCreateClientCalls=0;
-    window.supabase={createClient(){window.__supabaseCreateClientCalls+=1;return {auth:{getSession:async()=>({data:{session:{access_token:'resident-token',user:{id:'resident-user'}}}})}}}};
-    window.__cameraRequests=0;
-    navigator.mediaDevices={getUserMedia:async()=>{window.__cameraRequests+=1;return {};}};
-    HTMLCanvasElement.prototype.getContext=()=>({drawImage(){}});
-    HTMLCanvasElement.prototype.toDataURL=()=>`data:image/jpeg;base64,${btoa('jpeg')}`;
-  });
-  let state=structuredClone(collection), addCalls=0, stageCalls=0, pickupCalls=0, progressionCalls=0, learningCalls=0, learningCompleted=false;
-  const progressionState=()=>{
-    const verifiedXp=(addCalls?95:0)+(stageCalls?175:0)+(learningCompleted?125:0);
-    const level=verifiedXp>=250
-      ?{number:3,title:'Material Scout',currentThreshold:250,nextThreshold:500,xpToNext:500-verifiedXp,progressPercent:Math.floor((verifiedXp-250)/2.5)}
-      :verifiedXp>=100
-        ?{number:2,title:'Sorter',currentThreshold:100,nextThreshold:250,xpToNext:250-verifiedXp,progressPercent:Math.floor((verifiedXp-100)/1.5)}
-        :{number:1,title:'Observer',currentThreshold:0,nextThreshold:100,xpToNext:100-verifiedXp,progressPercent:verifiedXp};
-    return {context:'resident',verifiedXp,provisionalXp:addCalls?15:0,level,
-      missions:[
-        {code:'discover_three_materials',version:1,title:'Material Explorer',description:'Identify three categories.',progress:addCalls?2:0,target:3,status:'active'},
-        {code:'complete_safe_battery_learning',version:1,title:'Battery Safety First',description:'Complete safe learning.',progress:learningCompleted?1:0,target:1,status:learningCompleted?'completed':'active'},
-        {code:'stage_first_collection',version:1,title:'Stage It Safely',description:'Stage one collection.',progress:stageCalls?1:0,target:1,status:stageCalls?'completed':'active'}],
-      recentXp:addCalls?[{id:'xp-item',reasonCode:'collection_item.first_accepted',reason:'First Collection Item accepted with durable evidence.',amount:50,state:'verified',ruleVersion:1},{id:'xp-evidence',reasonCode:'evidence.eligible_submitted',reason:'Eligible evidence submitted and awaiting review.',amount:15,state:'provisional',ruleVersion:1}]:[],
-      achievements:[...(addCalls?[{code:'first_collection',version:1,title:'Collection Started',description:'Accepted the first item.'}]:[]),...(stageCalls?[{code:'first_bounty_staged',version:1,title:'Bounty Staged',description:'Staged the first bounty.'}]:[])],
-      learningRecommendations:[{moduleId:'safe_battery_handling',version:1,title:'Safe Battery Handling',objective:'Recognize batteries that must not be dismantled.',safetyClassification:'hazard_awareness',completed:learningCompleted}],championRecognition:false};
-  };
-  await page.route('**/npm/@supabase/supabase-js@2*', route=>route.fulfill({contentType:'text/javascript',body:'window.supabase=window.supabase||{}'}));
-  await page.route('**/api/resident?resource=config', route=>route.fulfill({json:{SUPABASE_URL:'https://example.supabase.co',SUPABASE_ANON_KEY:'anon-key'}}));
-  await page.route('**/api/scan', route=>route.fulfill({json:{summary:'Copper wire and cans.',items_seen:['Copper','Aluminum'],estimated_value_low:10,estimated_value_high:40,analysis_id:'a',analysis_token:'signed',estimate_notice:'Estimated — subject to Operator verification.'}}));
-  await page.route('**/api/resident-collection**', async route=>{
-    const req=route.request(); const body=req.postDataJSON?.()||{};
-    if(req.method()==='GET') return route.fulfill({json:state});
-    if(body.action==='add_item') {
-      addCalls++;
-      if(!state.items.some(item=>item.clientItemId===body.clientItemId)){
-        const ordinal=state.items.length+1;
-        const item={id:`item-${ordinal}`,clientItemId:body.clientItemId,capturedAt:new Date().toISOString(),summary:'Copper wire and cans.',materials:['Copper','Aluminum'],estimatedResidentDollars:16,estimatedWtwr:1600,reviewState:'proposed',evidenceId:`e${ordinal}`,previewUrl:null};
-        state={...state,version:state.version+1,itemCount:ordinal,estimatedResidentDollars:16*ordinal,estimatedWtwr:1600*ordinal,items:[...state.items,item]};
+async function mockSupabase(page, { signedIn = true, driverVerified = false } = {}) {
+  await page.addInitScript(({ hasSession, hasDriverPrivilege }) => {
+    window.__cameraRequests = 0;
+    window.__scanRequests = [];
+    window.__session = hasSession
+      ? { access_token: 'resident-token', user: { id: 'resident-user' } }
+      : null;
+    window.supabase = {
+      createClient() {
+        const query = {
+          select() { return query; },
+          eq() { return query; },
+          maybeSingle: async () => ({ data: hasDriverPrivilege ? { verification_status: 'verified' } : null, error: null }),
+        };
+        return {
+          auth: {
+            getSession: async () => ({ data: { session: window.__session }, error: null }),
+            onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+          },
+          from: () => query,
+        };
       }
-      return route.fulfill({json:state});
-    }
-    if(body.action==='stage'){stageCalls++;state={...state,status:'staged',version:2,scanId:'scan-1'};return route.fulfill({json:state});}
-    return route.fulfill({status:422,json:{error:{message:'bad'}}});
+    };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          window.__cameraRequests += 1;
+          return new MediaStream();
+        }
+      }
+    });
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (resolve) => resolve({ coords: { latitude: 29.1, longitude: -82.1, accuracy: 8 } }),
+      },
+    });
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 640 });
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', { configurable: true, get: () => 480 });
+    HTMLMediaElement.prototype.play = async function play() {};
+    HTMLCanvasElement.prototype.getContext = () => ({ drawImage() {} });
+    HTMLCanvasElement.prototype.toDataURL = () => `data:image/jpeg;base64,${btoa('jpeg-image')}`;
+    window.createImageBitmap = async () => ({ width: 640, height: 480, close() {} });
+  }, { hasSession: signedIn, hasDriverPrivilege: driverVerified });
+
+  await page.route('**/npm/@supabase/supabase-js@2*', (route) =>
+    route.fulfill({ contentType: 'text/javascript', body: 'window.supabase=window.supabase||{}' }));
+  await page.route('**/api/resident?resource=config', (route) =>
+    route.fulfill({ json: { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'anon-key' } }));
+  await page.route('**/api/resident?resource=collection', (route) =>
+    route.fulfill({ json: { collectionId: 'collection-1', status: 'open', version: 0, itemCount: 0, estimatedResidentDollars: 0, items: [] } }));
+}
+
+test.beforeEach(async ({ page }) => {
+  await mockSupabase(page);
+});
+
+test('requires a Resident session and contains no demo or XP workflow', async ({ page }) => {
+  await page.goto('/scanner.html');
+  await expect(page.locator('#status')).toContainText('Ready');
+  await expect(page.locator('body')).not.toContainText(/demo|xp|gamification/i);
+  await expect(page.locator('#analyze-btn')).toBeHidden();
+  await expect(page.locator('#start-camera-btn')).toBeEnabled();
+});
+
+test('camera permission starts only after the user action', async ({ page }) => {
+  await page.goto('/scanner.html');
+  expect(await page.evaluate(() => window.__cameraRequests)).toBe(0);
+  await page.locator('#start-camera-btn').click();
+  expect(await page.evaluate(() => window.__cameraRequests)).toBe(1);
+  await expect(page.locator('#capture-btn')).toBeEnabled();
+});
+
+test('Resident context exposes Driver privilege only to a verified Driver', async ({ page }) => {
+  await page.goto('/scanner.html');
+  await expect(page.getByRole('link', { name: 'DRIVER PRIVILEGE' })).toBeHidden();
+
+  await page.unrouteAll();
+  await mockSupabase(page, { driverVerified: true });
+  await page.goto('/scanner.html');
+  await expect(page.getByRole('link', { name: 'DRIVER PRIVILEGE' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'RESIDENT' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('captures, authenticates, and shows only the Resident offer from API analysis', async ({ page }) => {
+  let requestBody;
+  let authorization;
+  let savedItem;
+  await page.route('**/api/resident?resource=collection', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    savedItem = route.request().postDataJSON();
+    await route.fulfill({ json: {
+      collectionId: 'collection-1', status: 'open', version: 1, itemCount: 1,
+      estimatedResidentDollars: 12,
+      items: [{ id: 'item-1', summary: 'Copper and cans' }],
+    } });
   });
-  await page.route('**/api/resident-pickup**', route=>{pickupCalls++;return route.fulfill({json:{collectionId:state.collectionId,scanId:'scan-1',pickupRequested:true,pickupStatus:'open',job:{id:7,status:'PENDING'}}});});
-  await page.route('**/api/resident-progression**', route=>{
-    progressionCalls++;
-    if(route.request().method()==='POST'){learningCalls++;learningCompleted=true;}
-    return route.fulfill({json:progressionState()});
+  await page.route('**/api/scan', async (route) => {
+    requestBody = route.request().postDataJSON();
+    authorization = route.request().headers().authorization;
+    await route.fulfill({
+      json: {
+        summary: '<img src=x onerror=alert(1)> copper wire and cans',
+        items_seen: ['Copper', 'Aluminum'],
+        resident_offer: 12,
+        coaching_tip: 'Separate the wire.',
+        safety_warning: 'Wear gloves.',
+        estimate_notice: 'Estimated amount; final value is confirmed after inspection and weighing.',
+        analysis_token: 'opaque-token'
+      }
+    });
+  });
+
+  await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  await page.locator('#analyze-btn').click();
+
+  await expect(page.locator('#result')).toBeVisible();
+  await expect(page.locator('#summary')).toHaveText('<img src=x onerror=alert(1)> copper wire and cans');
+  await expect(page.locator('#estimate')).toHaveText('$12.00');
+  await expect(page.locator('#collection-panel')).toBeHidden();
+  await expect(page.locator('#items')).toContainText('Copper');
+  await expect(page.locator('#tip')).toHaveText('Separate the wire.');
+  await expect(page.locator('#safety-text')).toHaveText('Wear gloves.');
+  await expect(page.locator('#status')).toContainText('Accept it to add this new material');
+  await expect(page.locator('#save-item-btn')).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#save-item-btn').click();
+  await expect(page.locator('#collection-offer')).toContainText('$12.00');
+  await expect(page.locator('#collection-items')).toContainText('Copper and cans');
+  await expect(page.locator('#collection-items')).not.toContainText('$12.00');
+  await expect(page.locator('#result')).toBeHidden();
+  expect(authorization).toBe('Bearer resident-token');
+  expect(requestBody.mediaType).toBe('image/jpeg');
+  expect(requestBody.imageBase64).toBeTruthy();
+  expect(requestBody.captureId).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(savedItem.action).toBe('add_item');
+  expect(savedItem.acceptOffer).toBe(true);
+  expect(savedItem.analysisToken).toBe('opaque-token');
+  expect(savedItem.imageBase64).toBeTruthy();
+  expect(await page.locator('#summary img').count()).toBe(0);
+});
+
+test('photo upload is converted to JPEG before analysis', async ({ page }) => {
+  let requestBody;
+  await page.route('**/api/scan', async (route) => {
+    requestBody = route.request().postDataJSON();
+    await route.fulfill({
+      json: {
+        summary: 'Cardboard identified.',
+        items_seen: ['Cardboard'],
+        resident_offer: 0.09,
+        coaching_tip: '',
+        safety_warning: '',
+        estimate_notice: 'Estimated Resident offer only.',
+        analysis_token: 'opaque-token'
+      }
+    });
   });
   await page.goto('/scanner.html');
-  await page.evaluate(() => Object.defineProperties(document.getElementById('webcam'),{videoWidth:{value:640},videoHeight:{value:480}}));
-  await page.evaluate(()=>document.getElementById('webcam').dispatchEvent(new Event('canplay')));
-  await page.exposeFunction('testCounts',()=>({addCalls,stageCalls,pickupCalls,progressionCalls,learningCalls}));
-});
-
-test('requires and displays explicit Basic Resident context', async ({page})=>{
-  expect(await page.evaluate(()=>window.__supabaseCreateClientCalls)).toBe(1);
-  await expect(page.locator('#residentContext')).toContainText('PERSONAL / RESIDENT');
-  await expect(page.locator('#capture-btn')).toBeEnabled();
-  await expect(page.locator('#xpTotal')).toHaveText('0 XP');
-  await expect(page.locator('.progression-card')).toContainText('XP tracks learning and participation only');
-  await expect(page.locator('#estimateNotice')).toHaveText('Estimated — subject to Operator verification.');
-});
-
-test('camera permission waits for an explicit resident action', async ({page})=>{
-  await page.evaluate(()=>Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{window.__cameraRequests+=1;return {};}}}));
-  expect(await page.evaluate(()=>window.__cameraRequests)).toBe(0);
-  await page.locator('#start-camera-btn').click();
-  expect(await page.evaluate(()=>window.__cameraRequests)).toBe(1);
-});
-
-test('new resident demo supports upload, correction, asset, transfer, buyer, and simulated sale timeline', async ({page})=>{
-  await page.unroute('**/api/resident?resource=config');
-  await page.goto('/scanner.html?demo=1');
-  await page.evaluate(()=>localStorage.removeItem('watchtower_resident_demo_v1'));
-  await page.reload();
-  await expect(page.locator('#demoBanner')).toContainText('sale shown is simulated');
-  await page.locator('#file-input').setInputFiles('icon-1.png');
-  await expect(page.locator('#demoLifecycle')).toBeVisible();
-  await page.locator('#materialCorrection').fill('Corrected aluminum can');
-  await page.locator('#confirm-material-btn').click();
-  await page.reload();
-  await expect(page.locator('#materialCorrection')).toHaveValue('Corrected aluminum can');
-  await page.locator('#create-asset-btn').click();
-  await page.locator('#list-asset-btn').click();
-  await page.locator('#receive-asset-btn').click();
-  await page.locator('#simulate-sale-btn').click();
-  await expect(page.locator('#lifecycleTimeline li.done')).toHaveCount(6);
-  await expect(page.locator('#finalValue')).toContainText('SIMULATION COMPLETE');
-  await expect(page.locator('#finalValue')).toContainText('No money, token, or payment was created');
-});
-
-test('camera denial shows a useful upload fallback on a mobile viewport', async ({page})=>{
-  await page.setViewportSize({width:390,height:844});
-  await page.goto('/scanner.html?demo=1');
-  await page.evaluate(()=>Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{throw new DOMException('Permission denied','NotAllowedError');}}}));
-  await page.locator('#start-camera-btn').click();
-  await expect(page.locator('#cameraError')).toBeVisible();
-  await expect(page.locator('label[for="file-input"]')).toHaveText('Upload Photo');
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);
-});
-
-test('accepts repeated captures as durable items without browser financial math', async ({page})=>{
-  await page.locator('#capture-btn').click(); await expect(page.locator('#log-btn')).toBeVisible();
-  await expect(page.locator('#earnedText')).toContainText('calculated by the server');
-  await page.locator('#log-btn').click();
-  await page.locator('#new-collection-btn').click();
-  await page.locator('#capture-btn').click(); await expect(page.locator('#log-btn')).toBeEnabled();
-  await page.locator('#log-btn').click();
-  await expect(page.locator('#collectionCount')).toHaveText('2');
-  await expect(page.locator('#collectionValue')).toHaveText('$32.00');
-  await expect(page.locator('#collectionWtwr')).toContainText('3,200');
-  await page.locator('#drawer-btn').click();
-  await expect(page.locator('#collection-ledger')).toContainText('Item item-1');
-  await expect(page.locator('#collection-ledger')).toContainText('Item item-2');
-  expect((await page.evaluate(()=>window.testCounts())).addCalls).toBe(2);
-});
-
-test('retake changes only pending capture and keeps accepted ledger', async ({page})=>{
-  await page.locator('#capture-btn').click(); await page.locator('#log-btn').click();
-  await page.locator('#new-collection-btn').click(); await page.locator('#capture-btn').click(); await page.locator('#retake-btn').click();
-  await expect(page.locator('#collectionCount')).toHaveText('1');
-});
-
-test('stages once then requests pickup separately and shows durable Job status', async ({page})=>{
-  await page.locator('#capture-btn').click(); await page.locator('#log-btn').click();
-  await page.locator('#stage-btn').dblclick(); await expect(page.locator('#collectionStatus')).toHaveText('staged');
-  await expect(page.locator('#pickup-btn')).toBeVisible(); await page.locator('#pickup-btn').dblclick();
-  await expect(page.locator('#pickup-btn')).toHaveText('PICKUP REQUESTED');
-  await expect(page.locator('#console')).toContainText('JOB PENDING');
-  const counts=await page.evaluate(()=>window.testCounts());expect(counts.stageCalls).toBe(1);expect(counts.pickupCalls).toBe(1);
-});
-
-test('retries uncertain stage and pickup responses with stable idempotency keys', async ({page})=>{
-  await page.locator('#capture-btn').click(); await page.locator('#log-btn').click();
-
-  await page.unroute('**/api/resident-collection**');
-  const stageKeys=[];
-  await page.route('**/api/resident-collection**',route=>{
-    const body=route.request().postDataJSON();
-    stageKeys.push(body.idempotencyKey);
-    if(stageKeys.length===1)return route.fulfill({status:503,json:{error:{message:'Stage response lost.'}}});
-    return route.fulfill({json:{...collection,status:'staged',version:2,scanId:'scan-1',itemCount:1,items:[{id:'item-1',materials:['Copper']} ]}});
+  await page.locator('#file-input').setInputFiles({
+    name: 'materials.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('fake image')
   });
-  await page.locator('#stage-btn').click();
-  await expect(page.locator('#console')).toContainText('STAGE FAILED');
-  await page.locator('#stage-btn').click();
-  await expect(page.locator('#collectionStatus')).toHaveText('staged');
-  expect(stageKeys).toHaveLength(2);
-  expect(stageKeys[1]).toBe(stageKeys[0]);
+  await page.locator('#analyze-btn').click();
+  await expect(page.locator('#summary')).toHaveText('Cardboard identified.');
+  expect(requestBody.mediaType).toBe('image/jpeg');
+});
 
-  await page.unroute('**/api/resident-pickup**');
-  const pickupKeys=[];
-  await page.route('**/api/resident-pickup**',route=>{
-    const body=route.request().postDataJSON();
-    pickupKeys.push(body.idempotencyKey);
-    if(pickupKeys.length===1)return route.fulfill({status:503,json:{error:{message:'Pickup response lost.'}}});
-    return route.fulfill({json:{collectionId:collection.collectionId,scanId:'scan-1',pickupRequested:true,pickupStatus:'open',job:{id:7,status:'PENDING'}}});
+test('multiple photos accumulate toward the minimum; publishing forces a fresh bucket', async ({ page }) => {
+  let items = [];
+  let collection = {
+    collectionId: 'bucket-1', status: 'open', version: 0, itemCount: 0,
+    estimatedResidentDollars: 0, meetsMinimumOffer: false, items,
+  };
+  let pickupPosted = false;
+  const calls = [];
+  await page.route('**/api/resident?resource=collection', async (route) => {
+    if (route.request().method() === 'GET') {
+      if (pickupPosted) {
+        return route.fulfill({ json: {
+          collectionId: 'bucket-2', status: 'open', version: 0, itemCount: 0,
+          estimatedResidentDollars: 0, meetsMinimumOffer: false, items: [],
+        } });
+      }
+      return route.fulfill({ json: collection });
+    }
+    const body = route.request().postDataJSON();
+    calls.push(body.action);
+    if (body.action === 'add_item') {
+      items = [...items, { id: `item-${items.length + 1}`, summary: 'Material photo', estimatedResidentDollars: 12.5 }];
+      collection = {
+        ...collection, version: collection.version + 1, itemCount: items.length,
+        estimatedResidentDollars: items.length * 12.5, meetsMinimumOffer: items.length >= 2, items,
+      };
+      return route.fulfill({ json: collection });
+    }
+    if (body.action === 'stage') {
+      collection = { ...collection, status: 'staged' };
+      return route.fulfill({ json: collection });
+    }
+    throw new Error(`Unexpected collection action: ${body.action}`);
   });
-  await page.locator('#pickup-btn').click();
-  await expect(page.locator('#console')).toContainText('PICKUP FAILED');
-  await page.locator('#pickup-btn').click();
-  await expect(page.locator('#pickup-btn')).toHaveText('PICKUP REQUESTED');
-  expect(pickupKeys).toHaveLength(2);
-  expect(pickupKeys[1]).toBe(pickupKeys[0]);
+  await page.route('**/api/scan', (route) => route.fulfill({ json: {
+    summary: 'Recyclable materials', items_seen: ['Copper'],
+    resident_offer: 12.5,
+    coaching_tip: '', safety_warning: '', analysis_token: 'encrypted-analysis',
+  } }));
+  await page.route('**/api/resident-pickup', (route) => {
+    pickupPosted = true;
+    return route.fulfill({ json: { pickupStatus: 'open', pickupRequested: true } });
+  });
+  page.on('dialog', (dialog) => dialog.accept());
+
+  await page.goto('/scanner.html');
+  for (let index = 0; index < 2; index += 1) {
+    await page.locator('#file-input').setInputFiles({
+      name: `materials-${index}.png`, mimeType: 'image/png', buffer: Buffer.from(`image-${index}`),
+    });
+    await page.locator('#analyze-btn').click();
+    await page.locator('#save-item-btn').click();
+  }
+  await expect(page.locator('#collection-offer')).toContainText('$25.00');
+  await expect(page.locator('#stage-btn')).toBeEnabled();
+  await page.locator('#stage-btn').click();
+  await expect(page.locator('#collection-status')).toContainText('LOCKED');
+  await expect(page.locator('#request-pickup-btn')).toBeHidden();
+
+  await page.locator('#file-input').setInputFiles({
+    name: 'staged-bucket.png', mimeType: 'image/png', buffer: Buffer.from('staged-bucket'),
+  });
+  await expect(page.locator('#request-pickup-btn')).toBeVisible();
+  await page.locator('#request-pickup-btn').click();
+  await expect(page.locator('#collection-title')).toContainText('YOUR PRIVATE BUCKET');
+  await expect(page.locator('#collection-offer')).toContainText('$0.00');
+  await expect(page.locator('#status')).toContainText('fresh private bucket is ready');
+  expect(calls).toEqual(['add_item', 'add_item', 'stage']);
 });
 
-test('reload recovers the same durable collection', async ({page})=>{
-  await page.locator('#capture-btn').click(); await page.locator('#log-btn').click(); await page.reload();
-  await expect(page.locator('#collectionCount')).toHaveText('1');
-  await expect(page.locator('#collection-ledger')).toContainText('item-1');
+test('blocks analysis without a signed-in Resident session', async ({ page }) => {
+  await page.unrouteAll();
+  await mockSupabase(page, { signedIn: false });
+  let scanCalled = false;
+  await page.route('**/api/scan', (route) => {
+    scanCalled = true;
+    return route.fulfill({ json: {} });
+  });
+  await page.goto('/scanner.html');
+  await expect(page.locator('#status')).toContainText('Sign in');
+  await expect(page.locator('#start-camera-btn')).toBeDisabled();
+  expect(scanCalled).toBe(false);
 });
 
-test('confirmed item updates verified and provisional XP once on double-click', async ({page})=>{
-  await page.locator('#capture-btn').click(); await page.locator('#log-btn').dblclick();
-  await expect(page.locator('#xpTotal')).toHaveText('95 XP');
-  await expect(page.locator('#xpProvisional')).toContainText('15');
-  await page.locator('#xp-drawer-btn').click();
-  await expect(page.locator('#xp-history')).toContainText('verified');
-  await expect(page.locator('#xp-history')).toContainText('provisional');
-  expect((await page.evaluate(()=>window.testCounts())).addCalls).toBe(1);
-});
-
-test('mission and level progress are server projections and survive reload', async ({page})=>{
-  await page.locator('#capture-btn').click(); await page.locator('#log-btn').click();
-  await expect(page.locator('#missionList')).toContainText('Material Explorer: 2/3');
-  await expect(page.locator('#levelValue')).toContainText('Level 1');
-  await expect(page.locator('.level-track')).toHaveAttribute('aria-valuenow','95');
-  await page.reload();
-  await expect(page.locator('#missionList')).toContainText('Material Explorer: 2/3');
-  await expect(page.locator('#xpTotal')).toHaveText('95 XP');
-});
-
-test('verified review resolves provisional XP in the server projection', async ({page})=>{
-  await page.locator('#capture-btn').click(); await page.locator('#log-btn').click();
-  await expect(page.locator('#xpProvisional')).toContainText('15');
-  await page.unroute('**/api/resident-progression**');
-  await page.route('**/api/resident-progression**',route=>route.fulfill({json:{context:'resident',verifiedXp:110,provisionalXp:0,
-    level:{number:2,title:'Sorter',nextThreshold:250,xpToNext:140,progressPercent:7},missions:[],achievements:[],learningRecommendations:[],
-    recentXp:[{id:'verified-evidence',reason:'Eligible evidence verified.',amount:15,state:'verified',ruleVersion:1}]}}));
-  await page.evaluate(()=>window.__residentScanner.loadProgression());
-  await expect(page.locator('#xpTotal')).toHaveText('110 XP');
-  await expect(page.locator('#xpProvisional')).toContainText('0');
-});
-
-test('learning completion is durable and idempotent in the presentation', async ({page})=>{
-  const learning=page.locator('#learningRecommendations button');
-  await learning.dblclick();
-  await expect(learning).toHaveText('COMPLETED');
-  expect((await page.evaluate(()=>window.testCounts())).learningCalls).toBe(1);
-  await page.reload();
-  await expect(page.locator('#learningRecommendations button')).toHaveText('COMPLETED');
-});
-
-test('achievement celebration is accessible, non-blocking, and keeps staging available', async ({page})=>{
-  await page.locator('#capture-btn').click(); await page.locator('#log-btn').click();
-  await expect(page.locator('#achievementCelebration')).toContainText('Collection Started');
-  await expect(page.locator('#achievementCelebration')).toHaveAttribute('role','status');
-  await expect(page.locator('#stage-btn')).toBeVisible();
+test('shows API failures without fabricating a scan result', async ({ page }) => {
+  await page.route('**/api/scan', (route) =>
+    route.fulfill({ status: 502, json: { error: { code: 'analysis_failed', message: 'Provider unavailable.' } } }));
+  await page.goto('/scanner.html');
+  await page.locator('#file-input').setInputFiles({
+    name: 'materials.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('fake image')
+  });
+  await page.locator('#analyze-btn').click();
+  await expect(page.locator('#status')).toHaveText('Provider unavailable.');
+  await expect(page.locator('#result')).toBeHidden();
+  await expect(page.locator('#analyze-btn')).toBeEnabled();
 });

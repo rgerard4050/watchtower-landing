@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>Watchtower Terminal v2</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/api/resident?resource=config&amp;format=script"></script>
 <script src="operator-auth.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@300;400;600;700&display=swap');
@@ -649,8 +650,7 @@ const MAT = [
 ];
 
 // ═══════════════════ SUPABASE ═══════════════════
-const SUPABASE_URL = 'https://eypovuxuddiqgncjdpkq.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_ZlykauNc-3YY80w6nxzsKw_Z2lgAgU1';
+const { SUPABASE_URL, SUPABASE_ANON_KEY: SUPABASE_KEY } = window.WatchtowerRuntimeConfig;
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // ═══════════════════ STATE ═══════════════════
