@@ -61,6 +61,10 @@ async function collection(req, res) {
       return fail(res, 422, 'validation_error', 'Explicit offer acceptance is required to add an item.');
     }
     const analysis = verifyAnalysis(body.analysisToken);
+    if (!Number.isFinite(analysis.estimatedValueHigh) || analysis.estimatedValueHigh <= 0
+      || !Array.isArray(analysis.itemsSeen) || !analysis.itemsSeen.some((item) => typeof item === 'string' && item.trim())) {
+      return fail(res, 422, 'ineligible_material', 'No eligible recyclable material was identified. Retake the photo; nothing was added.');
+    }
     const itemId = body.clientItemId;
     if (analysis.captureId !== itemId) return fail(res, 422, 'validation_error', 'Analysis does not match this capture.');
     const evidenceId = analysis.analysisId;
