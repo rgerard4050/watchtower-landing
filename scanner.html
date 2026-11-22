@@ -110,10 +110,12 @@
     <p id="status" role="status" aria-live="polite">Enable the camera to take a photo. Sign in before analysis or saving.</p>
     <p id="resident-auth-action" class="card" role="note">Take a photo first, then <a href="/#wallet-section">sign in or create a Resident account</a> to analyze it and save your bucket.</p>
 
+    <button id="collection-toggle" type="button" class="secondary" hidden aria-expanded="false" aria-controls="collection-panel">View saved bucket</button>
     <section id="collection-panel" class="card" hidden aria-labelledby="collection-title">
       <h2 id="collection-title">YOUR PRIVATE BUCKET</h2>
       <p id="collection-status"></p>
       <p id="collection-offer"></p>
+      <p class="notice">These are previously saved collection records, not results from the current camera view.</p>
       <div id="collection-items"></div>
       <button id="stage-btn" type="button" hidden>Lock bucket and prepare pickup</button>
       <button id="new-collection-btn" type="button" hidden>Start a new bucket</button>
