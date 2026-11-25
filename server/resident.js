@@ -24,8 +24,15 @@ async function auth(req) {
   const token = bearer(req);
   if (!token) throw Object.assign(new Error('Authentication required.'), { status: 401, code: 'unauthorized' });
   const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: ANON_KEY, Authorization: `Bearer ${token}` } });
-  if (!response.ok) throw Object.assign(new Error('Authentication required.'), { status: 401, code: 'unauthorized' });
-  const user = await response.json();
+  const user = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const invalidApiKey = user?.code === 'UNAUTHORIZED_INVALID_API_KEY'
+      || /invalid api key/i.test(String(user?.message || ''));
+    throw Object.assign(
+      new Error(invalidApiKey ? 'Resident authentication service is unavailable.' : 'Authentication required.'),
+      { status: invalidApiKey ? 500 : 401, code: invalidApiKey ? 'server_configuration' : 'unauthorized' },
+    );
+  }
   return { token, user };
 }
 
@@ -38,7 +45,7 @@ async function rpc(token, name, body = {}) {
   if (!response.ok) {
     const status = data.code === '40001' || data.code === '55000' ? 409 : data.code === '42501' ? 403 : data.code === '22023' ? 422 : 500;
     const code = data.code === '55000' ? 'invalid_state_transition' : status === 409 ? 'version_conflict' : status === 403 ? 'forbidden' : status === 422 ? 'validation_error' : 'server_failure';
-    throw Object.assign(new Error(data.message || 'Resident operation failed.'), { status, code });
+    throw Object.assign(new Error(data.message || 'Resident operation failed.'), { status, code, databaseCode: data.code });
   }
   return data;
 }
@@ -61,7 +68,7 @@ async function serviceRpc(name, body = {}) {
   if (!response.ok) {
     const status = data.code === '40001' || data.code === '55000' ? 409 : data.code === '42501' ? 403 : data.code === '22023' || data.code === '23505' ? 422 : 500;
     const code = data.code === '55000' ? 'invalid_state_transition' : status === 409 ? 'version_conflict' : status === 403 ? 'forbidden' : status === 422 ? 'validation_error' : 'server_failure';
-    throw Object.assign(new Error(data.message || 'Resident operation failed.'), { status, code });
+    throw Object.assign(new Error(data.message || 'Resident operation failed.'), { status, code, databaseCode: data.code });
   }
   return data;
 }
@@ -96,23 +103,32 @@ function verifyAnalysis(token) {
     throw Object.assign(new Error('Invalid analysis reference.'), { status: 422, code: 'validation_error' });
   }
   if (!payload || typeof payload !== 'object') throw Object.assign(new Error('Invalid analysis reference.'), { status: 422, code: 'validation_error' });
-  if (payload.expiresAt < Date.now()) throw Object.assign(new Error('Analysis reference expired.'), { status: 422, code: 'validation_error' });
+  if (!Number.isFinite(payload.expiresAt) || payload.expiresAt < Date.now()) throw Object.assign(new Error('Analysis reference expired.'), { status: 422, code: 'validation_error' });
   return payload;
 }
 
-async function uploadEvidence(path, imageBase64) {
-  const {
-    SUPABASE_URL,
-    SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
-  } = getSupabaseConfig();
+function evidenceBytes(imageBase64, maxBytes = 3 * 1024 * 1024) {
+  if (typeof imageBase64 !== 'string' || imageBase64.length > Math.ceil(maxBytes / 3) * 4) {
+    throw Object.assign(new Error('Evidence image is invalid or too large.'), { status: 422, code: 'validation_error' });
+  }
   if (typeof imageBase64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
     throw Object.assign(new Error('Evidence image is invalid or too large.'), { status: 422, code: 'validation_error' });
   }
   const bytes = Buffer.from(imageBase64, 'base64');
-  if (!bytes.length || bytes.length > 10 * 1024 * 1024
+  if (!bytes.length || bytes.length > maxBytes
     || bytes.toString('base64').replace(/=+$/, '') !== imageBase64.replace(/=+$/, '')) {
     throw Object.assign(new Error('Evidence image is invalid or too large.'), { status: 422, code: 'validation_error' });
   }
+  return bytes;
+}
+
+function evidenceHash(bytes) {
+  return crypto.createHash('sha256').update(bytes).digest('hex');
+}
+
+async function uploadEvidence(path, imageBase64) {
+  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY } = getSupabaseConfig();
+  const bytes = evidenceBytes(imageBase64);
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/collection-evidence/${path}`, {
     method: 'POST',
     headers: {
@@ -153,4 +169,4 @@ async function projectPreviews(projection) {
   return projection;
 }
 
-module.exports = { auth, cors, fail, projectPreviews, rpc, serviceRpc, signAnalysis, uploadEvidence, verifyAnalysis };
+module.exports = { auth, cors, evidenceBytes, evidenceHash, fail, projectPreviews, rpc, serviceRpc, signAnalysis, uploadEvidence, verifyAnalysis };

@@ -52,14 +52,13 @@
       pointer-events: none;
     }
     .actions { display: grid; gap: 10px; }
-    button, .upload-label {
+    button {
       display: block; width: 100%; padding: 14px; border: 1px solid var(--green);
       border-radius: 8px; background: var(--panel); color: var(--green); cursor: pointer;
       font: 600 14px Inter, Arial, sans-serif; text-align: center;
     }
-    button.secondary, .upload-label { border-color: var(--border); color: var(--text); }
+    button.secondary { border-color: var(--border); color: var(--text); }
     button:disabled { cursor: not-allowed; opacity: .48; }
-    input[type=file] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
     #status {
       min-height: 44px; margin: 12px 0; padding: 12px; border: 1px solid var(--border);
       border-radius: 8px; background: var(--dark); color: var(--amber); line-height: 1.45;
@@ -87,7 +86,7 @@
   </header>
   <main>
     <h1>Resident bucket</h1>
-    <p class="intro">Scan each new addition to your physical 5-gallon bucket. Review the offer for that scan and accept it to add the material to your physical bucket and its digital record. Keep adding accepted scans until the bucket reaches the $25 minimum; then lock it and request pickup. There is no upper limit.</p>
+    <p class="intro">Scan each new addition to your physical 5-gallon bucket and review its estimate. When your estimated Resident offer reaches $40, you can photograph the entire bucket and lock it for Operator review.</p>
     <p class="notice">The estimate can change after the material is inspected and weighed.</p>
 
     <div class="camera">
@@ -100,8 +99,6 @@
     <div class="actions">
       <button id="start-camera-btn" type="button" disabled>Enable camera</button>
       <button id="capture-btn" type="button" disabled>Capture photo</button>
-      <label class="upload-label" for="file-input">Choose a photo</label>
-      <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled>
       <button id="analyze-btn" type="button" hidden>Analyze Resident materials</button>
       <button id="save-item-btn" type="button" hidden>Accept offer and add to bucket</button>
       <button id="request-pickup-btn" type="button" hidden>Request Driver pickup</button>

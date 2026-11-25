@@ -44,7 +44,7 @@ function assertPreviewProjectSelection(SUPABASE_URL, env) {
 
 function getBrowserSupabaseConfig(env = process.env) {
   const SUPABASE_URL = value(env, 'SUPABASE_URL');
-  const SUPABASE_ANON_KEY = value(env, 'SUPABASE_ANON_KEY', 'SUPABASE_PUBLISHABLE_KEY');
+  const SUPABASE_ANON_KEY = value(env, 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_ANON_KEY');
   const missing = [];
   if (!SUPABASE_URL) missing.push('SUPABASE_URL');
   if (!SUPABASE_ANON_KEY) missing.push('SUPABASE_ANON_KEY or SUPABASE_PUBLISHABLE_KEY');
@@ -55,7 +55,7 @@ function getBrowserSupabaseConfig(env = process.env) {
 
 function getSupabaseConfig(env = process.env) {
   const browser = getBrowserSupabaseConfig(env);
-  const SUPABASE_SERVICE_ROLE_KEY = value(env, 'SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY');
+  const SUPABASE_SERVICE_ROLE_KEY = value(env, 'SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY');
   if (!SUPABASE_SERVICE_ROLE_KEY) {
     throw configurationError(['SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY']);
   }

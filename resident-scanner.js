@@ -4,7 +4,6 @@
   const preview = $('preview');
   const startCamera = $('start-camera-btn');
   const capture = $('capture-btn');
-  const fileInput = $('file-input');
   const analyze = $('analyze-btn');
   const saveItem = $('save-item-btn');
   const requestPickup = $('request-pickup-btn');
@@ -21,8 +20,22 @@
   let analyzedOffer;
   let collection;
   let stageIdempotencyKey;
+  let takingStagingPhoto = false;
   let pickupIdempotencyKey;
   let busy = false;
+
+  function hasEditableCollection() {
+    return Boolean(collection?.collectionId) && ['open', 'DRAFT', 'READY_TO_STAGE'].includes(collection.status);
+  }
+
+  function isLocked() {
+    return ['staged', 'STAGED_LOCKED'].includes(collection?.status);
+  }
+
+  function canRequestPickup() {
+    return isLocked() && collection.meetsMinimumOffer === true && collection.fundingReady === true
+      && collection.routing?.action === 'REQUEST_PICKUP' && collection.pickupRequested !== true;
+  }
 
   function setStatus(message, isError = false) {
     status.textContent = message;
@@ -40,8 +53,44 @@
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error?.message || 'Resident request failed.');
+    if (!response.ok) {
+      const error = new Error(data.error?.message || 'Resident request failed.');
+      error.status = response.status;
+      error.code = data.error?.code;
+      if (response.status === 401) disableScanner('Your session expired. Sign in again before scanning.');
+      throw error;
+    }
     return data;
+  }
+
+  function clearPendingCapture() {
+    imageBase64 = null;
+    captureId = null;
+    analysisToken = null;
+    analyzedOffer = null;
+    preview.removeAttribute('src');
+    preview.style.display = 'none';
+    video.style.display = 'block';
+    analyze.hidden = true;
+    analyze.disabled = false;
+    saveItem.hidden = true;
+    saveItem.disabled = false;
+    requestPickup.hidden = true;
+    requestPickup.disabled = false;
+    retake.hidden = true;
+    result.hidden = true;
+    collectionPanel.hidden = !collection;
+  }
+
+  function disableScanner(message) {
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = undefined;
+    accessToken = null;
+    collection = null;
+    clearPendingCapture();
+    startCamera.disabled = true;
+    capture.disabled = true;
+    setStatus(message, true);
   }
 
   function setImage(base64) {
@@ -55,18 +104,21 @@
     preview.style.display = 'block';
     video.style.display = 'none';
     capture.disabled = true;
-    analyze.hidden = collection?.status === 'staged';
+    analyze.hidden = isLocked() || takingStagingPhoto;
     analyze.disabled = false;
     saveItem.hidden = true;
-    requestPickup.hidden = collection?.status !== 'staged'
-      || collection.pickupRequested === true || collection.meetsMinimumOffer !== true;
+    requestPickup.hidden = !canRequestPickup();
     requestPickup.disabled = false;
     retake.hidden = false;
     result.hidden = true;
     collectionPanel.hidden = false;
-    setStatus(collection?.status === 'staged'
-      ? 'Pickup photo ready. Request pickup to publish this locked collection to Drivers.'
-      : 'Photo ready. Analyze it to add materials to your Resident collection.');
+    if (takingStagingPhoto) {
+      setStatus('Final staging photo ready. Confirm the lock to send the bucket for review.');
+    } else if (isLocked()) {
+      setStatus(canRequestPickup() ? 'Pickup photo ready.' : 'This locked bucket is awaiting Operator review and funding.');
+    } else {
+      setStatus('Photo ready. Analyze it to add materials to your Resident collection.');
+    }
   }
 
   function renderAnalysis(data) {
@@ -91,14 +143,14 @@
   function renderCollection() {
     if (!collection) return;
     collectionPanel.hidden = false;
-    const locked = collection.status === 'staged';
+    const locked = isLocked();
     const meetsMinimum = collection.meetsMinimumOffer === true;
     $('collection-status').textContent = locked && !meetsMinimum
-      ? 'LOCKED · this older bucket is below the current minimum; it cannot be edited or published'
+      ? 'LOCKED · historical bucket preserved'
       : locked
-      ? 'LOCKED · private until you request pickup'
+      ? 'LOCKED · awaiting Operator review and verified funding'
       : 'OPEN · photos and scans accumulate here; only you can see and edit this bucket';
-    $('collection-offer').textContent = `Current bucket offer: $${Number(collection.estimatedResidentDollars || 0).toFixed(2)} · $25 minimum to lock${locked ? ' · final value follows inspection and weighing' : ''}`;
+    $('collection-offer').textContent = `Current bucket offer: $${Number(collection.estimatedResidentDollars || 0).toFixed(2)} · $40 minimum to lock${locked ? ' · final value follows inspection and weighing' : ''}`;
     const items = $('collection-items');
     items.replaceChildren();
     for (const entry of collection.items || []) {
@@ -110,19 +162,23 @@
     stage.hidden = locked || collection.itemCount === 0;
     stage.disabled = collection.meetsMinimumOffer !== true;
     stage.textContent = stage.disabled
-      ? 'Add materials until the $25 Resident minimum is met'
-      : 'Lock this bucket';
-    startNewCollection.hidden = !locked || meetsMinimum || collection.pickupRequested === true;
-    requestPickup.hidden = !locked || !meetsMinimum || collection.pickupRequested === true || !imageBase64;
+      ? 'Add materials until the $40 Resident minimum is met'
+      : takingStagingPhoto && imageBase64 ? 'Confirm lock' : 'Lock this bucket';
+    startNewCollection.hidden = !locked;
+    startNewCollection.disabled = false;
+    requestPickup.hidden = !canRequestPickup() || !imageBase64;
   }
 
   async function analyzePhoto() {
-    if (busy || !accessToken || !imageBase64 || !captureId || collection?.status === 'staged') return;
+    if (busy || !accessToken || !imageBase64 || !captureId || isLocked() || takingStagingPhoto) return;
+    if (!hasEditableCollection()) {
+      setStatus('Your Resident collection is unavailable. Refresh after signing in again.', true);
+      return;
+    }
     busy = true;
     analyze.disabled = true;
     startCamera.disabled = true;
     capture.disabled = true;
-    fileInput.disabled = true;
     retake.disabled = true;
     setStatus('Analyzing photo...');
     try {
@@ -147,13 +203,16 @@
       busy = false;
       startCamera.disabled = !accessToken;
       capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
-      fileInput.disabled = !accessToken;
       retake.disabled = false;
     }
   }
 
   async function saveAnalyzedItem() {
-    if (busy || !collection || collection.status !== 'open' || !analysisToken || !imageBase64) return;
+    if (busy || !analysisToken || !imageBase64) return;
+    if (!hasEditableCollection()) {
+      setStatus('Your Resident collection is unavailable. Refresh after signing in again.', true);
+      return;
+    }
     if (!window.confirm(`Accept the $${analyzedOffer.toFixed(2)} offer for this scan? Confirm that you have added this new material to your physical bucket. It will then be recorded in your digital bucket.`)) return;
     busy = true;
     saveItem.disabled = true;
@@ -167,15 +226,10 @@
         analysisToken,
         imageBase64,
       });
-      if (collection.status === 'staged') {
-        const pickup = await api(`resident-pickup?collectionId=${encodeURIComponent(collection.collectionId)}`, null, 'GET');
-        collection.pickupRequested = pickup.pickupRequested === true;
-      }
       renderCollection();
-      analyze.hidden = true;
-      saveItem.hidden = true;
-      result.hidden = true;
-      setStatus(`Accepted and added. Your bucket offer is $${Number(collection.estimatedResidentDollars || 0).toFixed(2)}. Keep scanning new additions until the $25 minimum is reached.`);
+      clearPendingCapture();
+      capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
+      setStatus(`Accepted and added. Your bucket offer is $${Number(collection.estimatedResidentDollars || 0).toFixed(2)}. Keep scanning new additions until the $40 minimum is reached.`);
     } catch (error) {
       setStatus(error.message || 'The analyzed item could not be saved.', true);
       saveItem.disabled = false;
@@ -185,8 +239,15 @@
   }
 
   async function lockCollection() {
-    if (busy || !collection || collection.status !== 'open') return;
-    if (!window.confirm('Lock this bucket? The record becomes fixed. You must still request pickup before a Driver can see it.')) return;
+    if (busy || !hasEditableCollection() || collection.meetsMinimumOffer !== true) return;
+    if (!takingStagingPhoto || !imageBase64) {
+      takingStagingPhoto = true;
+      clearPendingCapture();
+      capture.disabled = !accessToken || !stream || !video.videoWidth || !video.videoHeight;
+      setStatus('Enable the camera if needed, then capture a fresh photo of the entire staged bucket.');
+      return;
+    }
+    if (!window.confirm('Lock this bucket for Operator review? The record becomes fixed and stays private.')) return;
     busy = true;
     const button = $('stage-btn');
     button.disabled = true;
@@ -197,22 +258,15 @@
         collectionId: collection.collectionId,
         expectedVersion: collection.version,
         idempotencyKey: stageIdempotencyKey,
+        finalStagingCaptureId: captureId,
+        imageBase64,
         confirmStage: true,
       });
+      takingStagingPhoto = false;
+      clearPendingCapture();
       renderCollection();
-      imageBase64 = null;
-      captureId = null;
-      analysisToken = null;
-      preview.removeAttribute('src');
-      preview.style.display = 'none';
-      video.style.display = 'block';
-      fileInput.value = '';
-      analyze.hidden = true;
-      saveItem.hidden = true;
-      requestPickup.hidden = true;
-      retake.hidden = true;
       capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
-      setStatus('Bucket locked and still private. Capture the staged material to request pickup; a new bucket opens when it goes live.');
+      setStatus('Bucket locked and private. Operator review and verified funding are required before publication.');
     } catch (error) {
       setStatus(error.message || 'The collection could not be locked.', true);
       button.disabled = false;
@@ -222,14 +276,17 @@
   }
 
   async function beginNewCollection() {
-    if (busy || collection?.status !== 'staged' || collection.meetsMinimumOffer === true) return;
+    if (busy || !isLocked()) return;
     if (!window.confirm('Start a new bucket? The earlier locked bucket will remain unchanged and unpublished.')) return;
     busy = true;
     startNewCollection.disabled = true;
     try {
       collection = await api('resident?resource=collection', { action: 'new', confirmNew: true });
       stageIdempotencyKey = null;
+      takingStagingPhoto = false;
+      clearPendingCapture();
       renderCollection();
+      capture.disabled = !accessToken || !stream || !video.videoWidth || !video.videoHeight;
       setStatus('New private bucket started. The previous locked bucket was not changed or published.');
     } catch (error) {
       setStatus(error.message || 'A new collection could not be started.', true);
@@ -251,7 +308,7 @@
   }
 
   async function publishPickup() {
-    if (busy || !collection || collection.status !== 'staged' || !imageBase64 || !captureId) return;
+    if (busy || !canRequestPickup() || !imageBase64 || !captureId) return;
     if (!window.confirm('Request pickup now? This publishes the locked collection and its location to verified Drivers.')) return;
     busy = true;
     requestPickup.disabled = true;
@@ -273,17 +330,7 @@
       setStatus(`Bucket is live for verified Drivers (${data.pickupStatus || 'open'}). Opening your next bucket...`);
       collection = await api('resident?resource=collection', null, 'GET');
       renderCollection();
-      imageBase64 = null;
-      captureId = null;
-      analysisToken = null;
-      preview.removeAttribute('src');
-      preview.style.display = 'none';
-      video.style.display = 'block';
-      fileInput.value = '';
-      requestPickup.hidden = true;
-      analyze.hidden = true;
-      saveItem.hidden = true;
-      retake.hidden = true;
+      clearPendingCapture();
       setStatus('Your bounty is live for verified Drivers. A fresh private bucket is ready for your next scans.');
     } catch (error) {
       setStatus(pickupPublished
@@ -297,7 +344,7 @@
 
   startCamera.addEventListener('click', async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
-      setStatus('Camera access is not available. Choose a photo instead.', true);
+      setStatus('Camera access is not available in this browser.', true);
       return;
     }
     startCamera.disabled = true;
@@ -310,7 +357,7 @@
       setStatus(capture.disabled ? 'Waiting for camera preview...' : 'Camera ready.');
     } catch (error) {
       startCamera.disabled = false;
-      setStatus(`Camera unavailable: ${error.message || 'permission was not granted.'} Choose a photo instead.`, true);
+      setStatus(`Camera unavailable: ${error.message || 'permission was not granted.'}`, true);
     }
   });
 
@@ -320,32 +367,15 @@
   });
 
   capture.addEventListener('click', () => {
-    if (!video.videoWidth || !video.videoHeight || busy) {
+    if (!accessToken || !collection || !stream || !video.videoWidth || !video.videoHeight || busy) {
       setStatus('Wait until the camera preview is ready before capturing.', true);
       return;
     }
     try {
       setImage(window.WatchtowerScannerCamera.toJpeg(video));
+      renderCollection();
     } catch (error) {
       setStatus(error.message, true);
-    }
-  });
-
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setStatus('Choose an image file.', true);
-      return;
-    }
-    let bitmap;
-    try {
-      bitmap = await createImageBitmap(file);
-      setImage(window.WatchtowerScannerCamera.toJpeg(bitmap));
-    } catch (error) {
-      setStatus(error.message || 'This image could not be opened.', true);
-    } finally {
-      bitmap?.close();
     }
   });
 
@@ -356,23 +386,9 @@
   requestPickup.addEventListener('click', publishPickup);
 
   retake.addEventListener('click', () => {
-    imageBase64 = null;
-    captureId = null;
-    analysisToken = null;
-    fileInput.value = '';
-    preview.removeAttribute('src');
-    preview.style.display = 'none';
-    video.style.display = 'block';
-    analyze.hidden = true;
-    analyze.disabled = false;
-    saveItem.hidden = true;
-    requestPickup.hidden = true;
-    requestPickup.disabled = false;
-    retake.hidden = true;
+    clearPendingCapture();
     capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
-    result.hidden = true;
-    collectionPanel.hidden = false;
-    setStatus(video.srcObject ? 'Camera ready.' : 'Choose a photo or enable the camera.');
+    setStatus(video.srcObject ? 'Camera ready.' : 'Enable the camera to capture material.');
   });
 
   window.addEventListener('pagehide', () => {
@@ -385,29 +401,34 @@
       const { data: { session }, error } = await client.auth.getSession();
       if (error) throw error;
       if (!session) {
-        setStatus('Sign in to your Resident account before scanning.', true);
+        disableScanner('Sign in to your Resident account before scanning.');
+        return;
+      }
+      const { data: { user }, error: userError } = await client.auth.getUser();
+      if (userError || !user) {
+        disableScanner('Your session expired. Sign in again before scanning.');
         return;
       }
       accessToken = session.access_token;
-      const { data: driver, error: driverError } = await client.from('drivers')
-        .select('verification_status').eq('user_id', session.user.id).maybeSingle();
-      if (driverError) throw driverError;
-      $('driver-mode-link').hidden = driver?.verification_status !== 'verified';
       collection = await api('resident?resource=collection', null, 'GET');
+      if (!collection?.collectionId || !Number.isInteger(collection.version) || !Array.isArray(collection.items)) {
+        throw new Error('Resident collection response is invalid.');
+      }
       renderCollection();
       startCamera.disabled = false;
       capture.disabled = true;
-      fileInput.disabled = false;
       setStatus('Ready. Scan materials into your private Resident collection.');
+      const { data: driver, error: driverError } = await client.from('drivers')
+        .select('verification_status').eq('user_id', user.id).maybeSingle();
+      if (!driverError) $('driver-mode-link').hidden = driver?.verification_status !== 'verified';
       client.auth.onAuthStateChange((_event, updatedSession) => {
         accessToken = updatedSession?.access_token || null;
         startCamera.disabled = !accessToken;
         capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
-        fileInput.disabled = !accessToken;
-        if (!accessToken) setStatus('Your session ended. Sign in again to scan.', true);
+        if (!accessToken) disableScanner('Your session ended. Sign in again to scan.');
       });
     } catch (error) {
-      setStatus(`Resident scanner could not initialize: ${error.message || 'configuration unavailable.'}`, true);
+      disableScanner(`Resident scanner could not initialize: ${error.message || 'configuration unavailable.'}`);
       console.error('Resident scanner initialization failed.', error);
     }
   })();

@@ -46,6 +46,7 @@ test('authenticated scan analyzes one image and does not depend on database life
               estimated_value_low: 2,
               estimated_value_high: 80,
               items_seen: ['Copper'],
+              contains_recyclable_material: true,
               coaching_tip: 'Separate clean wire.',
               safety_warning: ''
             })
@@ -84,6 +85,7 @@ test('analysis token is encrypted and does not expose gross material estimates',
       ok: true,
       json: async () => ({ content: [{ type: 'text', text: JSON.stringify({
         summary: 'Copper', estimated_value_low: 10, estimated_value_high: 100, items_seen: ['Copper'],
+        contains_recyclable_material: true,
       }) }] }),
     };
   };
@@ -148,6 +150,31 @@ test('rejects incomplete or malformed model output instead of returning success-
   }, res);
   assert.equal(res.statusCode, 502);
   assert.equal(res.body.error.code, 'invalid_analysis');
+});
+
+test('rejects non-material images without issuing an analysis token', async () => {
+  global.fetch = async (url) => {
+    if (String(url).includes('/auth/v1/user')) return { ok: true, json: async () => ({ id: 'resident' }) };
+    return {
+      ok: true,
+      json: async () => ({ content: [{ type: 'text', text: JSON.stringify({
+        summary: 'A person in a room.',
+        estimated_value_low: 0,
+        estimated_value_high: 0,
+        items_seen: [],
+        contains_recyclable_material: false,
+      }) }] }),
+    };
+  };
+  const res = response();
+  await freshHandler()({
+    method: 'POST',
+    headers: { authorization: 'Bearer resident-token' },
+    body: { captureId: crypto.randomUUID(), imageBase64: 'YWJj', mediaType: 'image/jpeg' },
+  }, res);
+  assert.equal(res.statusCode, 422);
+  assert.equal(res.body.error.code, 'non_material_image');
+  assert.equal('analysis_token' in res.body, false);
 });
 
 test('rejects unsupported methods with an Allow header', async () => {

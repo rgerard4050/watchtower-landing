@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
-async function mockSupabase(page, { signedIn = true, driverVerified = false } = {}) {
-  await page.addInitScript(({ hasSession, hasDriverPrivilege }) => {
+async function mockSupabase(page, { signedIn = true, userValid = signedIn, driverVerified = false } = {}) {
+  await page.addInitScript(({ hasSession, hasValidUser, hasDriverPrivilege }) => {
     window.__cameraRequests = 0;
     window.__scanRequests = [];
     window.__session = hasSession
@@ -17,6 +17,10 @@ async function mockSupabase(page, { signedIn = true, driverVerified = false } = 
         return {
           auth: {
             getSession: async () => ({ data: { session: window.__session }, error: null }),
+            getUser: async () => ({
+              data: { user: hasValidUser ? window.__session?.user || null : null },
+              error: hasValidUser ? null : new Error('Session expired'),
+            }),
             onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
           },
           from: () => query,
@@ -44,7 +48,7 @@ async function mockSupabase(page, { signedIn = true, driverVerified = false } = 
     HTMLCanvasElement.prototype.getContext = () => ({ drawImage() {} });
     HTMLCanvasElement.prototype.toDataURL = () => `data:image/jpeg;base64,${btoa('jpeg-image')}`;
     window.createImageBitmap = async () => ({ width: 640, height: 480, close() {} });
-  }, { hasSession: signedIn, hasDriverPrivilege: driverVerified });
+  }, { hasSession: signedIn, hasValidUser: userValid, hasDriverPrivilege: driverVerified });
 
   await page.route('**/npm/@supabase/supabase-js@2*', (route) =>
     route.fulfill({ contentType: 'text/javascript', body: 'window.supabase=window.supabase||{}' }));
@@ -61,7 +65,10 @@ test.beforeEach(async ({ page }) => {
 test('requires a Resident session and contains no demo or XP workflow', async ({ page }) => {
   await page.goto('/scanner.html');
   await expect(page.locator('#status')).toContainText('Ready');
-  await expect(page.locator('body')).not.toContainText(/demo|xp|gamification/i);
+  await expect(page.locator('body')).not.toContainText(/demo|xp|gamification|active missions/i);
+  await expect(page.locator('body')).not.toContainText(/â|Â|�/);
+  await expect(page.getByText(/upload photo|choose a photo/i)).toHaveCount(0);
+  await expect(page.locator('#file-input')).toHaveCount(0);
   await expect(page.locator('#analyze-btn')).toBeHidden();
   await expect(page.locator('#start-camera-btn')).toBeEnabled();
 });
@@ -134,6 +141,7 @@ test('captures, authenticates, and shows only the Resident offer from API analys
   await expect(page.locator('#collection-items')).toContainText('Copper and cans');
   await expect(page.locator('#collection-items')).not.toContainText('$12.00');
   await expect(page.locator('#result')).toBeHidden();
+  await expect(page.locator('#capture-btn')).toBeEnabled();
   expect(authorization).toBe('Bearer resident-token');
   expect(requestBody.mediaType).toBe('image/jpeg');
   expect(requestBody.imageBase64).toBeTruthy();
@@ -145,7 +153,7 @@ test('captures, authenticates, and shows only the Resident offer from API analys
   expect(await page.locator('#summary img').count()).toBe(0);
 });
 
-test('photo upload is converted to JPEG before analysis', async ({ page }) => {
+test('camera-only capture is converted to JPEG before analysis', async ({ page }) => {
   let requestBody;
   await page.route('**/api/scan', async (route) => {
     requestBody = route.request().postDataJSON();
@@ -162,84 +170,85 @@ test('photo upload is converted to JPEG before analysis', async ({ page }) => {
     });
   });
   await page.goto('/scanner.html');
-  await page.locator('#file-input').setInputFiles({
-    name: 'materials.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from('fake image')
-  });
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
   await page.locator('#analyze-btn').click();
   await expect(page.locator('#summary')).toHaveText('Cardboard identified.');
   expect(requestBody.mediaType).toBe('image/jpeg');
 });
 
-test('multiple photos accumulate toward the minimum; publishing forces a fresh bucket', async ({ page }) => {
+test('repeated captures survive refresh and a lost lock response before starting a new bucket', async ({ page }) => {
   let items = [];
   let collection = {
-    collectionId: 'bucket-1', status: 'open', version: 0, itemCount: 0,
+    collectionId: 'bucket-1', status: 'DRAFT', version: 0, itemCount: 0,
     estimatedResidentDollars: 0, meetsMinimumOffer: false, items,
   };
-  let pickupPosted = false;
+  let firstLock;
   const calls = [];
   await page.route('**/api/resident?resource=collection', async (route) => {
     if (route.request().method() === 'GET') {
-      if (pickupPosted) {
-        return route.fulfill({ json: {
-          collectionId: 'bucket-2', status: 'open', version: 0, itemCount: 0,
-          estimatedResidentDollars: 0, meetsMinimumOffer: false, items: [],
-        } });
-      }
       return route.fulfill({ json: collection });
     }
     const body = route.request().postDataJSON();
     calls.push(body.action);
     if (body.action === 'add_item') {
-      items = [...items, { id: `item-${items.length + 1}`, summary: 'Material photo', estimatedResidentDollars: 12.5 }];
+      items = [...items, { id: `item-${items.length + 1}`, summary: 'Material photo', estimatedResidentDollars: 20 }];
       collection = {
-        ...collection, version: collection.version + 1, itemCount: items.length,
-        estimatedResidentDollars: items.length * 12.5, meetsMinimumOffer: items.length >= 2, items,
+        ...collection, status: 'READY_TO_STAGE', version: collection.version + 1, itemCount: items.length,
+        estimatedResidentDollars: items.length * 20, meetsMinimumOffer: items.length >= 2, items,
       };
       return route.fulfill({ json: collection });
     }
     if (body.action === 'stage') {
-      collection = { ...collection, status: 'staged' };
+      if (!firstLock) {
+        firstLock = body;
+        expect(body.finalStagingCaptureId).toBeTruthy();
+        expect(body.imageBase64).toBeTruthy();
+        collection = { ...collection, status: 'STAGED_LOCKED', version: collection.version + 1, fundingReady: false, routing: { action: 'OPERATOR_REVIEW' } };
+        return route.abort('failed');
+      }
+      expect(body).toEqual(firstLock);
       return route.fulfill({ json: collection });
+    }
+    if (body.action === 'new') {
+      return route.fulfill({ json: { collectionId: 'bucket-2', status: 'DRAFT', version: 0, itemCount: 0,
+        estimatedResidentDollars: 0, meetsMinimumOffer: false, items: [] } });
     }
     throw new Error(`Unexpected collection action: ${body.action}`);
   });
   await page.route('**/api/scan', (route) => route.fulfill({ json: {
     summary: 'Recyclable materials', items_seen: ['Copper'],
-    resident_offer: 12.5,
+    resident_offer: 20,
     coaching_tip: '', safety_warning: '', analysis_token: 'encrypted-analysis',
   } }));
-  await page.route('**/api/resident-pickup', (route) => {
-    pickupPosted = true;
-    return route.fulfill({ json: { pickupStatus: 'open', pickupRequested: true } });
-  });
   page.on('dialog', (dialog) => dialog.accept());
 
   await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
   for (let index = 0; index < 2; index += 1) {
-    await page.locator('#file-input').setInputFiles({
-      name: `materials-${index}.png`, mimeType: 'image/png', buffer: Buffer.from(`image-${index}`),
-    });
+    await page.locator('#capture-btn').click();
     await page.locator('#analyze-btn').click();
     await page.locator('#save-item-btn').click();
   }
-  await expect(page.locator('#collection-offer')).toContainText('$25.00');
+  await expect(page.locator('#collection-offer')).toContainText('$40.00');
   await expect(page.locator('#stage-btn')).toBeEnabled();
+  await page.reload();
+  await expect(page.locator('#collection-offer')).toContainText('$40.00');
+  await expect(page.locator('#collection-items')).toContainText('Material photo');
+  await page.locator('#stage-btn').click();
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  await expect(page.locator('#analyze-btn')).toBeHidden();
+  await page.locator('#stage-btn').click();
+  await expect(page.locator('#status')).toContainText('fetch');
   await page.locator('#stage-btn').click();
   await expect(page.locator('#collection-status')).toContainText('LOCKED');
   await expect(page.locator('#request-pickup-btn')).toBeHidden();
-
-  await page.locator('#file-input').setInputFiles({
-    name: 'staged-bucket.png', mimeType: 'image/png', buffer: Buffer.from('staged-bucket'),
-  });
-  await expect(page.locator('#request-pickup-btn')).toBeVisible();
-  await page.locator('#request-pickup-btn').click();
+  await page.locator('#new-collection-btn').click();
   await expect(page.locator('#collection-title')).toContainText('YOUR PRIVATE BUCKET');
   await expect(page.locator('#collection-offer')).toContainText('$0.00');
-  await expect(page.locator('#status')).toContainText('fresh private bucket is ready');
-  expect(calls).toEqual(['add_item', 'add_item', 'stage']);
+  await expect(page.locator('#status')).toContainText('New private bucket started');
+  expect(calls).toEqual(['add_item', 'add_item', 'stage', 'stage', 'new']);
 });
 
 test('blocks analysis without a signed-in Resident session', async ({ page }) => {
@@ -256,15 +265,55 @@ test('blocks analysis without a signed-in Resident session', async ({ page }) =>
   expect(scanCalled).toBe(false);
 });
 
+test('expired sessions and failed collection initialization keep capture fail-closed', async ({ page }) => {
+  await page.unrouteAll();
+  await mockSupabase(page, { signedIn: true, userValid: false });
+  await page.goto('/scanner.html');
+  await expect(page.locator('#status')).toContainText('session expired');
+  await expect(page.locator('#start-camera-btn')).toBeDisabled();
+  await expect(page.locator('#capture-btn')).toBeDisabled();
+
+  await page.unrouteAll();
+  await mockSupabase(page);
+  await page.route('**/api/resident?resource=collection', (route) => route.fulfill({ json: null }));
+  await page.goto('/scanner.html');
+  await expect(page.locator('#status')).toContainText('collection response is invalid');
+  await expect(page.locator('#start-camera-btn')).toBeDisabled();
+  await expect(page.locator('#save-item-btn')).toBeHidden();
+});
+
+test('duplicate add clicks create one collection request', async ({ page }) => {
+  let addRequests = 0;
+  await page.route('**/api/scan', (route) => route.fulfill({ json: {
+    summary: 'Copper wire', items_seen: ['Copper'], resident_offer: 20,
+    coaching_tip: '', safety_warning: '', analysis_token: 'opaque-token',
+  } }));
+  await page.route('**/api/resident?resource=collection', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    addRequests += 1;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return route.fulfill({ json: {
+      collectionId: 'collection-1', status: 'open', version: 1, itemCount: 1,
+      estimatedResidentDollars: 20, meetsMinimumOffer: false,
+      items: [{ id: 'item-1', summary: 'Copper wire' }],
+    } });
+  });
+  await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  await page.locator('#analyze-btn').click();
+  await page.evaluate(() => { window.confirm = () => true; });
+  await page.locator('#save-item-btn').evaluate((button) => { button.click(); button.click(); });
+  await expect(page.locator('#status')).toContainText('Accepted and added');
+  expect(addRequests).toBe(1);
+});
+
 test('shows API failures without fabricating a scan result', async ({ page }) => {
   await page.route('**/api/scan', (route) =>
     route.fulfill({ status: 502, json: { error: { code: 'analysis_failed', message: 'Provider unavailable.' } } }));
   await page.goto('/scanner.html');
-  await page.locator('#file-input').setInputFiles({
-    name: 'materials.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from('fake image')
-  });
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
   await page.locator('#analyze-btn').click();
   await expect(page.locator('#status')).toHaveText('Provider unavailable.');
   await expect(page.locator('#result')).toBeHidden();

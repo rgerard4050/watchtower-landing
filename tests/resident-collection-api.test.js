@@ -77,6 +77,16 @@ test('Supabase publishable and secret key names are supported without exposing t
   assert.equal(getSupabaseConfig().SUPABASE_SERVICE_ROLE_KEY,'sb_secret_test');
 });
 
+test('Modern Supabase keys take precedence over stale legacy keys',()=>{
+  process.env.SUPABASE_ANON_KEY='stale-anon';
+  process.env.SUPABASE_PUBLISHABLE_KEY='sb_publishable_current';
+  process.env.SUPABASE_SERVICE_ROLE_KEY='stale-service';
+  process.env.SUPABASE_SECRET_KEY='sb_secret_current';
+  const {getBrowserSupabaseConfig,getSupabaseConfig}=require('../server/supabase-config');
+  assert.equal(getBrowserSupabaseConfig().SUPABASE_ANON_KEY,'sb_publishable_current');
+  assert.equal(getSupabaseConfig().SUPABASE_SERVICE_ROLE_KEY,'sb_secret_current');
+});
+
 test('Modern Supabase secret keys are sent only as API keys, never as bearer JWTs',async()=>{
   process.env.SUPABASE_SERVICE_ROLE_KEY='sb_secret_test';
   let headers;
@@ -94,7 +104,7 @@ test('analysis returns a signed advisory result without a collection RPC or WTWR
     calls.push({url:String(url),options});
     if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:residentUserId})};
     if(String(url).includes('/rpc/resident_capture_analysis_begin'))return {ok:true,json:async()=>({status:'ANALYZING',processAnalysis:true})};
-    if(String(url).includes('api.anthropic.com'))return {ok:true,json:async()=>({content:[{type:'text',text:JSON.stringify({summary:'Wire',estimated_value_low:2,estimated_value_high:10,items_seen:['Copper'],coaching_tip:'Separate it.',safety_warning:''})}]})};
+    if(String(url).includes('api.anthropic.com'))return {ok:true,json:async()=>({content:[{type:'text',text:JSON.stringify({summary:'Wire',estimated_value_low:2,estimated_value_high:10,items_seen:['Copper'],contains_recyclable_material:true,coaching_tip:'Separate it.',safety_warning:''})}]})};
     if(String(url).includes('/rpc/resident_capture_analysis_complete')){
       const body=JSON.parse(options.body);return {ok:true,json:async()=>({status:'ANALYZED',analysis:body.p_analysis})};
     }
@@ -111,7 +121,7 @@ test('analysis is returned from the provider without claiming a durable retry ca
   const residentUserId=crypto.randomUUID(),captureId=crypto.randomUUID();let modelCalls=0;
   global.fetch=async(url)=>{
     if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:residentUserId})};
-    if(String(url).includes('api.anthropic.com')){modelCalls++;return {ok:true,json:async()=>({content:[{type:'text',text:JSON.stringify({summary:'Cached wire',estimated_value_low:1,estimated_value_high:2,items_seen:['Copper']})}]})};}
+    if(String(url).includes('api.anthropic.com')){modelCalls++;return {ok:true,json:async()=>({content:[{type:'text',text:JSON.stringify({summary:'Cached wire',estimated_value_low:1,estimated_value_high:2,items_seen:['Copper'],contains_recyclable_material:true})}]})};}
     throw new Error(`Unexpected fetch: ${url}`);
   };
   const res=response();await fresh('../api/scan')({method:'POST',headers:{authorization:'Bearer user'},body:{captureId,imageBase64:'abc',mediaType:'image/jpeg'}},res);
@@ -128,17 +138,17 @@ test('analysis requires Resident authentication before capture registration',asy
 test('invalid analysis token is rejected before a collection RPC',async()=>{
   process.env.SUPABASE_ANON_KEY='anon';process.env.ANALYSIS_SIGNING_SECRET='secret';
   let rpcCalled=false;global.fetch=async url=>{if(url.includes('/auth/v1/user'))return {ok:true,json:async()=>({id:'u'})};rpcCalled=true;return {ok:false,json:async()=>({})};};
-  const res=response();await fresh('../api/resident')(residentRequest({method:'POST',headers:{authorization:'Bearer user'},body:{action:'add_item',collectionId:crypto.randomUUID(),clientItemId:crypto.randomUUID(),analysisToken:'bad',imageBase64:'abc'}}),res);
+  const res=response();await fresh('../api/resident')(residentRequest({method:'POST',headers:{authorization:'Bearer user'},body:{action:'add_item',acceptOffer:true,collectionId:crypto.randomUUID(),expectedVersion:0,clientItemId:crypto.randomUUID(),analysisToken:'bad',imageBase64:'abc'}}),res);
   assert.equal(res.statusCode,422);assert.equal(rpcCalled,false);
 });
 
 test('signed analysis cannot be attached to a different capture',async()=>{
   process.env.ANALYSIS_SIGNING_SECRET='secret';
   const analysisId=crypto.randomUUID(),captureId=crypto.randomUUID(),clientItemId=crypto.randomUUID();
-  const payload={captureId,analysisId,model:'test-model',issuedAt:Date.now(),expiresAt:Date.now()+60000,summary:'Wire',itemsSeen:['Copper'],estimatedValueLow:1,estimatedValueHigh:2};
+  const payload={captureId,analysisId,model:'test-model',issuedAt:Date.now(),expiresAt:Date.now()+60000,summary:'Wire',itemsSeen:['Copper'],containsRecyclableMaterial:true,estimatedValueLow:1,estimatedValueHigh:2};
   const token=analysisToken(payload);
   let operationCalled=false;global.fetch=async url=>{if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:crypto.randomUUID()})};operationCalled=true;throw new Error('Unexpected operation.');};
-  const res=response();await fresh('../api/resident')(residentRequest({method:'POST',headers:{authorization:'Bearer user'},body:{action:'add_item',acceptOffer:true,collectionId:crypto.randomUUID(),clientItemId,analysisToken:token,imageBase64:'YWJj'}}),res);
+  const res=response();await fresh('../api/resident')(residentRequest({method:'POST',headers:{authorization:'Bearer user'},body:{action:'add_item',acceptOffer:true,collectionId:crypto.randomUUID(),expectedVersion:0,clientItemId,analysisToken:token,imageBase64:'YWJj'}}),res);
   assert.equal(res.statusCode,422);assert.equal(res.body.error.message,'Analysis does not match this capture.');assert.equal(operationCalled,false);
 });
 
@@ -147,49 +157,104 @@ test('Resident API rejects missing authentication with normalized error',async()
   assert.equal(res.statusCode,401);assert.equal(res.body.error.code,'unauthorized');
 });
 
-test('Add Item uses the service-only RPC and attaches evidence from the signed analysis',async()=>{
-  process.env.SUPABASE_ANON_KEY='anon';process.env.SUPABASE_SERVICE_ROLE_KEY='service';process.env.ANALYSIS_SIGNING_SECRET='secret';
-  const userId=crypto.randomUUID(),collectionId=crypto.randomUUID(),itemId=crypto.randomUUID(),analysisId=crypto.randomUUID();
-  const payload={captureId:itemId,analysisId,model:'test-model',issuedAt:Date.now(),expiresAt:Date.now()+60000,summary:'Copper wire',itemsSeen:['Copper'],estimatedValueLow:2,estimatedValueHigh:10};
-  const token=analysisToken(payload);
-  const calls=[];
-  const projection={collectionId,status:'READY_TO_STAGE',version:1,itemCount:1,items:[{id:itemId,clientItemId:itemId,evidenceId:analysisId,evidenceObjectPath:`${userId}/${collectionId}/${itemId}/${analysisId}.jpg`} ]};
-  global.fetch=async(url,options={})=>{
-    calls.push({url:String(url),options});
-    if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:userId})};
-    if(String(url).includes('/rpc/resident_collection_add_item'))return {ok:true,json:async()=>projection};
-    if(String(url).includes('/object/collection-evidence/'))return {ok:true,json:async()=>({})};
-    if(String(url).includes('/rpc/resident_collection_attach_evidence'))return {ok:true,json:async()=>projection};
-    if(String(url).includes('/object/sign/'))return {ok:false,json:async()=>({})};
+test('Resident API reports an invalid server API key as configuration failure',async()=>{
+  global.fetch=async url=>{
+    assert.match(String(url),/\/auth\/v1\/user$/);
+    return {ok:false,json:async()=>({code:'UNAUTHORIZED_INVALID_API_KEY',message:'Invalid API key'})};
+  };
+  const res=response();
+  await fresh('../api/resident')(residentRequest({method:'GET',headers:{authorization:'Bearer valid-user-token'}}),res);
+  assert.equal(res.statusCode,500);
+  assert.equal(res.body.error.code,'server_configuration');
+  assert.match(res.body.error.message,/authentication service is unavailable/i);
+});
+
+test('Collection initialization rejects a null RPC contract instead of returning success',async()=>{
+  global.fetch=async url=>{
+    if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:crypto.randomUUID()})};
+    if(String(url).includes('/rpc/resident_collection_open_release'))return {ok:true,json:async()=>null};
     throw new Error(`Unexpected fetch: ${url}`);
   };
   const res=response();
-  await fresh('../api/resident')(residentRequest({method:'POST',headers:{authorization:'Bearer user'},body:{action:'add_item',acceptOffer:true,collectionId,expectedVersion:0,clientItemId:itemId,analysisToken:token,imageBase64:'YWJj'}}),res);
+  await fresh('../api/resident')(residentRequest({method:'GET',headers:{authorization:'Bearer resident-token'}}),res);
+  assert.equal(res.statusCode,502);
+  assert.equal(res.body.error.code,'invalid_collection_contract');
+});
+
+test('First collection initialization retries one concurrent unique conflict',async()=>{
+  const collectionId=crypto.randomUUID();let attempts=0;
+  const projection={collectionId,status:'open',version:0,itemCount:0,estimatedResidentDollars:0,items:[]};
+  global.fetch=async url=>{
+    if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:crypto.randomUUID()})};
+    if(String(url).includes('/rpc/resident_collection_open_release')){
+      attempts++;
+      if(attempts===1)return {ok:false,json:async()=>({code:'23505',message:'duplicate open collection'})};
+      return {ok:true,json:async()=>projection};
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  const res=response();
+  await fresh('../api/resident')(residentRequest({method:'GET',headers:{authorization:'Bearer resident-token'}}),res);
   assert.equal(res.statusCode,200);
-  const addCall=calls.find(call=>call.url.includes('/rpc/resident_collection_add_item'));
+  assert.equal(res.body.collectionId,collectionId);
+  assert.equal(attempts,2);
+});
+
+test('Add Item binds signed analysis to Resident and bytes before committing evidence and value',async()=>{
+  process.env.SUPABASE_ANON_KEY='anon';process.env.SUPABASE_SERVICE_ROLE_KEY='service';process.env.ANALYSIS_SIGNING_SECRET='secret';
+  const userId=crypto.randomUUID(),collectionId=crypto.randomUUID(),itemId=crypto.randomUUID(),analysisId=crypto.randomUUID();
+  const payload={captureId:itemId,analysisId,residentUserId:userId,imageSha256:crypto.createHash('sha256').update('abc').digest('hex'),mediaType:'image/jpeg',model:'test-model',issuedAt:Date.now(),expiresAt:Date.now()+60000,summary:'Copper wire',itemsSeen:['Copper'],containsRecyclableMaterial:true,estimatedValueLow:2,estimatedValueHigh:10};
+  const token=analysisToken(payload);
+  const calls=[];
+  const projection={collectionId,status:'READY_TO_STAGE',version:1,itemCount:1,estimatedResidentDollars:3,items:[{id:itemId,clientItemId:itemId,evidenceId:analysisId,evidenceObjectPath:`${userId}/${collectionId}/${itemId}/${analysisId}.jpg`} ]};
+  global.fetch=async(url,options={})=>{
+    calls.push({url:String(url),options});
+    if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:userId})};
+    if(String(url).includes('/rpc/resident_collection_commit_item_release'))return {ok:true,json:async()=>projection};
+    if(String(url).includes('/object/collection-evidence/'))return {ok:true,json:async()=>({})};
+    if(String(url).includes('/object/sign/'))return {ok:false,json:async()=>({})};
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  const handler=fresh('../api/resident');
+  const req={method:'POST',headers:{authorization:'Bearer user'},body:{action:'add_item',acceptOffer:true,collectionId,expectedVersion:0,clientItemId:itemId,analysisToken:token,imageBase64:'YWJj',estimatedValueHigh:1000}};
+  for(const change of [{imageBase64:'eHl6'}, {analysisToken:analysisToken({...payload,residentUserId:crypto.randomUUID()})}]){
+    const rejected=response();
+    await handler(residentRequest({...req,body:{...req.body,...change}}),rejected);
+    assert.equal(rejected.body.error.code,'analysis_evidence_mismatch');
+  }
+  assert.equal(calls.every(call=>call.url.includes('/auth/v1/user')),true);
+  const res=response();
+  await handler(residentRequest(req),res);
+  assert.equal(res.statusCode,200);
+  const addCall=calls.find(call=>call.url.includes('/rpc/resident_collection_commit_item_release'));
   assert.equal(addCall.options.headers.apikey,'service');
   const rpcBody=JSON.parse(addCall.options.body);
   assert.equal(rpcBody.p_resident_user_id,userId);
-  assert.equal(rpcBody.p_estimated_high,10);
-  assert.equal('estimatedHigh' in rpcBody,false);
-  assert.ok(calls.some(call=>call.url.includes('/rpc/resident_collection_attach_evidence')));
+  assert.equal(rpcBody.p_analysis.estimatedValueHigh,10);
+  assert.ok(calls.findIndex(call=>call.url.includes('/object/collection-evidence/'))<calls.indexOf(addCall));
 });
 
-test('Stage locks the collection without publishing it or uploading pickup evidence',async()=>{
+test('Stage sends the original idempotency key and version directly to the atomic lock',async()=>{
   process.env.SUPABASE_ANON_KEY='anon';
-  const collectionId=crypto.randomUUID(),key=crypto.randomUUID();const calls=[];
-  const projection={collectionId,status:'staged',version:3,scanId:crypto.randomUUID(),itemCount:1,items:[]};
+  const collectionId=crypto.randomUUID(),key=crypto.randomUUID(),captureId=crypto.randomUUID();const calls=[];
+  const projection={collectionId,status:'STAGED_LOCKED',version:3,scanId:crypto.randomUUID(),itemCount:1,estimatedResidentDollars:40,items:[]};
   global.fetch=async(url,options={})=>{
     calls.push({url:String(url),options});
     if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:'resident'})};
-    if(String(url).includes('/rpc/resident_collection_stage'))return {ok:true,json:async()=>projection};
+    if(String(url).includes('/object/collection-evidence/'))return {ok:true,json:async()=>({})};
+    if(String(url).includes('/rpc/resident_collection_lock_release'))return {ok:true,json:async()=>projection};
     throw new Error(`Unexpected fetch: ${url}`);
   };
-  const res=response();await fresh('../api/resident')({method:'POST',query:{resource:'collection'},headers:{authorization:'Bearer resident-token'},body:{action:'stage',collectionId,expectedVersion:2,idempotencyKey:key,confirmStage:true}},res);
-  assert.equal(res.statusCode,200);assert.equal(res.body.status,'staged');
-  const stage=JSON.parse(calls.find(call=>call.url.includes('/rpc/resident_collection_stage')).options.body);
-  assert.deepEqual(stage,{p_collection_id:collectionId,p_expected_version:2,p_idempotency_key:key});
-  assert.equal(calls.some(call=>call.url.includes('/object/collection-evidence/')),false);
+  const handler=fresh('../api/resident');
+  for(let attempt=0;attempt<2;attempt++){
+    const res=response();
+    await handler(residentRequest({method:'POST',headers:{authorization:'Bearer resident-token'},body:{action:'stage',collectionId,expectedVersion:2,idempotencyKey:key,finalStagingCaptureId:captureId,imageBase64:'YWJj',confirmStage:true}}),res);
+    assert.equal(res.statusCode,200);
+    assert.equal(res.body.scanId,projection.scanId);
+  }
+  const stageCalls=calls.filter(call=>call.url.includes('/rpc/resident_collection_lock_release'));
+  assert.equal(stageCalls.length,2);
+  for(const call of stageCalls)assert.deepEqual(JSON.parse(call.options.body),{p_collection_id:collectionId,p_expected_version:2,p_idempotency_key:key,p_capture_id:captureId});
 });
 
 test('Stage rejects missing confirmation before transition',async()=>{
@@ -198,13 +263,27 @@ test('Stage rejects missing confirmation before transition',async()=>{
   assert.equal(res.statusCode,422);assert.equal(operationCalled,false);
 });
 
+test('Stage preserves the database threshold rejection',async()=>{
+  const collectionId=crypto.randomUUID();
+  global.fetch=async url=>{
+    if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:crypto.randomUUID()})};
+    if(String(url).includes('/object/collection-evidence/'))return {ok:true,json:async()=>({})};
+    if(String(url).includes('/rpc/resident_collection_lock_release'))return {ok:false,json:async()=>({code:'22023',message:'Estimated Resident offer must reach $40.00.'})};
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  const res=response();
+  await fresh('../api/resident')(residentRequest({method:'POST',headers:{authorization:'Bearer resident-token'},body:{action:'stage',collectionId,expectedVersion:1,idempotencyKey:crypto.randomUUID(),finalStagingCaptureId:crypto.randomUUID(),imageBase64:'YWJj',confirmStage:true}}),res);
+  assert.equal(res.statusCode,422);
+  assert.match(res.body.error.message,/\$40\.00/);
+});
+
 test('A locked collection below the current minimum can be preserved while starting a new one',async()=>{
   process.env.SUPABASE_ANON_KEY='anon';
-  const projection={collectionId:crypto.randomUUID(),status:'open',version:0,itemCount:0,items:[]};
+  const projection={collectionId:crypto.randomUUID(),status:'open',version:0,itemCount:0,estimatedResidentDollars:0,items:[]};
   let rpcCalled=false;
-  global.fetch=async url=>{
+  global.fetch=async (url,options)=>{
     if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:'resident'})};
-    if(String(url).includes('/rpc/resident_collection_start_new')){rpcCalled=true;return {ok:true,json:async()=>projection};}
+    if(String(url).includes('/rpc/resident_collection_open_release')){rpcCalled=JSON.parse(options.body).p_start_new===true;return {ok:true,json:async()=>projection};}
     throw new Error(`Unexpected fetch: ${url}`);
   };
   const res=response();
@@ -218,31 +297,29 @@ test('Stage does not fall back when the database rejects an invalid lifecycle tr
   global.fetch=async(url,options={})=>{
     calls.push({url:String(url),options});
     if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:crypto.randomUUID()})};
-    if(String(url).includes('/rpc/resident_collection_stage'))return {ok:false,json:async()=>({code:'55000',message:'Collection is not ready to stage.'})};
+    if(String(url).includes('/object/collection-evidence/'))return {ok:true,json:async()=>({})};
+    if(String(url).includes('/rpc/resident_collection_lock_release'))return {ok:false,json:async()=>({code:'55000',message:'Collection is not ready to stage.'})};
     throw new Error(`Unexpected fetch: ${url}`);
   };
-  const res=response();await fresh('../api/resident')(residentRequest({method:'POST',headers:{authorization:'Bearer resident-token'},body:{action:'stage',collectionId,expectedVersion:1,idempotencyKey:key,confirmStage:true}}),res);
+  const res=response();await fresh('../api/resident')(residentRequest({method:'POST',headers:{authorization:'Bearer resident-token'},body:{action:'stage',collectionId,expectedVersion:1,idempotencyKey:key,finalStagingCaptureId:crypto.randomUUID(),imageBase64:'YWJj',confirmStage:true}}),res);
   assert.equal(res.statusCode,409);assert.equal(res.body.error.code,'invalid_state_transition');
-  assert.equal(calls.filter(call=>call.url.includes('/rpc/resident_collection_stage')).length,1);
+  assert.equal(calls.filter(call=>call.url.includes('/rpc/resident_collection_lock_release')).length,1);
 });
 
-test('Pickup uploads a fresh Resident photo and calls the pickup RPC with fresh location',async()=>{
+test('Pickup awaiting Operator review never uploads or calls a publication RPC',async()=>{
   process.env.SUPABASE_ANON_KEY='anon';process.env.SUPABASE_SERVICE_ROLE_KEY='service';
   const userId=crypto.randomUUID(),collectionId=crypto.randomUUID(),captureId=crypto.randomUUID(),key=crypto.randomUUID();
   const calls=[];
   global.fetch=async(url,options={})=>{
     calls.push({url:String(url),options});
     if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:userId})};
-    if(String(url).includes('/object/collection-evidence/'))return {ok:true,json:async()=>({})};
-    if(String(url).includes('/rpc/resident_collection_request_pickup'))return {ok:true,json:async()=>({collectionId,pickupStatus:'open',pickupRequested:true})};
+    if(String(url).includes('/rpc/resident_collection_pickup_status'))return {ok:true,json:async()=>({collectionId,routingAction:'OPERATOR_REVIEW',pickupRequested:false})};
     throw new Error(`Unexpected fetch: ${url}`);
   };
   const res=response();await fresh('../api/resident-pickup')({query:{},method:'POST',headers:{authorization:'Bearer resident-token'},body:{collectionId,pickupCaptureId:captureId,idempotencyKey:key,imageBase64:'YWJj',latitude:29.1,longitude:-82.1,locationAccuracyM:8,confirmPickup:true}},res);
-  assert.equal(res.statusCode,200);
-  const photoPath=`${userId}/${collectionId}/pickup/${captureId}.jpg`;
-  assert.ok(decodeURIComponent(calls.find(call=>call.url.includes('/object/collection-evidence/')).url).endsWith(photoPath));
-  const rpc=JSON.parse(calls.find(call=>call.url.includes('/rpc/resident_collection_request_pickup')).options.body);
-  assert.deepEqual(rpc,{p_collection_id:collectionId,p_pickup_lat:29.1,p_pickup_lng:-82.1,p_location_accuracy_m:8,p_idempotency_key:key,p_pickup_capture_id:captureId,p_pickup_photo_path:photoPath});
+  assert.equal(res.statusCode,409);
+  assert.equal(res.body.error.code,'operator_review_required');
+  assert.equal(calls.length,2);
 });
 
 test('Resident progression returns the safe server projection without client-side XP math',async()=>{
