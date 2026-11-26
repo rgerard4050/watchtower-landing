@@ -9,11 +9,11 @@
 // calls the complete_transaction() RPC, which is service_role-only and
 // re-checks operator identity internally, same as accept_offer().
 
-const SUPABASE_URL = 'https://eypovuxuddiqgncjdpkq.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_ZlykauNc-3YY80w6nxzsKw_Z2lgAgU1';
+const { getBrowserSupabaseConfig, getSupabaseConfig } = require('../server/supabase-config');
 
 async function getAuthedUser(accessToken) {
   if (!accessToken) return null;
+  const { SUPABASE_URL, SUPABASE_ANON_KEY } = getBrowserSupabaseConfig();
   const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
     headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` },
   });
@@ -22,12 +22,12 @@ async function getAuthedUser(accessToken) {
 }
 
 async function serviceRequest(path, options = {}) {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: key } = getSupabaseConfig();
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...options,
     headers: {
       apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...(!key.startsWith('sb_secret_') ? { Authorization: `Bearer ${key}` } : {}),
       'Content-Type': 'application/json',
       Prefer: options.prefer || 'return=representation',
       ...(options.headers || {}),
@@ -37,12 +37,12 @@ async function serviceRequest(path, options = {}) {
 }
 
 async function serviceRpc(fn, args) {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: key } = getSupabaseConfig();
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: 'POST',
     headers: {
       apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...(!key.startsWith('sb_secret_') ? { Authorization: `Bearer ${key}` } : {}),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(args),
@@ -66,8 +66,8 @@ module.exports = async (req, res) => {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed.' });
   }
-  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return res.status(500).json({ error: 'Missing SUPABASE_SERVICE_ROLE_KEY.' });
+  if (!process.env.SUPABASE_SECRET_KEY && !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return res.status(500).json({ error: 'Missing Supabase service credentials.' });
   }
 
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});

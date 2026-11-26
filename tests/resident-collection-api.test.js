@@ -45,17 +45,28 @@ test('Browser script configuration exposes only public values and disables cachi
 
 test('Vercel Preview requires an explicit matching Supabase project ref',()=>{
   const {getBrowserSupabaseConfig}=require('../server/supabase-config');
+  const stagingProject='mxfpeayghriqoctjzqlz';
   const preview={
     VERCEL_ENV:'preview',
-    SUPABASE_URL:'https://stagingref.supabase.co',
-    SUPABASE_ANON_KEY:'anon',
+    SUPABASE_URL:`https://${stagingProject}.supabase.co`,
+    SUPABASE_ANON_KEY:'sb_publishable_test',
   };
   assert.throws(()=>getBrowserSupabaseConfig(preview),/SUPABASE_EXPECTED_PROJECT_REF/);
   assert.throws(()=>getBrowserSupabaseConfig({...preview,SUPABASE_EXPECTED_PROJECT_REF:'productionref'}),/does not match/);
   assert.equal(
-    getBrowserSupabaseConfig({...preview,SUPABASE_EXPECTED_PROJECT_REF:'stagingref'}).SUPABASE_URL,
+    getBrowserSupabaseConfig({...preview,SUPABASE_EXPECTED_PROJECT_REF:stagingProject}).SUPABASE_URL,
     preview.SUPABASE_URL
   );
+  assert.throws(()=>getBrowserSupabaseConfig({
+    ...preview,
+    SUPABASE_URL:'https://productionref.supabase.co',
+    SUPABASE_EXPECTED_PROJECT_REF:'productionref',
+  }),/Preview requires the Watchtower staging Supabase project/);
+  assert.throws(()=>getBrowserSupabaseConfig({
+    ...preview,
+    VERCEL_ENV:'production',
+    SUPABASE_EXPECTED_PROJECT_REF:stagingProject,
+  }),/Production requires a non-staging Supabase project/);
 });
 
 test('Browser configuration returns a visible JSON error instead of crashing the function',async()=>{
@@ -65,6 +76,31 @@ test('Browser configuration returns a visible JSON error instead of crashing the
   assert.equal(res.statusCode,500);
   assert.equal(res.body.error.code,'server_configuration');
   assert.match(res.body.error.message,/configuration is unavailable/i);
+});
+
+test('hosted environments fail closed on missing identity, invalid origins and misplaced keys',()=>{
+  const {getBrowserSupabaseConfig,getSupabaseConfig}=require('../server/supabase-config');
+  const valid={
+    VERCEL:'1',
+    VERCEL_ENV:'production',
+    SUPABASE_URL:'https://example.supabase.co',
+    SUPABASE_EXPECTED_PROJECT_REF:'example',
+    SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',
+    SUPABASE_SECRET_KEY:'sb_secret_test',
+  };
+  assert.equal(getSupabaseConfig(valid).SUPABASE_URL,valid.SUPABASE_URL);
+  assert.throws(()=>getSupabaseConfig({...valid,VERCEL_ENV:''}),/recognized Vercel environment/);
+  assert.throws(()=>getSupabaseConfig({...valid,SUPABASE_EXPECTED_PROJECT_REF:''}),/SUPABASE_EXPECTED_PROJECT_REF/);
+  assert.throws(()=>getSupabaseConfig({...valid,SUPABASE_EXPECTED_PROJECT_REF:'other'}),/does not match/);
+  for(const SUPABASE_URL of ['http://example.supabase.co','https://example.supabase.co:9999','https://example.supabase.co/path','https://example.supabase.co.invalid']) {
+    assert.throws(()=>getBrowserSupabaseConfig({...valid,SUPABASE_URL}),/bare Supabase project origin/);
+  }
+  assert.throws(()=>getBrowserSupabaseConfig({...valid,SUPABASE_PUBLISHABLE_KEY:'sb_secret_test'}),/key type/);
+  assert.throws(()=>getSupabaseConfig({...valid,SUPABASE_SECRET_KEY:'sb_publishable_test'}),/key type/);
+  const legacy = (role,ref) => 'header.'+Buffer.from(JSON.stringify({role,ref})).toString('base64url')+'.signature';
+  assert.throws(()=>getBrowserSupabaseConfig({...valid,SUPABASE_PUBLISHABLE_KEY:legacy('anon','other')}),/role or project/);
+  assert.throws(()=>getBrowserSupabaseConfig({...valid,SUPABASE_PUBLISHABLE_KEY:legacy('service_role','example')}),/role or project/);
+  assert.doesNotThrow(()=>getBrowserSupabaseConfig({...valid,SUPABASE_PUBLISHABLE_KEY:legacy('anon','example')}));
 });
 
 test('Supabase publishable and secret key names are supported without exposing the secret',()=>{
