@@ -241,8 +241,8 @@ header{background:rgba(8,12,15,0.98);border-bottom:1px solid var(--border);paddi
   .app{padding-top:44px;height:100dvh;}
   header{padding:8px 10px;gap:7px;}
   header .ticker-bar{padding:6px 8px;gap:8px;}
-  header .ticker-bar .t-item:nth-of-type(n+2),header .ticker-bar .t-div{display:none;}
-  header>div[style*="flex-direction:column"]{display:none!important;}
+  header .ticker-bar{flex-wrap:wrap;overflow:visible;}
+  header{flex-wrap:wrap;}
   .admin-btn{padding:7px 9px;}
   .alert-bar{font-size:9px;padding:7px 10px;}
   .split-screen{display:block;flex:1;min-height:0;overflow:hidden;}
@@ -303,11 +303,11 @@ header{background:rgba(8,12,15,0.98);border-bottom:1px solid var(--border);paddi
   <div class="logo">◈ WTWR</div>
   <div style="display:none;"><span id="tPrice"></span><span id="tChg"></span><span id="tVol"></span><span id="tStatus"></span></div>
   <div class="ticker-bar">
-    <div class="t-item"><span class="t-label">VERIFIED VALUE</span><span class="t-price" style="color:var(--green)">$12,450.00</span></div>
+    <div class="t-item"><span class="t-label">VERIFIED VALUE</span><span class="t-price" style="color:var(--green)">&mdash;</span></div>
     <div class="t-div"></div>
-    <div class="t-item"><span class="t-label">READY</span><span class="t-price" style="color:var(--text)">4,230 lb</span></div>
+    <div class="t-item"><span class="t-label">READY</span><span class="t-price" style="color:var(--text)">&mdash;</span></div>
     <div class="t-div"></div>
-    <div class="t-item"><span class="t-label">ACTIVE DRIVERS</span><span class="t-price" style="color:var(--blue)">12</span></div>
+    <div class="t-item"><span class="t-label">ACTIVE DRIVERS</span><span class="t-price" style="color:var(--blue)">&mdash;</span></div>
   </div>
   <div style="display:flex;flex-direction:column;align-items:flex-end;margin-right:12px;">
     <div style="font-family:var(--mono);font-size:10px;color:var(--green);">Gerard | Senior Operator</div>
