@@ -4,6 +4,7 @@ async function mockSupabase(page, { signedIn = true, userValid = signedIn, drive
   await page.addInitScript(({ hasSession, hasValidUser, hasDriverPrivilege }) => {
     window.__cameraRequests = 0;
     window.__scanRequests = [];
+    window.__historyCalls = [];
     window.__session = hasSession
       ? { access_token: 'resident-token', user: { id: 'resident-user' } }
       : null;
@@ -21,9 +22,33 @@ async function mockSupabase(page, { signedIn = true, userValid = signedIn, drive
               data: { user: hasValidUser ? window.__session?.user || null : null },
               error: hasValidUser ? null : new Error('Session expired'),
             }),
-            onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+            onAuthStateChange(callback) {
+              window.__emitAuthState = callback;
+              return { data: { subscription: { unsubscribe() {} } } };
+            },
           },
           from: () => query,
+          async rpc(name, args) {
+            window.__historyCalls.push([name, args]);
+            if (name === 'resident_collection_history') {
+              return { data: [{ collectionId: 'history-bucket', status: 'STAGED_LOCKED', itemCount: 1,
+                estimatedResidentDollars: 40, createdAt: '2026-11-25T12:00:00Z' }] };
+            }
+            if (name === 'resident_collection_release_projection' && args?.p_collection_id === 'history-bucket') {
+              return { data: { items: [{ summary: 'Copper wire', evidenceObjectPath: 'resident-user/bucket/item/evidence.jpg' }] } };
+            }
+            throw new Error('Unexpected history RPC');
+          },
+          storage: {
+            from(bucket) {
+              return {
+                async createSignedUrl(path, expiresIn) {
+                  window.__historyCalls.push([bucket, path, expiresIn]);
+                  return { data: { signedUrl: '/fixture-evidence.jpg' } };
+                },
+              };
+            },
+          },
         };
       }
     };
@@ -79,6 +104,25 @@ test('camera permission starts only after the user action', async ({ page }) => 
   await page.locator('#start-camera-btn').click();
   expect(await page.evaluate(() => window.__cameraRequests)).toBe(1);
   await expect(page.locator('#capture-btn')).toBeEnabled();
+});
+
+test('Resident history loads private evidence and clears it when the session ends', async ({ page }) => {
+  await page.route('**/fixture-evidence.jpg', (route) => route.fulfill({ status: 204 }));
+  await page.goto('/scanner.html');
+  await expect(page.locator('#status')).toContainText('Ready');
+  await page.getByRole('button', { name: 'MY COLLECTIONS' }).click();
+  const panel = page.locator('#collection-history');
+  await expect(panel).toContainText('$40.00 | 1 items');
+  await panel.getByRole('button', { name: 'View bucket details' }).click();
+  await expect(panel.getByRole('img', { name: 'Collection material evidence' })).toHaveAttribute('src', '/fixture-evidence.jpg');
+  expect(await page.evaluate(() => window.__historyCalls)).toEqual([
+    ['resident_collection_history', undefined],
+    ['resident_collection_release_projection', { p_collection_id: 'history-bucket' }],
+    ['collection-evidence', 'resident-user/bucket/item/evidence.jpg', 300],
+  ]);
+  await page.evaluate(() => window.__emitAuthState('SIGNED_OUT', null));
+  await expect(panel).toBeHidden();
+  await expect(panel.locator('article')).toHaveCount(0);
 });
 
 test('Resident context exposes Driver privilege only to a verified Driver', async ({ page }) => {

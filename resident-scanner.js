@@ -233,6 +233,10 @@
     accessToken = null;
     collection = null;
     clearPendingCapture();
+    if (historyPanel) {
+      historyPanel.hidden = true;
+      historyPanel.replaceChildren();
+    }
     startCamera.disabled = true;
     capture.disabled = true;
     setStatus(message, true);
@@ -567,6 +571,10 @@
         .select('verification_status').eq('user_id', user.id).maybeSingle();
       if (!driverError) $('driver-mode-link').hidden = driver?.verification_status !== 'verified';
       client.auth.onAuthStateChange((_event, updatedSession) => {
+        if (updatedSession?.user?.id && updatedSession.user.id !== user.id) {
+          disableScanner('Your Resident account changed. Refresh before scanning.');
+          return;
+        }
         accessToken = updatedSession?.access_token || null;
         startCamera.disabled = !accessToken;
         capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
