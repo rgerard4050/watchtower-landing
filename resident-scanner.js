@@ -24,6 +24,151 @@
   let pickupIdempotencyKey;
   let busy = false;
 
+  const historyButton = $('collection-history-btn');
+  const historyPanel = $('collection-history');
+
+  if (historyButton && historyPanel) {
+    historyButton.addEventListener('click', async () => {
+      if (!accessToken || busy) {
+        setStatus('Sign in and finish your current scan first.', true);
+        return;
+      }
+
+      if (!historyPanel.hidden) {
+        historyPanel.hidden = true;
+        historyPanel.replaceChildren();
+        return;
+      }
+
+      historyPanel.hidden = false;
+      historyButton.disabled = true;
+      historyPanel.textContent = 'Loading your collections...';
+
+      try {
+        const client = await window.WatchtowerSupabase.getClient();
+        const { data, error } = await client.rpc('resident_collection_history');
+        if (error) throw error;
+
+        if (!accessToken || !Array.isArray(data)) {
+          throw new Error('Collection history unavailable.');
+        }
+
+        historyPanel.replaceChildren();
+
+        if (!data.length) {
+          historyPanel.textContent = 'No collections yet.';
+        }
+
+        for (const bucket of data) {
+          const card = document.createElement('article');
+          card.className = 'card';
+
+          const title = document.createElement('h2');
+          title.textContent = ['DRAFT', 'READY_TO_STAGE', 'open'].includes(bucket.status)
+            ? 'ACTIVE BUCKET'
+            : 'LOCKED BUCKET';
+
+          const info = document.createElement('p');
+          const offer = bucket.estimatedResidentDollars == null
+            ? 'Estimate unavailable'
+            : `$${Number(bucket.estimatedResidentDollars).toFixed(2)}`;
+
+          info.textContent = `${offer} | ${bucket.itemCount} items`;
+
+          const state = document.createElement('p');
+          state.textContent = bucket.status === 'STAGED_LOCKED'
+            ? 'Locked - awaiting review and funding'
+            : bucket.status;
+
+          const date = document.createElement('p');
+          date.className = 'notice';
+          date.textContent = new Date(bucket.createdAt).toLocaleString();
+
+          const details = document.createElement('div');
+          details.hidden = true;
+
+          const view = document.createElement('button');
+          view.type = 'button';
+          view.textContent = 'View bucket details';
+
+          view.addEventListener('click', async () => {
+            if (!accessToken) return;
+
+            if (!details.hidden) {
+              details.hidden = true;
+              details.replaceChildren();
+              view.textContent = 'View bucket details';
+              return;
+            }
+
+            view.disabled = true;
+            details.hidden = false;
+            details.textContent = 'Loading inventory...';
+
+            try {
+              const { data: record, error: detailError } = await client.rpc(
+                'resident_collection_release_projection',
+                { p_collection_id: bucket.collectionId }
+              );
+
+              if (detailError) throw detailError;
+              if (!accessToken || !record) throw new Error('Collection unavailable.');
+
+              details.replaceChildren();
+
+              for (const item of record.items || []) {
+                const row = document.createElement('article');
+                row.className = 'card';
+
+                const description = document.createElement('p');
+                description.textContent = item.summary || 'Recorded material';
+                row.append(description);
+
+                if (item.evidenceObjectPath) {
+                  const { data: photo } = await client.storage
+                    .from('collection-evidence')
+                    .createSignedUrl(item.evidenceObjectPath, 300);
+
+                  if (!accessToken) return;
+
+                  if (photo?.signedUrl) {
+                    const img = document.createElement('img');
+                    img.src = photo.signedUrl;
+                    img.alt = 'Collection material evidence';
+                    img.loading = 'lazy';
+                    img.style.width = '100%';
+                    img.style.borderRadius = '8px';
+                    img.style.marginTop = '10px';
+                    row.append(img);
+                  }
+                }
+
+                details.append(row);
+              }
+
+              if (!(record.items || []).length) {
+                details.textContent = 'No materials recorded yet.';
+              }
+
+              view.textContent = 'Close bucket details';
+            } catch (error) {
+              details.textContent = error.message || 'Could not load inventory.';
+            } finally {
+              view.disabled = false;
+            }
+          });
+
+          card.append(title, info, state, date, view, details);
+          historyPanel.append(card);
+        }
+      } catch (error) {
+        historyPanel.textContent = error.message || 'Could not load collections.';
+      } finally {
+        historyButton.disabled = false;
+      }
+    });
+  }
+
   function hasEditableCollection() {
     return Boolean(collection?.collectionId) && ['open', 'DRAFT', 'READY_TO_STAGE'].includes(collection.status);
   }
