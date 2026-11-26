@@ -60,7 +60,7 @@ test('home renders the established landing page without requesting raw JSX', asy
   await expect(page.locator('a[href="scanner.html"]').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: /One physical bucket/i })).toBeVisible();
   await expect(page.locator('.how-card')).toHaveCount(6);
-  await expect(page.locator('body')).toContainText('Driver verifies independently');
+  await expect(page.locator('body')).toContainText('Lock for private review');
   await expect.poll(() => jsxRequests).toEqual([]);
   await expect.poll(() => page.evaluate(() => document.querySelectorAll('script[type="module"]').length)).toBe(0);
   await expect.poll(() => page.evaluate(() => window.__supabaseCreateClientCalls)).toBe(1);

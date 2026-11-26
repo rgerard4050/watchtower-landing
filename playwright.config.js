@@ -2,7 +2,7 @@ const { defineConfig } = require('@playwright/test');
 
 module.exports = defineConfig({
   testDir: './tests',
-  testMatch: ['home-page.spec.js', 'canonical-scanner.spec.js', 'driver-map.spec.js', 'bucket-walkthrough.spec.js', 'operations-smoke.spec.js'],
+  testMatch: ['home-page.spec.js', 'canonical-scanner.spec.js', 'driver-map.spec.js', 'bucket-walkthrough.spec.js', 'operations-smoke.spec.js', 'seo-acceptance.spec.js'],
   outputDir: 'node_modules/.cache/playwright-test-results',
   fullyParallel: false,
   workers: 1,

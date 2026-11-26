@@ -2,6 +2,17 @@
     "version":  2,
     "cleanUrls":  true,
     "trailingSlash":  false,
+    "headers": [
+        {
+            "source": "/(.*)",
+            "missing": [{ "type": "host", "value": "www\\.ocalaassetsecurity\\.com" }],
+            "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+        },
+        {
+            "source": "/:section(app|resident|scanner|operator|operator-login|operator-scanner|operations|driver-board|dispatch|job|intake|pickup-photo|console|terminal|terminal-v2|marketplace-listing|api|bucket-walkthrough):extension(\\.html)?/:path*",
+            "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+        }
+    ],
     "rewrites":  [
                      {
                          "source":  "/app",

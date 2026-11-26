@@ -3,14 +3,15 @@
 <head>
   <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#060a0d">
-<meta name="description" content="Watchtower gives overlooked material a record, a route, and a next use.">
+<meta name="description" content="Watchtower helps Ocala residents and businesses identify reusable materials, document what they collect, and find the next step for local recovery.">
+<link rel="canonical" href="https://www.ocalaassetsecurity.com/">
 <meta property="og:title" content="Watchtower — Value Is Leaving Every Property">
-<meta property="og:description" content="Fill a 5-gallon bucket, record each new addition, then choose when to lock and request pickup.">
-<meta property="og:image" content="https://watchtower-landing-lime.vercel.app/icon-maskable-512.png">
+<meta property="og:description" content="Record material in a private Resident collection and submit eligible buckets for Operator review.">
+<meta property="og:image" content="https://www.ocalaassetsecurity.com/icon-maskable-512.png">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://watchtower-landing-lime.vercel.app/">
+<meta property="og:url" content="https://www.ocalaassetsecurity.com/">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://watchtower-landing-lime.vercel.app/icon-maskable-512.png">
+<meta name="twitter:image" content="https://www.ocalaassetsecurity.com/icon-maskable-512.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,7 +19,17 @@
 <meta name="apple-mobile-web-app-title" content="Watchtower">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Watchtower Protocol — Ocala's Commodity Network</title>
+<title>Watchtower | Material Recovery in Ocala, Florida</title>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": "https://www.ocalaassetsecurity.com/#organization",
+  "name": "Ocala Asset Security",
+  "url": "https://www.ocalaassetsecurity.com/",
+  "description": "Ocala Asset Security operates Watchtower, a material recovery network in Ocala, Florida."
+}
+</script>
 <script src="/pwa.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -216,28 +227,28 @@
   <div class="hero-content">
     <div class="hero-eyebrow">Ocala, FL &middot; Field System 000</div>
     <h1>Value is leaving<br>every property.<br><span class="accent">Catch the signal.</span></h1>
-    <p class="hero-sub">Watchtower helps residents turn a physical <strong>5-gallon bucket of sorted material</strong> into a documented pickup request. Add new material over time, see an estimate build, then choose when to lock and offer it to a Driver.</p>
+    <p class="hero-sub">Watchtower helps Ocala residents document a <strong>5-gallon bucket of sorted material</strong>. Scan each addition, review the estimate, and lock an eligible bucket for Operator review.</p>
     <div class="hero-actions">
       <a class="primary-btn" href="scanner.html">OPEN RESIDENT SCANNER &#8594;</a>
       <a class="secondary-btn" href="business.html">EXPLORE BUSINESS NODES</a>
       <a class="secondary-btn" href="journal.html">READ JOURNAL #000</a>
     </div>
-    <div class="truth-line">ESTIMATES ARE NOT GUARANTEED OFFERS &middot; PICKUP IS REQUESTED EXPLICITLY &middot; DRIVER VERIFICATION IS INDEPENDENT</div>
+    <div class="truth-line">PRIVATE RECORDS &middot; ESTIMATED RESIDENT OFFERS &middot; OPERATOR REVIEW</div>
     <div class="joincount"><span id="signupCount">&mdash;</span> neighbors have already joined</div>
   </div>
 </div>
 
 <section>
-  <div class="section-tag">Resident → Driver · Pickup flow</div>
+  <div class="section-tag">Resident collection</div>
   <h2>One physical bucket.<br>A clear handoff.</h2>
-  <p>Each digital bucket tracks one physical 5-gallon bucket. Scan each new addition once; its estimate adds to that bucket. A $25 estimated Resident offer unlocks the option to lock—not an obligation to post. $100 can be a personal target, not a cap.</p>
+  <p>Each digital collection represents one physical 5-gallon bucket. Once its estimated Resident offer reaches $40, you can submit a final photo and lock the collection for private review.</p>
   <div class="how-grid">
     <div class="how-card"><span class="how-icon">01</span><div class="how-title">Fill the physical bucket</div><p class="how-desc">Put copper, aluminum, or other accepted material in one 5-gallon bucket. The digital bucket represents those contents.</p></div>
     <div class="how-card"><span class="how-icon">02</span><div class="how-title">Scan each new addition</div><p class="how-desc">Photograph material as it is added. Do not scan the same contents twice; each accepted photo is saved as evidence.</p></div>
-    <div class="how-card"><span class="how-icon">03</span><div class="how-title">Build toward the minimum</div><p class="how-desc">Estimated Resident value accumulates across scans in this bucket. At $25, locking becomes available. $100 is an optional goal, not a limit.</p></div>
-    <div class="how-card"><span class="how-icon">04</span><div class="how-title">Lock when you choose</div><p class="how-desc">Locking freezes the bucket but does not publish it. You can wait until you are ready to request pickup.</p></div>
-    <div class="how-card"><span class="how-icon">05</span><div class="how-title">Request a Driver pickup</div><p class="how-desc">A separate confirmation and fresh pickup location publish the locked bucket to verified Drivers. A new private bucket opens for your next 5-gallon bucket.</p></div>
-    <div class="how-card"><span class="how-icon">06</span><div class="how-title">Driver verifies independently</div><p class="how-desc">The Driver claims from the map and captures separate pickup evidence. Verified pickup enters Active Load; this is not a delivery or payment promise.</p></div>
+    <div class="how-card"><span class="how-icon">03</span><div class="how-title">Build toward the minimum</div><p class="how-desc">Each accepted item contributes to the estimated Resident offer. Locking becomes available at $40.</p></div>
+    <div class="how-card"><span class="how-icon">04</span><div class="how-title">Photograph the full bucket</div><p class="how-desc">Capture one final photo of the whole bucket to support Operator review.</p></div>
+    <div class="how-card"><span class="how-icon">05</span><div class="how-title">Lock for private review</div><p class="how-desc">The locked collection stays private while it awaits Operator review. Pickup and payment are subject to approval and company funding.</p></div>
+    <div class="how-card"><span class="how-icon">06</span><div class="how-title">Review your collection history</div><p class="how-desc">Open My Collections any time after signing in. You can start another bucket and keep the previous record and its photos.</p></div>
   </div>
 </section>
 
@@ -254,14 +265,14 @@
 <section>
   <div class="section-tag">Every place is a node</div>
   <h2>One network.<br>Different scale.</h2>
-  <div class="node-grid"><div class="node-card"><b>Residents</b><span>Scan material, build a collection, learn what improves value, and request the right pickup.</span></div><div class="node-card"><b>Businesses</b><span>Cleaner streams, employees, equipment changes, schedules, avoided cost, and space that can work harder.</span></div><div class="node-card"><b>Recovery</b><span>Drivers, receiving nodes, processors, buyers, and evidence that closes each lifecycle.</span></div></div>
+  <div class="node-grid"><div class="node-card"><b>Residents</b><span>Scan material, build a private collection, and review its history.</span></div><div class="node-card"><b>Businesses</b><span>Tell Watchtower about recurring material streams, equipment changes, and storage constraints.</span></div><div class="node-card"><b>Recovery</b><span>Keep a record of what you have and use the sorting guide to find an appropriate next step.</span></div></div>
   <a class="journal-card" href="journal.html"><small>FIELD JOURNAL #000</small><h3>Before the map</h3><p>We started with one irritation: useful things keep becoming trash because nobody can see the next move in time. This is the first marker on the map&mdash;and the real story of how Watchtower learned what it was building.</p><b>OPEN THE JOURNAL &#8594;</b></a>
 </section>
 
 <section id="wallet-section">
   <div class="section-tag">Join The Network</div>
-  <h2>Create your wallet.<br>Start earning.</h2>
-  <p>Create a resident profile, preserve your collection history, and be ready for verified network activity. Store redemption and live WTWR settlement are not active yet.</p>
+  <h2>Your Resident account</h2>
+  <p>Sign in or create an account to save your collections and access your private photos.</p>
   <div class="wallet-wrap">
     <div class="wallet-tabs">
       <button class="wtab active" onclick="switchTab('email',this)">📧 EMAIL</button>
@@ -270,20 +281,11 @@
       <div id="emailForm">
         <div class="field"><label for="fname">Full Name</label><input type="text" id="fname" placeholder="Your name" autocomplete="name"></div>
         <div class="field"><label for="femail">Email</label><input type="email" id="femail" placeholder="you@email.com" autocomplete="email"></div>
-        <div class="field"><label for="faddress">Address</label><input type="text" id="faddress" placeholder="123 Main St, Ocala FL" autocomplete="street-address"><div class="input-note">Required for driveway pickup service</div></div>
-        <div class="field"><label for="fzip">Zip Code</label><input type="text" id="fzip" placeholder="34470" maxlength="5" inputmode="numeric"><div class="input-note">Used to match you to your nearest node</div></div>
+        <div class="field"><label for="faddress">Address (optional)</label><input type="text" id="faddress" placeholder="Ocala, FL" autocomplete="street-address"></div>
+        <div class="field"><label for="fzip">ZIP code (optional)</label><input type="text" id="fzip" placeholder="34470" maxlength="5" inputmode="numeric"></div>
         <div class="field"><label for="fpass">Password</label><div class="pw-wrap"><input type="password" id="fpass" placeholder="Min 8 characters"><button type="button" class="pw-eye" onclick="togglePw('fpass',this)">show</button></div></div>
-        <div class="divider"><div class="divider-line"></div><div class="divider-text">OPTIONAL — ADD DRIVEWAY SERVICE</div><div class="divider-line"></div></div>
-        <div class="stripe-section">
-          <div class="stripe-label"><span class="stripe-lock">♻️</span> Two ways to recycle</div>
-          <p style="font-size:14px;color:var(--text);margin:0 0 10px;line-height:1.6;"><b style="color:var(--green);">RESIDENT SCANNER —</b> Sign in to record new additions to your private 5-gallon bucket, review the estimated Resident offer, and choose whether to lock it.</p>
-          <p style="font-size:14px;color:var(--text);margin:0 0 10px;line-height:1.6;"><b style="color:var(--green);">PILOT SERVICE —</b> Driveway collection is being prepared and will be offered only where route capacity is confirmed.</p>
-          <p style="font-size:13px;color:var(--muted);margin:0;line-height:1.5;">A scan is an estimate and a request for review, not a guaranteed offer or pickup.</p>
-        </div>
-        <button class="primary-btn" style="margin-top:16px" onclick="createEmailWallet()">CREATE MY FREE WALLET →</button>
-        <button class="secondary-btn" type="button" disabled>DRIVEWAY PILOT — COMING SOON</button>
+        <button class="primary-btn" style="margin-top:16px" onclick="createEmailWallet()">CREATE RESIDENT ACCOUNT →</button>
         <a class="secondary-btn" href="scanner.html" style="display:block;text-align:center;text-decoration:none;margin-top:12px;">OPEN RESIDENT SCANNER →</a>
-        <p class="input-note" style="margin-top:8px;">Estimates are advisory. Pickup becomes visible to verified Drivers only after you explicitly request it.</p>
         <div class="login-card">
           <div class="login-divider">— ALREADY JOINED? LOG IN —</div>
           <div class="field"><label for="loginEmail">Email</label><input type="email" id="loginEmail" placeholder="you@email.com"></div>
@@ -296,10 +298,10 @@
       </div>
       <div class="success-wrap" id="emailSuccess">
         <div class="success-glyph">✅</div>
-        <div class="success-title">// WALLET CREATED</div>
+        <div class="success-title">Resident account created</div>
         <p style="font-size:14px;color:var(--muted);margin-bottom:12px;">Welcome to the Watchtower network.</p>
         <div class="success-addr" id="emailSuccessAddr"></div>
-        <p style="font-size:12px;color:var(--muted);margin:0">Check your email for confirmation. Credits appear after your first pickup.</p>
+        <p style="font-size:12px;color:var(--muted);margin:0">If email confirmation is required, open the link in your inbox to sign in.</p>
       </div>
     </div>
     </div>
@@ -314,30 +316,12 @@
 </section>
 
 <section>
-  <div class="section-tag">Optional: Driveway Service</div>
-  <h2>Want weekly pickup?</h2>
-  <p>This service is in pilot preparation. Join the list now; collection begins only after Watchtower confirms route capacity and service details.</p>
-  <div class="driveway-card">
-    <div class="driveway-price">$4.99 <span>/ month</span></div>
-    <ul class="driveway-list">
-      <li>Planned collection vessel</li>
-      <li>Planned in-app pickup request</li>
-      <li>Route availability confirmed before activation</li>
-      <li>No pickup or payout promise before confirmation</li>
-      <li>Pilot terms shown before payment</li>
-    </ul>
-    <button class="primary-btn" type="button" disabled>DRIVEWAY PILOT — COMING SOON</button>
-  </div>
-</section>
-
-<section>
   <div class="section-tag">Learn</div>
   <h2>Waste is valuable.<br>Most people just don't know it.</h2>
-  <p>Commodity prices, sorting guides, network updates, and the real economics of recycling.</p>
+  <p>Learn how to sort, document, and prepare materials for recovery.</p>
   <div class="edu-cards">
-    <div class="edu-card"><div class="edu-icon">♻️</div><div><div class="edu-tag">Sorting Guide</div><div class="edu-title">What actually has value in your bin</div><p class="edu-desc">Aluminum pays 20x more than mixed recycling. Learn what to separate and why. <span class="coming-badge">COMING SOON</span></p></div></div>
-    <div class="edu-card"><div class="edu-icon">💰</div><div><div class="edu-tag">Commodity Education</div><div class="edu-title">Why copper is $4/lb and why that matters to you</div><p class="edu-desc">Live commodity prices explained in plain language. Updated daily. <span class="coming-badge">COMING SOON</span></p></div></div>
-    <div class="edu-card"><div class="edu-icon">🏆</div><div><div class="edu-tag">Community</div><div class="edu-title">Contests, prizes, and network leaderboard</div><p class="edu-desc">Top recyclers earn bonus WTWR. Monthly prizes funded by commodity revenue. <span class="coming-badge">COMING SOON</span></p></div></div>
+    <div class="edu-card"><div><div class="edu-title"><a class="learn-link" href="learn.html#contamination">Keep material clean and separated</a></div><p class="edu-desc">See how moisture, food residue, and mixed materials affect sorting.</p></div></div>
+    <div class="edu-card"><div><div class="edu-title"><a class="learn-link" href="boxes.html">Prepare a recycling bucket</a></div><p class="edu-desc">Use a container you already own and keep a photo record of each addition.</p></div></div>
   </div>
 </section>
 
