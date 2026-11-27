@@ -3,7 +3,8 @@
 // offers, and transactions endpoints here with a server-selected resource.
 
 const { getSupabaseConfig } = require('../server/supabase-config');
-const RESOURCES = new Set(['buyers', 'listings', 'offers', 'transactions']);
+const { signedPreview } = require('../server/resident');
+const RESOURCES = new Set(['buyers', 'listings', 'offers', 'transactions', 'recovery']);
 
 class HttpError extends Error {
   constructor(status, code, message, detail) {
@@ -70,7 +71,7 @@ async function serviceRequest(path, options = {}) {
     ...fetchOptions,
     headers: {
       apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...(!key.startsWith('sb_secret_') ? { Authorization: `Bearer ${key}` } : {}),
       'Content-Type': 'application/json',
       Prefer: prefer || 'return=representation',
       ...(headers || {}),
@@ -85,7 +86,7 @@ async function serviceRpc(fn, args) {
     method: 'POST',
     headers: {
       apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...(!key.startsWith('sb_secret_') ? { Authorization: `Bearer ${key}` } : {}),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(args),
@@ -287,6 +288,90 @@ async function handleTransactions(body, user) {
   throw new HttpError(400, 'UNKNOWN_ACTION', "Unknown action. Use 'list' or 'complete'.");
 }
 
+async function readRecoveryRows(path) {
+  const { response, data } = await serviceRequest(path, { method: 'GET' });
+  if (!response.ok || !Array.isArray(data)) {
+    console.error('Operator recovery query failed', path.split('?')[0], response.status, data?.code);
+    throw new HttpError(503, 'RECOVERY_UNAVAILABLE', 'This recovery data is unavailable.');
+  }
+  return data;
+}
+
+async function handleRecovery(body, user) {
+  if (body.action === 'authorize') return { operator: { id: user.id, email: user.email || null } };
+  if (body.action === 'jobs') return { jobs: await readRecoveryRows('jobs?select=id,status,created_at&order=created_at.desc&limit=50') };
+  const fields = 'id,resident_id,resident_user_id,created_at,staged_scan_id,item_count,final_staging_photo_path';
+  if (body.action === 'list') {
+    const collections = await readRecoveryRows(`scan_collections?status=eq.STAGED_LOCKED&select=id,created_at,item_count&order=created_at.desc&limit=50`);
+    return { collections };
+  }
+  const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+  if (!['detail', 'record_review'].includes(body.action) || !uuid.test(body.collectionId || '')) {
+    throw new HttpError(400, 'INVALID_RECOVERY_REQUEST', 'Choose a locked collection to review.');
+  }
+  const id = body.collectionId;
+  if (body.action === 'record_review') {
+    if (!uuid.test(body.requestId || '') || typeof body.decision !== 'string'
+      || typeof body.reason !== 'string' || body.reason.trim().length < 1 || body.reason.length > 1000
+      || typeof body.finalPhotoReviewed !== 'boolean') {
+      throw new HttpError(422, 'INVALID_RECOVERY_REQUEST', 'Choose a review decision and enter a reason.');
+    }
+    const { response, data } = await serviceRpc('operator_record_collection_review', {
+      p_operator_id: user.id,
+      p_collection_id: id,
+      p_request_id: body.requestId,
+      p_decision: body.decision,
+      p_reason: body.reason.trim(),
+      p_final_photo_reviewed: body.finalPhotoReviewed,
+    });
+    if (!response.ok) {
+      if (data?.code === '42501') throw new HttpError(403, 'OPERATOR_REQUIRED', 'Review commands are unavailable for this account.');
+      if (['22023', '55000', '23505'].includes(data?.code)) {
+        throw new HttpError(409, 'REVIEW_CONFLICT', databaseError(data, 'This review could not be recorded.'));
+      }
+      throw new HttpError(503, 'REVIEW_UNAVAILABLE', 'Review recording is unavailable.');
+    }
+    return { review: data };
+  }
+  const [collection] = await readRecoveryRows(`scan_collections?id=eq.${id}&status=eq.STAGED_LOCKED&select=${fields}&limit=1`);
+  if (!collection) throw new HttpError(404, 'COLLECTION_NOT_FOUND', 'Locked collection not found.');
+  const [inventory, offers, events, audit] = await Promise.all([
+    readRecoveryRows(`scan_collection_items?collection_id=eq.${id}&status=eq.accepted&select=summary,normalized_materials,evidence_object_path,estimated_value_low,estimated_value_high,client_item_id,analysis_id&order=created_at.asc&limit=100`),
+    collection.staged_scan_id ? readRecoveryRows(`scan_offer_estimates_private?scan_id=eq.${collection.staged_scan_id}&select=estimated_total_high_usd,resident_offer_usd,driver_offer_usd,watchtower_share_usd`) : [],
+    readRecoveryRows(`material_events?collection_id=eq.${id}&select=event_type,routing_action,routing_reason,created_at&order=created_at.desc&limit=30`),
+    serviceRequest(`operator_collection_reviews?collection_id=eq.${id}&select=operator_user_id,decision,reason,final_photo_reviewed,created_at&order=created_at.desc&limit=50`, { method: 'GET' }),
+  ]);
+  const prefix = `${collection.resident_user_id}/${collection.id}/`;
+  const photo = (path) => typeof path === 'string' && path.startsWith(prefix) && /^[a-z0-9/._-]+$/i.test(path) && !path.includes('..') ? signedPreview(path) : null;
+  const captures = inventory.map((item) => item.client_item_id).filter((captureId) => uuid.test(captureId));
+  const recorded = captures.length ? await serviceRequest(
+    `scan_capture_analyses?resident_user_id=eq.${collection.resident_user_id}&capture_id=in.(${captures.join(',')})&select=capture_id,analysis`,
+    { method: 'GET' },
+  ) : null;
+  const provenance = new Map(recorded?.response.ok && Array.isArray(recorded.data)
+    ? recorded.data.map((row) => [row.capture_id, row.analysis]) : []);
+  const items = await Promise.all(inventory.map(async (item) => {
+    const analysis = provenance.get(item.client_item_id);
+    const evidence = analysis?.analysisId === item.analysis_id ? analysis : null;
+    const [primary, additional] = await Promise.all([
+      photo(item.evidence_object_path), photo(evidence?.additionalEvidenceObjectPath),
+    ]);
+    return {
+      summary: item.summary, materials: item.normalized_materials,
+      photo: primary, additionalPhoto: additional,
+      estimatedGrossLow: offers[0] ? item.estimated_value_low ?? null : null,
+      estimatedGrossHigh: offers[0] ? item.estimated_value_high ?? null : null,
+      valuationEvidence: evidence?.valuationStatus === 'approved' ? 'Approved evidence receipt' : null,
+    };
+  }));
+  return {
+    collectionId: collection.id, residentId: collection.resident_id, createdAt: collection.created_at,
+    itemCount: collection.item_count, estimate: offers[0] || null, items, events,
+    finalPhoto: await photo(collection.final_staging_photo_path), fundingStatus: 'Not verified',
+    reviews: audit.response.ok && Array.isArray(audit.data) ? audit.data : null,
+  };
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
@@ -305,7 +390,12 @@ module.exports = async function handler(req, res) {
 
   try {
     const body = parseBody(req);
-    const user = await requireOperator(body.access_token);
+    const bearer = typeof req.headers?.authorization === 'string' && req.headers.authorization.match(/^Bearer\s+(\S+)$/i)?.[1];
+    const user = await requireOperator(bearer || (resource !== 'recovery' ? body.access_token : null));
+    if (resource === 'recovery') {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(200).json(await handleRecovery(body, user));
+    }
 
     let payload;
     if (resource === 'buyers') payload = await handleBuyers(body);

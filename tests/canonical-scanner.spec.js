@@ -35,7 +35,10 @@ async function mockSupabase(page, { signedIn = true, userValid = signedIn, drive
                 estimatedResidentDollars: 40, createdAt: '2026-11-25T12:00:00Z' }] };
             }
             if (name === 'resident_collection_release_projection' && args?.p_collection_id === 'history-bucket') {
-              return { data: { items: [{ summary: 'Copper wire', evidenceObjectPath: 'resident-user/bucket/item/evidence.jpg' }] } };
+              return { data: {
+                finalStagingPhotoPath: 'resident-user/bucket/staging/final.jpg',
+                items: [{ summary: 'Copper wire', evidenceObjectPath: 'resident-user/bucket/item/evidence.jpg' }],
+              } };
             }
             throw new Error('Unexpected history RPC');
           },
@@ -92,7 +95,7 @@ test('requires a Resident session and contains no demo or XP workflow', async ({
   await expect(page.locator('#status')).toContainText('Ready');
   await expect(page.locator('body')).not.toContainText(/demo|xp|gamification|active missions/i);
   await expect(page.locator('body')).not.toContainText(/â|Â|�/);
-  await expect(page.getByText(/upload photo|choose a photo/i)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Upload photo' })).toBeEnabled();
   await expect(page.locator('#file-input')).toHaveCount(0);
   await expect(page.locator('#analyze-btn')).toBeHidden();
   await expect(page.locator('#start-camera-btn')).toBeEnabled();
@@ -106,6 +109,50 @@ test('camera permission starts only after the user action', async ({ page }) => 
   await expect(page.locator('#capture-btn')).toBeEnabled();
 });
 
+test('a rejected tool can be corrected, saved without valuation, and reloaded', async ({ page }) => {
+  const projection = { collectionId: 'collection-1', status: 'open', version: 0, itemCount: 0,
+    estimatedResidentDollars: 0, items: [], acceptsUnvaluedAssets: true };
+  let firstCapture;
+  let submission;
+  await page.route('**/api/scan', (route) => {
+    const scan = route.request().postDataJSON();
+    if (!firstCapture) {
+      firstCapture = scan;
+      return route.fulfill({ status: 422, json: { error: { code: 'non_material_image', message: 'Photograph the asset itself.' } } });
+    }
+    expect(scan.captureId).toBe(firstCapture.captureId);
+    expect(scan.residentDescription).toBe('Flathead screwdriver');
+    return route.fulfill({ json: {
+      summary: 'Screwdriver', items_seen: [], resident_offer: null, can_add_unvalued: true, analysis_token: 'signed-receipt',
+    } });
+  });
+  await page.route('**/api/resident?resource=collection', (route) => {
+    if (route.request().method() === 'POST') {
+      submission = route.request().postDataJSON();
+      Object.assign(projection, { version: 1, itemCount: 1, estimatedResidentDollars: null,
+        items: [{ summary: 'Screwdriver', valuationStatus: 'unavailable' }] });
+    }
+    return route.fulfill({ json: projection });
+  });
+  await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  await expect(page.locator('#add-photo-btn')).toBeVisible();
+  await expect(page.locator('#save-item-btn')).toBeHidden();
+  page.once('dialog', (dialog) => dialog.accept('Flathead screwdriver'));
+  await page.locator('#correct-id-btn').click();
+  await expect(page.locator('#save-item-btn')).toHaveText('Save to collection');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#save-item-btn').click();
+  await expect(page.locator('#status')).toContainText('Asset saved');
+  expect(submission.confirmAsset).toBe(true);
+  expect(submission.acceptOffer).toBeUndefined();
+  await page.reload();
+  await expect(page.locator('#collection-items')).toContainText('Screwdriver · valuation unavailable');
+  await expect(page.locator('#collection-offer')).toContainText('Unavailable');
+  await expect(page.locator('#stage-btn')).toBeDisabled();
+});
+
 test('Resident history loads private evidence and clears it when the session ends', async ({ page }) => {
   await page.route('**/fixture-evidence.jpg', (route) => route.fulfill({ status: 204 }));
   await page.goto('/scanner.html');
@@ -114,10 +161,12 @@ test('Resident history loads private evidence and clears it when the session end
   const panel = page.locator('#collection-history');
   await expect(panel).toContainText('$40.00 | 1 items');
   await panel.getByRole('button', { name: 'View bucket details' }).click();
-  await expect(panel.getByRole('img', { name: 'Collection material evidence' })).toHaveAttribute('src', '/fixture-evidence.jpg');
+  await expect(panel.getByRole('img', { name: 'Final bucket photo' })).toHaveAttribute('src', '/fixture-evidence.jpg');
+  await expect(panel.getByRole('img', { name: 'Collection asset photo' })).toHaveAttribute('src', '/fixture-evidence.jpg');
   expect(await page.evaluate(() => window.__historyCalls)).toEqual([
     ['resident_collection_history', undefined],
     ['resident_collection_release_projection', { p_collection_id: 'history-bucket' }],
+    ['collection-evidence', 'resident-user/bucket/staging/final.jpg', 300],
     ['collection-evidence', 'resident-user/bucket/item/evidence.jpg', 300],
   ]);
   await page.evaluate(() => window.__emitAuthState('SIGNED_OUT', null));
@@ -133,7 +182,19 @@ test('Resident context exposes Driver privilege only to a verified Driver', asyn
   await mockSupabase(page, { driverVerified: true });
   await page.goto('/scanner.html');
   await expect(page.getByRole('link', { name: 'DRIVER PRIVILEGE' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'RESIDENT' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'SCANNER', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('link', { name: 'RESIDENT DASHBOARD' })).toHaveAttribute('href', '/resident.html');
+});
+
+test('Resident home leads to private collections without starting the camera', async ({ page }) => {
+  await page.goto('/resident.html');
+  await expect(page.getByRole('heading', { name: /Welcome/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Open Resident scanner/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Go Driver/ })).toBeHidden();
+  await page.getByRole('link', { name: /My collections/ }).click();
+  await expect(page).toHaveURL(/scanner\.html#collections$/);
+  await expect(page.getByRole('heading', { name: 'LOCKED COLLECTION' })).toBeVisible();
+  expect(await page.evaluate(() => window.__cameraRequests)).toBe(0);
 });
 
 test('captures, authenticates, and shows only the Resident offer from API analysis', async ({ page }) => {
@@ -168,7 +229,6 @@ test('captures, authenticates, and shows only the Resident offer from API analys
   await page.goto('/scanner.html');
   await page.locator('#start-camera-btn').click();
   await page.locator('#capture-btn').click();
-  await page.locator('#analyze-btn').click();
 
   await expect(page.locator('#result')).toBeVisible();
   await expect(page.locator('#summary')).toHaveText('<img src=x onerror=alert(1)> copper wire and cans');
@@ -177,7 +237,7 @@ test('captures, authenticates, and shows only the Resident offer from API analys
   await expect(page.locator('#items')).toContainText('Copper');
   await expect(page.locator('#tip')).toHaveText('Separate the wire.');
   await expect(page.locator('#safety-text')).toHaveText('Wear gloves.');
-  await expect(page.locator('#status')).toContainText('Accept it to add this new material');
+  await expect(page.locator('#status')).toContainText('Accept it to add this asset');
   await expect(page.locator('#save-item-btn')).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
   await page.locator('#save-item-btn').click();
@@ -216,7 +276,6 @@ test('camera-only capture is converted to JPEG before analysis', async ({ page }
   await page.goto('/scanner.html');
   await page.locator('#start-camera-btn').click();
   await page.locator('#capture-btn').click();
-  await page.locator('#analyze-btn').click();
   await expect(page.locator('#summary')).toHaveText('Cardboard identified.');
   expect(requestBody.mediaType).toBe('image/jpeg');
 });
@@ -271,7 +330,6 @@ test('repeated captures survive refresh and a lost lock response before starting
   await page.locator('#start-camera-btn').click();
   for (let index = 0; index < 2; index += 1) {
     await page.locator('#capture-btn').click();
-    await page.locator('#analyze-btn').click();
     await page.locator('#save-item-btn').click();
   }
   await expect(page.locator('#collection-offer')).toContainText('$40.00');
@@ -289,7 +347,7 @@ test('repeated captures survive refresh and a lost lock response before starting
   await expect(page.locator('#collection-status')).toContainText('LOCKED');
   await expect(page.locator('#request-pickup-btn')).toBeHidden();
   await page.locator('#new-collection-btn').click();
-  await expect(page.locator('#collection-title')).toContainText('YOUR PRIVATE BUCKET');
+  await expect(page.locator('#collection-title')).toContainText('YOUR PRIVATE COLLECTION');
   await expect(page.locator('#collection-offer')).toContainText('$0.00');
   await expect(page.locator('#status')).toContainText('New private bucket started');
   expect(calls).toEqual(['add_item', 'add_item', 'stage', 'stage', 'new']);
@@ -345,10 +403,9 @@ test('duplicate add clicks create one collection request', async ({ page }) => {
   await page.goto('/scanner.html');
   await page.locator('#start-camera-btn').click();
   await page.locator('#capture-btn').click();
-  await page.locator('#analyze-btn').click();
   await page.evaluate(() => { window.confirm = () => true; });
   await page.locator('#save-item-btn').evaluate((button) => { button.click(); button.click(); });
-  await expect(page.locator('#status')).toContainText('Accepted and added');
+  await expect(page.locator('#status')).toContainText('Asset added');
   expect(addRequests).toBe(1);
 });
 
@@ -358,7 +415,6 @@ test('shows API failures without fabricating a scan result', async ({ page }) =>
   await page.goto('/scanner.html');
   await page.locator('#start-camera-btn').click();
   await page.locator('#capture-btn').click();
-  await page.locator('#analyze-btn').click();
   await expect(page.locator('#status')).toHaveText('Provider unavailable.');
   await expect(page.locator('#result')).toBeHidden();
   await expect(page.locator('#analyze-btn')).toBeEnabled();

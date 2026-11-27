@@ -43,8 +43,10 @@ test('Driver map rejects a missing session', async () => {
   assert.equal(res.body.error.code, 'unauthorized');
 });
 
-test('Driver map returns only persisted open, located bounties and Active Load', async () => {
+test('Driver map returns only persisted open, located bounties and Active Load', async (context) => {
   const calls = [];
+  process.env.SUPABASE_SECRET_KEY = 'sb_secret_test-only';
+  context.after(() => { delete process.env.SUPABASE_SECRET_KEY; });
   global.fetch = async (url, options = {}) => {
     const value = String(url); calls.push({ url: value, options });
     if (value.includes('/auth/v1/user')) return response(200, { id: 'driver-1' });
@@ -75,6 +77,10 @@ test('Driver map returns only persisted open, located bounties and Active Load',
   assert.equal('residentOfferUsd' in res.body.bounties[0], false);
   assert.equal('watchtowerShareUsd' in res.body.bounties[0], false);
   assert.equal('est_high' in res.body.activeLoad.pickups[0].scan, false);
+  assert.equal(calls[0].options.headers.apikey, 'anon-key');
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer driver-token');
+  assert.equal(calls[1].options.headers.apikey, 'sb_secret_test-only');
+  assert.equal(calls[1].options.headers.Authorization, undefined);
   assert.ok(calls.some((call) => call.url.includes('/object/sign/collection-evidence/')));
 });
 

@@ -2,6 +2,19 @@
     "version":  2,
     "cleanUrls":  true,
     "trailingSlash":  false,
+    "redirects": [
+        { "source": "/operations", "destination": "/operations/command", "permanent": false },
+        { "source": "/operations/index", "destination": "/operations/command", "permanent": false },
+        { "source": "/terminal-v2", "destination": "/terminal", "permanent": false },
+        { "source": "/operator", "destination": "/terminal", "permanent": false },
+        { "source": "/operator-scanner", "destination": "/terminal", "permanent": false },
+        { "source": "/console", "destination": "/terminal", "permanent": false },
+        { "source": "/intake", "destination": "/operations/command#missionProgress", "permanent": false },
+        { "source": "/dispatch", "destination": "/operations/command#missionProgress", "permanent": false },
+        { "source": "/driver-board", "destination": "/job", "permanent": false },
+        { "source": "/operations/jobs", "destination": "/terminal?view=bounties", "permanent": false },
+        { "source": "/operations/:workspace(manifest|control|dispatch|driver|reconcile|learning|marketplace-intel)", "destination": "/operations/command#missionProgress", "permanent": false }
+    ],
     "headers": [
         {
             "source": "/(.*)",

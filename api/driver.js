@@ -1,27 +1,22 @@
 const crypto = require('node:crypto');
 const { verifyPickupImage } = require('../server/pickup-verification');
 const { getSupabaseConfig } = require('../server/supabase-config');
-
-const {
-  SUPABASE_URL,
-  SUPABASE_ANON_KEY: ANON_KEY,
-  SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
-} = getSupabaseConfig();
+const { auth, signedPreview } = require('../server/resident');
 
 function fail(res, status, code, message) {
   return res.status(status).json({ error: { code, message } });
 }
 
-function bearer(req) {
-  return /^Bearer\s+(.+)$/i.exec(req.headers?.authorization || '')?.[1] || null;
+function serviceHeaders(key) {
+  return { apikey: key, ...(!key.startsWith('sb_secret_') ? { Authorization: `Bearer ${key}` } : {}) };
 }
 
-async function request(path, options = {}, key = SERVICE_KEY) {
+async function request(path, options = {}) {
+  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: key } = getSupabaseConfig();
   const response = await fetch(`${SUPABASE_URL}${path}`, {
     ...options,
     headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...serviceHeaders(key),
       'Content-Type': 'application/json',
       ...(options.headers || {}),
     },
@@ -36,23 +31,11 @@ async function request(path, options = {}, key = SERVICE_KEY) {
 }
 
 async function authenticate(req) {
-  const token = bearer(req);
-  if (!token || !ANON_KEY) throw Object.assign(new Error('Authentication required.'), { status: 401 });
-  const user = await request('/auth/v1/user', { method: 'GET' }, token);
+  const { user } = await auth(req);
+  if (!user?.id || user.is_anonymous) throw Object.assign(new Error('Authentication required.'), { status: 401 });
   const drivers = await request(`/rest/v1/drivers?user_id=eq.${encodeURIComponent(user.id)}&verification_status=eq.verified&select=user_id`);
   if (!Array.isArray(drivers) || !drivers.length) throw Object.assign(new Error('Verified Driver privilege required.'), { status: 403 });
   return user;
-}
-
-async function signedResidentPreview(path) {
-  if (!path) return null;
-  const response = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/collection-evidence/${path}`, {
-    method: 'POST',
-    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ expiresIn: 300 }),
-  });
-  const data = await response.json().catch(() => ({}));
-  return response.ok && data.signedURL ? `${SUPABASE_URL}/storage/v1${data.signedURL}` : null;
 }
 
 async function loadScansByIds(ids) {
@@ -97,19 +80,19 @@ async function mapPayload(user) {
       estimatedDriverOfferUsd: offers.get(scan.id),
       latitude: Number(scan.pickup_lat),
       longitude: Number(scan.pickup_lng),
-      residentEvidencePreviewUrl: await signedResidentPreview(scan.pickup_photo_url),
+      residentEvidencePreviewUrl: await signedPreview(scan.pickup_photo_url),
     })));
   return { bounties, activeLoad: load };
 }
 
 async function uploadEvidence(path, imageBase64) {
+  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: key } = getSupabaseConfig();
   const bytes = Buffer.from(imageBase64, 'base64');
   if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw Object.assign(new Error('Driver evidence is invalid or too large.'), { status: 422 });
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/driver-pickup-evidence/${path}`, {
     method: 'POST',
     headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
+      ...serviceHeaders(key),
       'Content-Type': 'image/jpeg',
       'x-upsert': 'false',
     },
@@ -164,11 +147,11 @@ async function verify(req, res, user) {
 }
 
 module.exports = async function handler(req, res) {
-  if (!SERVICE_KEY) return fail(res, 500, 'server_configuration', 'Driver service is not configured.');
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const user = await authenticate(req);
     if (req.method === 'GET' && String(req.query?.resource || '') === 'map') return res.status(200).json(await mapPayload(user));
-    if (req.method === 'POST' && String(req.query?.resource || '') === 'verify') return verify(req, res, user);
+    if (req.method === 'POST' && String(req.query?.resource || '') === 'verify') return await verify(req, res, user);
     res.setHeader('Allow', 'GET, POST');
     return fail(res, 405, 'method_not_allowed', 'Unsupported Driver operation.');
   } catch (error) {

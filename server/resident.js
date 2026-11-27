@@ -129,11 +129,14 @@ function evidenceHash(bytes) {
 async function uploadEvidence(path, imageBase64) {
   const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY } = getSupabaseConfig();
   const bytes = evidenceBytes(imageBase64);
+  const headers = {
+    apikey: SERVICE_KEY,
+    ...(!SERVICE_KEY.startsWith('sb_secret_') ? { Authorization: `Bearer ${SERVICE_KEY}` } : {}),
+  };
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/collection-evidence/${path}`, {
     method: 'POST',
     headers: {
-      apikey: SERVICE_KEY,
-      ...(!SERVICE_KEY.startsWith('sb_secret_') ? { Authorization: `Bearer ${SERVICE_KEY}` } : {}),
+      ...headers,
       'Content-Type': 'image/jpeg',
       'x-upsert': 'false',
     },
@@ -142,6 +145,13 @@ async function uploadEvidence(path, imageBase64) {
   if (!response.ok) {
     const message = await response.text().catch(() => '');
     if (response.status !== 409 && !/duplicate|already exists/i.test(message)) throw new Error('Evidence upload failed.');
+    const existing = await fetch(`${SUPABASE_URL}/storage/v1/object/authenticated/collection-evidence/${path}`, { headers });
+    if (!existing.ok) throw new Error('Existing evidence could not be verified.');
+    if (evidenceHash(Buffer.from(await existing.arrayBuffer())) !== evidenceHash(bytes)) {
+      throw Object.assign(new Error('Existing evidence does not match this photo. Retake the photo.'), {
+        status: 409, code: 'analysis_evidence_mismatch',
+      });
+    }
   }
 }
 
@@ -165,8 +175,14 @@ async function signedPreview(path) {
 
 async function projectPreviews(projection) {
   if (!projection?.items) return projection;
-  projection.items = await Promise.all(projection.items.map(async ({ evidenceObjectPath, ...item }) => ({ ...item, previewUrl: await signedPreview(evidenceObjectPath) })));
+  projection.items = await Promise.all(projection.items.map(async ({ evidenceObjectPath, additionalEvidenceObjectPath, ...item }) => {
+    const [previewUrl, additionalPreviewUrl] = await Promise.all([
+      signedPreview(evidenceObjectPath),
+      signedPreview(additionalEvidenceObjectPath),
+    ]);
+    return { ...item, previewUrl, ...(additionalEvidenceObjectPath ? { additionalPreviewUrl } : {}) };
+  }));
   return projection;
 }
 
-module.exports = { auth, cors, evidenceBytes, evidenceHash, fail, projectPreviews, rpc, serviceRpc, signAnalysis, uploadEvidence, verifyAnalysis };
+module.exports = { auth, cors, evidenceBytes, evidenceHash, fail, projectPreviews, rpc, serviceRpc, signAnalysis, signedPreview, uploadEvidence, verifyAnalysis };

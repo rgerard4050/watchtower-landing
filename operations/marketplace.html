@@ -164,10 +164,7 @@
     </div>
 
     <script>
-      const mktSb = window.supabase.createClient(
-        window.WatchtowerRuntimeConfig.SUPABASE_URL,
-        window.WatchtowerRuntimeConfig.SUPABASE_ANON_KEY
-      );
+      const mktSb = window.watchtowerAuth;
 
       function fmtMoney(n) { return '$' + (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
       function fmtWeight(n) { return (Number(n) || 0).toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' lb'; }

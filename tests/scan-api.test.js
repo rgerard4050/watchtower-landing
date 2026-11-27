@@ -41,15 +41,7 @@ test('authenticated scan analyzes one image and does not depend on database life
         json: async () => ({
           content: [{
             type: 'text',
-            text: JSON.stringify({
-              summary: 'Copper wire.',
-              estimated_value_low: 2,
-              estimated_value_high: 80,
-              items_seen: ['Copper'],
-              contains_recyclable_material: true,
-              coaching_tip: 'Separate clean wire.',
-              safety_warning: ''
-            })
+            text: JSON.stringify(({ recoverable_object: true, object_name: 'Copper wire', primary_material: 'Copper wire', secondary_materials: [], assembly_state: 'loose_material', recovery_pathway: 'material_recycling', confidence: 0.91 }))
           }]
         })
       };
@@ -66,8 +58,9 @@ test('authenticated scan analyzes one image and does not depend on database life
   }, res);
 
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.summary, 'Copper wire.');
-  assert.equal(res.body.resident_offer, 24);
+  assert.equal(res.body.summary, 'Copper wire');
+  assert.equal(res.body.resident_offer, null);
+  assert.equal(res.body.can_add, false);
   assert.equal('resident_offer_low' in res.body, false);
   assert.equal('resident_offer_high' in res.body, false);
   assert.equal('estimated_value_high' in res.body, false);
@@ -83,10 +76,7 @@ test('analysis token is encrypted and does not expose gross material estimates',
     if (String(url).includes('/auth/v1/user')) return { ok: true, json: async () => ({ id: 'resident' }) };
     return {
       ok: true,
-      json: async () => ({ content: [{ type: 'text', text: JSON.stringify({
-        summary: 'Copper', estimated_value_low: 10, estimated_value_high: 100, items_seen: ['Copper'],
-        contains_recyclable_material: true,
-      }) }] }),
+      json: async () => ({ content: [{ type: 'text', text: JSON.stringify(({ recoverable_object: true, object_name: 'Copper wire', primary_material: 'Copper wire', secondary_materials: [], assembly_state: 'loose_material', recovery_pathway: 'material_recycling', confidence: 0.91 })) }] }),
     };
   };
   const res = response();
@@ -96,11 +86,40 @@ test('analysis token is encrypted and does not expose gross material estimates',
     body: { captureId: crypto.randomUUID(), imageBase64: 'YWJj', mediaType: 'image/jpeg' },
   }, res);
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.resident_offer, 30);
+  assert.equal(res.body.resident_offer, null);
+  assert.equal(res.body.can_add, false);
   assert.equal('resident_offer_low' in res.body, false);
   assert.equal('resident_offer_high' in res.body, false);
   assert.equal(JSON.stringify(res.body).includes('estimatedValueHigh'), false);
   assert.equal('estimated_value_high' in res.body, false);
+});
+
+test('identifies an intact laptop and sends supplemental evidence under one capture', async () => {
+  let providerPayload;
+  global.fetch = async (url, options) => {
+    if (String(url).includes('/auth/v1/user')) return { ok: true, json: async () => ({ id: 'resident' }) };
+    providerPayload = JSON.parse(options.body);
+    return { ok: true, json: async () => ({ content: [{ type: 'text', text: JSON.stringify({
+      recoverable_object: true, object_name: 'Laptop', assembly_state: 'complete_product',
+      manufacturer: null, model_number: null, confidence: 0.92, recovery_pathway: 'reuse',
+      recovery_alternatives: ['refurbishment', 'replacement_parts'], additional_evidence: ['manufacturer_label'],
+      primary_material: 'Aluminum', secondary_materials: ['HDPE'], estimated_value_high: 999,
+    }) }] }) };
+  };
+  const res = response();
+  await freshHandler()({ method: 'POST', headers: { authorization: 'Bearer resident-token' }, body: {
+    captureId: crypto.randomUUID(), imageBase64: 'YWJj', additionalImageBase64: 'ZGVm', mediaType: 'image/jpeg',
+  } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.identification.objectName, 'Laptop');
+  assert.equal(res.body.identification.manufacturer, null);
+  assert.equal(res.body.identification.recoveryPathway, 'reuse');
+  assert.deepEqual(res.body.identification.evidenceRequired, ['manufacturer_label']);
+  assert.equal(res.body.resident_offer, null);
+  assert.equal(providerPayload.messages[0].content.filter((block) => block.type === 'image').length, 2);
+  const bound = require('../server/resident').verifyAnalysis(res.body.analysis_token);
+  assert.equal(bound.additionalImageSha256, crypto.createHash('sha256').update('def').digest('hex'));
+  assert.equal(bound.estimatedValueHigh, undefined);
 });
 
 test('rejects unauthenticated scans before calling the analysis provider', async () => {
@@ -133,7 +152,7 @@ test('rejects invalid IDs, unsupported media, malformed base64, and oversized ph
   for (const body of cases) {
     const res = response();
     await handler({ method: 'POST', headers: { authorization: 'Bearer resident-token' }, body }, res);
-    assert.equal(res.statusCode, 422);
+    assert.equal(res.statusCode, body.imageBase64.length > 4_000_000 ? 413 : 422);
   }
 });
 
@@ -157,13 +176,7 @@ test('rejects non-material images without issuing an analysis token', async () =
     if (String(url).includes('/auth/v1/user')) return { ok: true, json: async () => ({ id: 'resident' }) };
     return {
       ok: true,
-      json: async () => ({ content: [{ type: 'text', text: JSON.stringify({
-        summary: 'A person in a room.',
-        estimated_value_low: 0,
-        estimated_value_high: 0,
-        items_seen: [],
-        contains_recyclable_material: false,
-      }) }] }),
+      json: async () => ({ content: [{ type: 'text', text: JSON.stringify({ recoverable_object: false, confidence: 1, assembly_state: 'unknown', recovery_pathway: 'specialist_review' }) }] }),
     };
   };
   const res = response();

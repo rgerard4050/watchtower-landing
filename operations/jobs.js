@@ -1,5 +1,4 @@
-const { SUPABASE_URL, SUPABASE_ANON_KEY: SUPABASE_ANON } = window.WatchtowerRuntimeConfig;
-const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON) : null;
+const sb = window.watchtowerAuth;
 
 // Mirrors job.html's STATE_LABELS -- same vocabulary, same order, so an
 // operator reading this dashboard and a driver reading job.html never see

@@ -31,10 +31,12 @@
 }
 </script>
 <script src="/pwa.js" defer></script>
+<script src="/public-metrics.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="/supabase-browser.js"></script>
 <style>
+  #my-dashboard[hidden], #wallet-section[hidden] { display: none; }
   @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@300;400;500;600;700;800&display=swap');
   :root {
     --black:#060a0d;--dark:#0a1015;--panel:#0e1820;--panel2:#131f28;
@@ -170,8 +172,6 @@
   .login-card{margin-top:22px;padding-top:20px;border-top:1px solid var(--border2);}
   .login-divider{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:0.12em;text-align:center;margin-bottom:16px;}
   .link-btn{width:100%;background:transparent;border:none;color:var(--muted);font-size:14px;margin-top:12px;cursor:pointer;text-decoration:underline;}
-  .joincount{font-family:var(--mono);font-size:13px;color:var(--muted);margin-top:16px;}
-  .joincount span{color:var(--green);font-weight:700;font-size:15px;}
   .learn-link{display:inline-block;margin-top:10px;color:var(--green);font-weight:600;text-decoration:none;font-size:15px;border-bottom:1px solid rgba(0,255,136,.4);padding-bottom:2px;}
   .hero .primary-btn{margin-top:6px;}
 
@@ -211,44 +211,34 @@
 </nav>
 
 <!-- Operator access modal — big tap targets, replaces the native prompt() popup -->
-<div class="op-overlay" id="opOverlay">
-  <div class="op-box">
-    <div class="op-title">// OPERATOR ACCESS</div>
-    <input type="text" id="opCodeInput" class="op-input" placeholder="ACCESS CODE" autocomplete="off" autocapitalize="characters">
-    <button class="op-enter" onclick="submitOpCode()">ENTER &#8594;</button>
-    <button class="op-cancel" onclick="closeOpModal()">Cancel</button>
-    <div class="op-err" id="opErr"></div>
-  </div>
-</div>
-
 <div class="hero">
   <div class="hero-grid"></div>
   <div class="hero-glow"></div>
   <div class="hero-content">
     <div class="hero-eyebrow">Ocala, FL &middot; Field System 000</div>
     <h1>Value is leaving<br>every property.<br><span class="accent">Catch the signal.</span></h1>
-    <p class="hero-sub">Watchtower helps Ocala residents document a <strong>5-gallon bucket of sorted material</strong>. Scan each addition, review the estimate, and lock an eligible bucket for Operator review.</p>
+    <p class="hero-sub">Watchtower helps Ocala residents document <strong>recoverable tools, equipment, components, and materials</strong>. Photograph each asset and keep a private collection for recovery review.</p>
     <div class="hero-actions">
+      <a class="secondary-btn" id="my-dashboard" href="resident.html" hidden>MY DASHBOARD</a>
       <a class="primary-btn" href="scanner.html">OPEN RESIDENT SCANNER &#8594;</a>
       <a class="secondary-btn" href="business.html">EXPLORE BUSINESS NODES</a>
       <a class="secondary-btn" href="journal.html">READ JOURNAL #000</a>
     </div>
     <div class="truth-line">PRIVATE RECORDS &middot; ESTIMATED RESIDENT OFFERS &middot; OPERATOR REVIEW</div>
-    <div class="joincount"><span id="signupCount">&mdash;</span> neighbors have already joined</div>
   </div>
 </div>
 
 <section>
   <div class="section-tag">Resident collection</div>
-  <h2>One physical bucket.<br>A clear handoff.</h2>
-  <p>Each digital collection represents one physical 5-gallon bucket. Once its estimated Resident offer reaches $40, you can submit a final photo and lock the collection for private review.</p>
+  <h2>Document a collection</h2>
+  <p>Group your assets and materials in a way that fits their size and handling needs. Once the estimated Resident offer reaches $40, you can submit a final photo and lock the collection for private review.</p>
   <div class="how-grid">
-    <div class="how-card"><span class="how-icon">01</span><div class="how-title">Fill the physical bucket</div><p class="how-desc">Put copper, aluminum, or other accepted material in one 5-gallon bucket. The digital bucket represents those contents.</p></div>
-    <div class="how-card"><span class="how-icon">02</span><div class="how-title">Scan each new addition</div><p class="how-desc">Photograph material as it is added. Do not scan the same contents twice; each accepted photo is saved as evidence.</p></div>
-    <div class="how-card"><span class="how-icon">03</span><div class="how-title">Build toward the minimum</div><p class="how-desc">Each accepted item contributes to the estimated Resident offer. Locking becomes available at $40.</p></div>
-    <div class="how-card"><span class="how-icon">04</span><div class="how-title">Photograph the full bucket</div><p class="how-desc">Capture one final photo of the whole bucket to support Operator review.</p></div>
+    <div class="how-card"><span class="how-icon">01</span><div class="how-title">Gather recoverable assets</div><p class="how-desc">Keep items accessible for photographing and review. Use a container sized to the items where appropriate.</p></div>
+    <div class="how-card"><span class="how-icon">02</span><div class="how-title">Scan each new addition</div><p class="how-desc">Photograph each asset once. Add another angle or a label photo to help identify the same item.</p></div>
+    <div class="how-card"><span class="how-icon">03</span><div class="how-title">Review the collection estimate</div><p class="how-desc">Only assets with approved valuations contribute to the estimated Resident offer. Locking becomes available at $40.</p></div>
+    <div class="how-card"><span class="how-icon">04</span><div class="how-title">Photograph the full collection</div><p class="how-desc">Capture one final photo showing the staged assets for Operator review.</p></div>
     <div class="how-card"><span class="how-icon">05</span><div class="how-title">Lock for private review</div><p class="how-desc">The locked collection stays private while it awaits Operator review. Pickup and payment are subject to approval and company funding.</p></div>
-    <div class="how-card"><span class="how-icon">06</span><div class="how-title">Review your collection history</div><p class="how-desc">Open My Collections any time after signing in. You can start another bucket and keep the previous record and its photos.</p></div>
+    <div class="how-card"><span class="how-icon">06</span><div class="how-title">Review your collection history</div><p class="how-desc">Open My Collections after signing in. You can start another collection and keep the previous record and its photos.</p></div>
   </div>
 </section>
 
@@ -286,11 +276,11 @@
         <div class="field"><label for="fpass">Password</label><div class="pw-wrap"><input type="password" id="fpass" placeholder="Min 8 characters"><button type="button" class="pw-eye" onclick="togglePw('fpass',this)">show</button></div></div>
         <button class="primary-btn" style="margin-top:16px" onclick="createEmailWallet()">CREATE RESIDENT ACCOUNT →</button>
         <a class="secondary-btn" href="scanner.html" style="display:block;text-align:center;text-decoration:none;margin-top:12px;">OPEN RESIDENT SCANNER →</a>
-        <div class="login-card">
+        <div class="login-card" id="resident-sign-in">
           <div class="login-divider">— ALREADY JOINED? LOG IN —</div>
-          <div class="field"><label for="loginEmail">Email</label><input type="email" id="loginEmail" placeholder="you@email.com"></div>
-          <div class="field"><label for="loginPass">Password</label><div class="pw-wrap"><input type="password" id="loginPass" placeholder="Your password"><button type="button" class="pw-eye" onclick="togglePw('loginPass',this)">show</button></div></div>
-          <button class="primary-btn" style="margin-top:12px" onclick="loginUser()">LOG IN →</button>
+          <div class="field"><label for="loginEmail">Email</label><input type="email" id="loginEmail" autocomplete="username" placeholder="you@email.com"></div>
+          <div class="field"><label for="loginPass">Password</label><div class="pw-wrap"><input type="password" id="loginPass" autocomplete="current-password" placeholder="Your password"><button type="button" class="pw-eye" onclick="togglePw('loginPass',this)">show</button></div></div>
+          <button id="loginButton" class="primary-btn" type="button" style="margin-top:12px" onclick="loginUser()">LOG IN →</button>
           <button class="link-btn" onclick="forgotPassword()">Forgot password?</button>
           <button class="link-btn" onclick="sendMagicLink()">Trouble signing in? Get a link instead</button>
           <p id="authStatus" class="input-note" role="status" aria-live="polite"></p>
@@ -338,7 +328,6 @@
   </div>
   <p>Ocala Asset Security · Ocala, FL</p>
   <p style="margin-top:6px"><a href="mailto:contact.watchtowerer@gmail.com">contact.watchtowerer@gmail.com</a></p>
-  <p style="margin-top:12px;font-size:11px">Powered by Base blockchain · Not financial advice</p>
 </footer>
 
 <script>
@@ -355,7 +344,7 @@ function getResidentClient() {
   if(!residentClientPromise){
     residentClientPromise=window.WatchtowerSupabase.getClient().catch(error=>{
       residentClientPromise=undefined;
-      setAuthStatus('Resident sign-in is temporarily unavailable. Use Resident Demo while configuration is restored.',true);
+      setAuthStatus('Resident sign-in is temporarily unavailable. Try again shortly.',true);
       console.error('Resident authentication initialization failed:',error);
       throw error;
     });
@@ -435,14 +424,23 @@ async function createResident(subscriber) {
 function createEmailWallet() { createResident(false); }
 function togglePw(id,btn){const el=document.getElementById(id);if(!el)return;if(el.type==='password'){el.type='text';btn.textContent='hide';}else{el.type='password';btn.textContent='show';}}
 async function loginUser(){
-  let sb;
-  try{sb=await getResidentClient();}catch{return;}
+  const button=document.getElementById('loginButton');
+  if(button.disabled) return;
   const email=document.getElementById('loginEmail').value.trim();
   const pass=document.getElementById('loginPass').value;
-  if(!email||!pass){alert('Enter your email and password.');return;}
-  const {data,error}=await sb.auth.signInWithPassword({email,password:pass});
-  if(error){alert('Login failed: '+error.message);return;}
-  showLoggedIn(data.user);
+  if(!email||!pass){setAuthStatus('Enter your email and password.',true);return;}
+  button.disabled=true;
+  setAuthStatus('Signing in…');
+  try {
+    const sb=await getResidentClient();
+    const {data,error}=await sb.auth.signInWithPassword({email,password:pass});
+    if(error||!data?.session){setAuthStatus('Sign-in failed. Check your email and password, or request a sign-in link.',true);return;}
+    showLoggedIn();
+  } catch {
+    setAuthStatus('Resident sign-in is temporarily unavailable. Try again shortly.',true);
+  } finally {
+    button.disabled=false;
+  }
 }
 async function forgotPassword(){
   let sb;
@@ -458,9 +456,11 @@ async function sendMagicLink(){
   try{sb=await getResidentClient();}catch{return;}
   const email=(document.getElementById('loginEmail').value||document.getElementById('femail').value||'').trim().toLowerCase();
   if(!email){alert('Type your email in the login box first, then tap "Get a link instead".');return;}
+  const redirect = new URL('/index.html', location.origin);
+  if (residentReturn()) redirect.searchParams.set('return', residentReturn());
   const {error}=await sb.auth.signInWithOtp({
     email,
-    options:{ shouldCreateUser:false, emailRedirectTo:new URL('/index.html',location.origin).href }
+    options:{ shouldCreateUser:false, emailRedirectTo:redirect.href }
   });
   if(error){
     const m=(error.message||'').toLowerCase();
@@ -473,19 +473,43 @@ async function sendMagicLink(){
   }
   alert('Sign-in link sent to '+email+'. Check your inbox and spam folder, then tap the link to log in.');
 }
-function showLoggedIn(user){
-  location.href='resident.html';
+function residentReturn(){
+  const value=new URLSearchParams(location.search).get('return');
+  return ['scanner','collections'].includes(value) ? value : null;
 }
-getResidentClient().then(sb=>{
+function residentDestination(){
+  const target=residentReturn();
+  if(target==='collections') return '/scanner.html#collections';
+  return target==='scanner' ? '/scanner.html' : '/resident.html';
+}
+function showLoggedIn(){
+  location.assign(residentDestination());
+}
+getResidentClient().then(async sb=>{
+  let recoveringPassword=new URLSearchParams(location.hash.slice(1)).get('type')==='recovery';
   sb.auth.onAuthStateChange((event)=>{
     if(event==='PASSWORD_RECOVERY'){
-      const np=prompt('Enter a new password (at least 8 characters):');
-      if(np&&np.length>=8){ sb.auth.updateUser({password:np}).then(({error})=>{ alert(error?('Error: '+error.message):'Password updated - you can log in now.'); }); }
-      else if(np){ alert('Password too short.'); }
+      recoveringPassword=true;
+      setTimeout(async ()=>{
+        const np=prompt('Enter a new password (at least 8 characters):');
+        if(!np) return;
+        if(np.length<8){setAuthStatus('Enter at least 8 characters.',true);return;}
+        const {error}=await sb.auth.updateUser({password:np});
+        if(error){setAuthStatus('Could not update your password. Request a new reset link.',true);return;}
+        showLoggedIn();
+      },0);
     }
   });
-  return sb.auth.getSession();
-}).then(({data})=>{ if(data&&data.session){ location.href='resident.html'; } }).catch(()=>{});
+  if(location.hash==='#resident-sign-in' || recoveringPassword) return;
+  const {data:{session},error}=await sb.auth.getSession();
+  if(error||!session||recoveringPassword) return;
+  const {data:{user},error:userError}=await sb.auth.getUser(session.access_token);
+  if(!recoveringPassword && !userError && user && user.id === session.user?.id) {
+    document.getElementById('my-dashboard').hidden=false;
+    document.getElementById('wallet-section').hidden=true;
+    if(residentReturn()) showLoggedIn();
+  }
+}).catch(()=>{});
 
 async function subscribeStripe(event) {
   const name=document.getElementById('fname').value.trim();
@@ -528,42 +552,8 @@ function formatExp(el){let v=el.value.replace(/\D/g,'');if(v.length>=2)v=v.subst
 <script>
 (function(){
   // ---- Operator access: on-screen modal (big tap target) instead of native prompt() ----
-  window.enterTerminal=function(){
-    if(localStorage.getItem('wt_op')==='1'){location.href='terminal.html';return;}
-    document.getElementById('opErr').textContent='';
-    document.getElementById('opCodeInput').value='';
-    document.getElementById('opOverlay').classList.add('open');
-    setTimeout(function(){ document.getElementById('opCodeInput').focus(); }, 50);
-  };
-  window.closeOpModal=function(){
-    document.getElementById('opOverlay').classList.remove('open');
-  };
-  window.submitOpCode=function(){
-    var val=(document.getElementById('opCodeInput').value||'').trim();
-    if(val==='WATCH2026'){
-      localStorage.setItem('wt_op','1');
-      document.getElementById('opOverlay').classList.remove('open');
-      location.href='terminal.html';
-    } else {
-      document.getElementById('opErr').textContent='Incorrect code. Try again.';
-    }
-  };
-  // allow hitting Enter on the keyboard/return key instead of tapping the button
-  document.addEventListener('DOMContentLoaded', function(){
-    var inp=document.getElementById('opCodeInput');
-    if(inp){ inp.addEventListener('keydown', function(e){ if(e.key==='Enter'){ submitOpCode(); } }); }
-  });
-
+  window.enterTerminal=function(){location.assign('/terminal.html');};
   window.enterBusiness=function(){ location.href='business.html'; };
-  try{
-    // Via RPC, not a table count: residents is no longer readable by anon, and
-    // this definer function exposes the count without exposing any rows.
-    getResidentClient().then(function(sb){return sb.rpc('resident_signup_count');}).then(function(r){
-      var el=document.getElementById('signupCount');
-      if(!el)return;
-      el.textContent=(!r.error && typeof r.data==='number')?r.data:'0';
-    }).catch(function(){});
-  }catch(e){}
 })();
 </script>
 </body>

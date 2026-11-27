@@ -10,7 +10,7 @@ test('deployed landing page explains the bucket flow and scanner requires Reside
   await expect(page.getByRole('heading', { name: /One physical bucket/i })).toBeVisible();
   await expect(page.locator('.how-card')).toHaveCount(6);
   await page.locator('a[href="scanner.html"]').first().click();
-  await expect(page.getByRole('heading', { name: 'Resident bucket' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Resident asset collection' })).toBeVisible();
   await expect(page.locator('#status')).toContainText('Sign in');
   expect(await page.evaluate(()=>window.isSecureContext)).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true);

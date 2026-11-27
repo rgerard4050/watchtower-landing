@@ -1,5 +1,4 @@
-const { SUPABASE_URL, SUPABASE_ANON_KEY: SUPABASE_ANON } = window.WatchtowerRuntimeConfig;
-const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON) : null;
+const sb = window.watchtowerAuth;
 
 // Populated by prefillPassportFromIntake()/prefillManifestFromIntake() when the
 // page was reached via an intake_id URL param, then read back into the insert

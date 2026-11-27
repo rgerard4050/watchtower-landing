@@ -140,7 +140,7 @@ test('analysis returns a signed advisory result without a collection RPC or WTWR
     calls.push({url:String(url),options});
     if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:residentUserId})};
     if(String(url).includes('/rpc/resident_capture_analysis_begin'))return {ok:true,json:async()=>({status:'ANALYZING',processAnalysis:true})};
-    if(String(url).includes('api.anthropic.com'))return {ok:true,json:async()=>({content:[{type:'text',text:JSON.stringify({summary:'Wire',estimated_value_low:2,estimated_value_high:10,items_seen:['Copper'],contains_recyclable_material:true,coaching_tip:'Separate it.',safety_warning:''})}]})};
+    if(String(url).includes('api.anthropic.com'))return {ok:true,json:async()=>({content:[{type:'text',text:JSON.stringify(({ recoverable_object: true, object_name: 'Copper wire', primary_material: 'Copper wire', secondary_materials: [], assembly_state: 'loose_material', recovery_pathway: 'material_recycling', confidence: 0.91 }))}]})};
     if(String(url).includes('/rpc/resident_capture_analysis_complete')){
       const body=JSON.parse(options.body);return {ok:true,json:async()=>({status:'ANALYZED',analysis:body.p_analysis})};
     }
@@ -157,11 +157,11 @@ test('analysis is returned from the provider without claiming a durable retry ca
   const residentUserId=crypto.randomUUID(),captureId=crypto.randomUUID();let modelCalls=0;
   global.fetch=async(url)=>{
     if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:residentUserId})};
-    if(String(url).includes('api.anthropic.com')){modelCalls++;return {ok:true,json:async()=>({content:[{type:'text',text:JSON.stringify({summary:'Cached wire',estimated_value_low:1,estimated_value_high:2,items_seen:['Copper'],contains_recyclable_material:true})}]})};}
+    if(String(url).includes('api.anthropic.com')){modelCalls++;return {ok:true,json:async()=>({content:[{type:'text',text:JSON.stringify(({ recoverable_object: true, object_name: 'Copper wire', primary_material: 'Copper wire', secondary_materials: [], assembly_state: 'loose_material', recovery_pathway: 'material_recycling', confidence: 0.91 }))}]})};}
     throw new Error(`Unexpected fetch: ${url}`);
   };
   const res=response();await fresh('../api/scan')({method:'POST',headers:{authorization:'Bearer user'},body:{captureId,imageBase64:'abc',mediaType:'image/jpeg'}},res);
-  assert.equal(res.statusCode,200);assert.equal(res.body.summary,'Cached wire');assert.equal(modelCalls,1);
+  assert.equal(res.statusCode,200);assert.equal(res.body.summary,'Copper wire');assert.equal(modelCalls,1);
 });
 
 test('analysis requires Resident authentication before capture registration',async()=>{
@@ -186,6 +186,61 @@ test('signed analysis cannot be attached to a different capture',async()=>{
   let operationCalled=false;global.fetch=async url=>{if(String(url).includes('/auth/v1/user'))return {ok:true,json:async()=>({id:crypto.randomUUID()})};operationCalled=true;throw new Error('Unexpected operation.');};
   const res=response();await fresh('../api/resident')(residentRequest({method:'POST',headers:{authorization:'Bearer user'},body:{action:'add_item',acceptOffer:true,collectionId:crypto.randomUUID(),expectedVersion:0,clientItemId,analysisToken:token,imageBase64:'YWJj'}}),res);
   assert.equal(res.statusCode,422);assert.equal(res.body.error.message,'Analysis does not match this capture.');assert.equal(operationCalled,false);
+});
+
+test('unvalued inventory binds both photographs and ignores browser prices', async () => {
+  process.env.ANALYSIS_SIGNING_SECRET = 'secret';
+  const userId = crypto.randomUUID();
+  const collectionId = crypto.randomUUID();
+  const captureId = crypto.randomUUID();
+  const analysisId = crypto.randomUUID();
+  const hash = (photo) => crypto.createHash('sha256').update(photo).digest('hex');
+  const evidence = `${userId}/${collectionId}/${captureId}/${analysisId}`;
+  const receipt = analysisToken({
+    captureId, analysisId, residentUserId: userId, imageSha256: hash('primary'), additionalImageSha256: hash('second'),
+    mediaType: 'image/jpeg', expiresAt: Date.now() + 60000, summary: 'Screwdriver', itemsSeen: [],
+    identification: { recoverableObject: true }, valuationStatus: 'unavailable',
+  });
+  const writes = [];
+  let migrationReady = false;
+  global.fetch = async (url, options = {}) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('/auth/v1/user')) return Response.json({ id: userId });
+    if (path.endsWith('/resident_collection_prepare_asset')) return migrationReady
+      ? Response.json({ alreadySaved: false })
+      : Response.json({ code: 'PGRST202' }, { status: 404 });
+    if (path.includes('/storage/v1/object/sign/')) return Response.json({}, { status: 404 });
+    if (path.startsWith('/storage/v1/object/')) {
+      writes.push(path);
+      return Response.json({});
+    }
+    assert.match(path, /\/resident_collection_commit_item_release$/);
+    const analysis = JSON.parse(options.body).p_analysis;
+    assert.equal(analysis.estimatedValueHigh, undefined);
+    assert.equal(analysis.additionalImageSha256, hash('second'));
+    return Response.json({ collectionId, status: 'READY_TO_STAGE', version: 1, itemCount: 1,
+      estimatedResidentDollars: null, items: [{ evidenceObjectPath: `${evidence}.jpg`, additionalEvidenceObjectPath: `${evidence}-additional.jpg` }] });
+  };
+  const submit = async (additionalPhoto) => {
+    const res = response();
+    await fresh('../api/resident')(residentRequest({
+      method: 'POST', headers: { authorization: 'Bearer resident-token' }, body: {
+        action: 'add_item', collectionId, expectedVersion: 0, clientItemId: captureId, confirmAsset: true,
+        analysisToken: receipt, imageBase64: Buffer.from('primary').toString('base64'),
+        additionalImageBase64: Buffer.from(additionalPhoto).toString('base64'), estimatedValueHigh: 900,
+      },
+    }), res);
+    return res;
+  };
+  assert.equal((await submit('changed')).body.error.code, 'analysis_evidence_mismatch');
+  assert.equal((await submit('second')).body.error.code, 'asset_recording_unavailable');
+  assert.deepEqual(writes, []);
+  migrationReady = true;
+  const saved = await submit('second');
+  assert.equal(saved.statusCode, 200);
+  assert.equal(saved.body.estimatedResidentDollars, null);
+  assert.equal(saved.body.meetsMinimumOffer, false);
+  assert.deepEqual(writes, [`/storage/v1/object/collection-evidence/${evidence}.jpg`, `/storage/v1/object/collection-evidence/${evidence}-additional.jpg`]);
 });
 
 test('Resident API rejects missing authentication with normalized error',async()=>{
@@ -239,7 +294,7 @@ test('First collection initialization retries one concurrent unique conflict',as
 test('Add Item binds signed analysis to Resident and bytes before committing evidence and value',async()=>{
   process.env.SUPABASE_ANON_KEY='anon';process.env.SUPABASE_SERVICE_ROLE_KEY='service';process.env.ANALYSIS_SIGNING_SECRET='secret';
   const userId=crypto.randomUUID(),collectionId=crypto.randomUUID(),itemId=crypto.randomUUID(),analysisId=crypto.randomUUID();
-  const payload={captureId:itemId,analysisId,residentUserId:userId,imageSha256:crypto.createHash('sha256').update('abc').digest('hex'),mediaType:'image/jpeg',model:'test-model',issuedAt:Date.now(),expiresAt:Date.now()+60000,summary:'Copper wire',itemsSeen:['Copper'],containsRecyclableMaterial:true,estimatedValueLow:2,estimatedValueHigh:10};
+  const payload={captureId:itemId,analysisId,residentUserId:userId,imageSha256:crypto.createHash('sha256').update('abc').digest('hex'),mediaType:'image/jpeg',model:'test-model',issuedAt:Date.now(),expiresAt:Date.now()+60000,summary:'Copper wire',itemsSeen:['Copper'],containsRecyclableMaterial:true,estimatedValueLow:2,estimatedValueHigh:10,valuationStatus:'approved'};
   const token=analysisToken(payload);
   const calls=[];
   const projection={collectionId,status:'READY_TO_STAGE',version:1,itemCount:1,estimatedResidentDollars:3,items:[{id:itemId,clientItemId:itemId,evidenceId:analysisId,evidenceObjectPath:`${userId}/${collectionId}/${itemId}/${analysisId}.jpg`} ]};

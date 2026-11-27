@@ -146,7 +146,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
 <body>
 
 <nav>
-  <a class="nav-logo" href="index.html"><div class="pulse"></div>WATCHTOWER</a>
+  <a class="nav-logo" href="index.html"><div class="pulse"></div>WATCHTOWER / BUSINESS PORTAL</a>
   <div class="nav-links" id="navLinksLoggedOut">
     <a href="index.html">Home</a>
     <a href="resident.html">Resident</a>
@@ -184,6 +184,16 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
       <h2>Request a material recovery review</h2>
       <p>Include your business or property name, location, materials, approximate volume, and when you need a decision.</p>
       <p><a href="mailto:contact.watchtowerer@gmail.com?subject=Material%20recovery%20inquiry">Email Watchtower about your materials</a></p>
+      <form id="commercialInquiry" class="form-card" action="/api/business-inquiry" method="post" hidden>
+        <div class="input-group"><label for="inquiryBusiness">Business or property</label><input id="inquiryBusiness" name="business" autocomplete="organization" maxlength="120" required></div>
+        <div class="input-group"><label for="inquiryName">Contact name</label><input id="inquiryName" name="name" autocomplete="name" maxlength="120" required></div>
+        <div class="input-group"><label for="inquiryEmail">Business email</label><input id="inquiryEmail" name="email" type="email" autocomplete="email" maxlength="254" required></div>
+        <div class="input-group"><label for="inquiryLocation">Property city or ZIP</label><input id="inquiryLocation" name="location" maxlength="120" required></div>
+        <div class="input-group"><label for="inquiryDetails">What materials or recovery needs should we review?</label><textarea id="inquiryDetails" name="details" maxlength="2000" rows="4" required></textarea></div>
+        <div hidden><label for="inquiryWebsite">Leave this field blank</label><input id="inquiryWebsite" name="website" autocomplete="off" tabindex="-1"></div>
+        <button class="submit-btn" type="submit">Send inquiry</button>
+        <p id="commercialInquiryStatus" class="msg" role="status"></p>
+      </form>
     </section>
 
     <p class="contact-line">Questions? <a href="mailto:contact.watchtowerer@gmail.com">contact.watchtowerer@gmail.com</a></p>
@@ -530,7 +540,12 @@ async function showWorkspace(business){
 
 async function initPage(){
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) return;
+  if (!session) {
+    const metrics = document.createElement('script');
+    metrics.src = '/public-metrics.js';
+    document.head.append(metrics);
+    return;
+  }
 
   const { data: business } = await sb.from('businesses').select('*').eq('auth_id', session.user.id).maybeSingle();
   if (!business) return;
@@ -540,5 +555,6 @@ async function initPage(){
 
 initPage();
 </script>
+<script src="/business-inquiry.js" defer></script>
 </body>
 </html>

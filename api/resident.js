@@ -11,8 +11,8 @@ function requireCollectionProjection(projection) {
     || !COLLECTION_STATUSES.has(projection.status)
     || !Number.isInteger(projection.version) || projection.version < 0
     || !Number.isInteger(projection.itemCount) || projection.itemCount < 0
-    || !Number.isFinite(Number(projection.estimatedResidentDollars))
-    || Number(projection.estimatedResidentDollars) < 0
+    || (projection.estimatedResidentDollars !== null
+      && (!Number.isFinite(projection.estimatedResidentDollars) || projection.estimatedResidentDollars < 0))
     || !Array.isArray(projection.items)) {
     throw Object.assign(new Error('Resident collection response is invalid.'), {
       status: 502,
@@ -21,7 +21,8 @@ function requireCollectionProjection(projection) {
   }
   return {
     ...projection,
-    meetsMinimumOffer: Number(projection.estimatedResidentDollars) >= MINIMUM_RESIDENT_OFFER_USD,
+    meetsMinimumOffer: projection.estimatedResidentDollars !== null
+      && projection.estimatedResidentDollars >= MINIMUM_RESIDENT_OFFER_USD,
   };
 }
 
@@ -97,12 +98,16 @@ async function collection(req, res) {
       });
       return res.status(200).json(await collectionResponse(result));
     }
-    if (body.action !== 'add_item' || body.acceptOffer !== true
+    if (body.action !== 'add_item'
       || !UUID_PATTERN.test(String(body.collectionId || ''))
       || !UUID_PATTERN.test(String(body.clientItemId || ''))
       || !Number.isInteger(body.expectedVersion) || body.expectedVersion < 0
-      || !body.analysisToken || !body.imageBase64) {
-      return fail(res, 422, 'validation_error', 'Explicit offer acceptance is required to add an item.');
+      || typeof body.analysisToken !== 'string' || typeof body.imageBase64 !== 'string' || !body.imageBase64
+      || (body.additionalImageBase64 != null && (typeof body.additionalImageBase64 !== 'string' || !body.additionalImageBase64))) {
+      return fail(res, 422, 'validation_error', 'A valid collection, capture and evidence are required.');
+    }
+    if (body.imageBase64.length + (body.additionalImageBase64?.length || 0) > 4_000_000) {
+      return fail(res, 413, 'image_too_large', 'These photos are too large.');
     }
     const analysis = verifyAnalysis(body.analysisToken);
     const itemId = body.clientItemId;
@@ -111,15 +116,45 @@ async function collection(req, res) {
       || analysis.imageSha256 !== evidenceHash(evidenceBytes(body.imageBase64))) {
       return fail(res, 422, 'analysis_evidence_mismatch', 'Analysis does not match this Resident and photo.');
     }
-    if (analysis.containsRecyclableMaterial !== true
+    const additionalHash = body.additionalImageBase64 ? evidenceHash(evidenceBytes(body.additionalImageBase64)) : null;
+    if (additionalHash !== (analysis.additionalImageSha256 ?? null) || additionalHash === analysis.imageSha256) {
+      return fail(res, 422, 'analysis_evidence_mismatch', 'The additional photo must match the analyzed evidence and be a different view.');
+    }
+    const unvalued = analysis.valuationStatus === 'unavailable' && analysis.identification?.recoverableObject === true;
+    if (unvalued ? body.confirmAsset !== true : body.acceptOffer !== true) {
+      return fail(res, 422, 'validation_error', 'Confirm the inventory save or accept the verified offer to add this item.');
+    }
+    if (!unvalued && (analysis.valuationStatus !== 'approved' || analysis.containsRecyclableMaterial !== true
       || !Array.isArray(analysis.itemsSeen) || analysis.itemsSeen.length === 0
-      || !Number.isFinite(analysis.estimatedValueHigh) || analysis.estimatedValueHigh <= 0) {
-      return fail(res, 422, 'non_material_image', 'No recyclable material was identified in this capture.');
+      || !Number.isFinite(analysis.estimatedValueHigh) || analysis.estimatedValueHigh <= 0)) {
+      return fail(res, 409, 'valuation_unavailable', 'This capture has neither a recoverable asset identification nor an approved valuation.');
     }
     if (!UUID_PATTERN.test(String(analysis.analysisId || ''))) {
       return fail(res, 422, 'validation_error', 'Invalid analysis reference.');
     }
-    await uploadEvidence(`${user.id}/${body.collectionId}/${itemId}/${analysis.analysisId}.jpg`, body.imageBase64);
+    const evidencePath = `${user.id}/${body.collectionId}/${itemId}/${analysis.analysisId}`;
+    let alreadySaved = false;
+    if (unvalued) {
+      const prepare = (hash) => serviceRpc('resident_collection_prepare_asset', {
+        p_resident_user_id: user.id,
+        p_collection_id: body.collectionId,
+        p_capture_id: itemId,
+        p_expected_version: body.expectedVersion,
+        p_analysis_id: analysis.analysisId,
+        p_image_hash: hash,
+      });
+      try {
+        alreadySaved = (await prepare(analysis.imageSha256))?.alreadySaved === true;
+        if (additionalHash && !alreadySaved) await prepare(additionalHash);
+      } catch (error) {
+        if (error.databaseCode !== 'PGRST202') throw error;
+        return fail(res, 503, 'asset_recording_unavailable', 'Inventory recording is unavailable in this environment.');
+      }
+    }
+    if (!alreadySaved) {
+      await uploadEvidence(`${evidencePath}.jpg`, body.imageBase64);
+      if (additionalHash) await uploadEvidence(`${evidencePath}-additional.jpg`, body.additionalImageBase64);
+    }
     const result = await serviceRpc('resident_collection_commit_item_release', {
       p_resident_user_id: user.id,
       p_collection_id: body.collectionId,

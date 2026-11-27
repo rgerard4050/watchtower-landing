@@ -4,6 +4,10 @@
   const preview = $('preview');
   const startCamera = $('start-camera-btn');
   const capture = $('capture-btn');
+  const upload = $('upload-btn');
+  const uploadPhoto = $('upload-photo');
+  const addPhoto = $('add-photo-btn');
+  const correctId = $('correct-id-btn');
   const analyze = $('analyze-btn');
   const saveItem = $('save-item-btn');
   const requestPickup = $('request-pickup-btn');
@@ -15,17 +19,40 @@
   let accessToken;
   let stream;
   let imageBase64;
+  let additionalImageBase64;
+  let residentDescription;
+  let supplementNext = false;
   let captureId;
   let analysisToken;
   let analyzedOffer;
+  let saveWithoutValuation = false;
   let collection;
   let stageIdempotencyKey;
   let takingStagingPhoto = false;
   let pickupIdempotencyKey;
   let busy = false;
+  let sessionVersion = 0;
 
   const historyButton = $('collection-history-btn');
   const historyPanel = $('collection-history');
+  const signInLink = $('scanner-sign-in').querySelector('a');
+  if (window.location.hash === '#collections') signInLink.href = '/?return=collections#resident-sign-in';
+
+  async function historyPhoto(client, path, label) {
+    const { data } = await client.storage.from('collection-evidence').createSignedUrl(path, 300);
+    if (!data?.signedUrl) {
+      const unavailable = document.createElement('p');
+      unavailable.textContent = `${label} is currently unavailable.`;
+      return unavailable;
+    }
+    const image = document.createElement('img');
+    image.src = data.signedUrl;
+    image.alt = label;
+    image.loading = 'lazy';
+    image.referrerPolicy = 'no-referrer';
+    image.className = 'history-photo';
+    return image;
+  }
 
   if (historyButton && historyPanel) {
     historyButton.addEventListener('click', async () => {
@@ -36,17 +63,21 @@
 
       if (!historyPanel.hidden) {
         historyPanel.hidden = true;
+        historyButton.setAttribute('aria-expanded', 'false');
         historyPanel.replaceChildren();
         return;
       }
 
       historyPanel.hidden = false;
+      historyButton.setAttribute('aria-expanded', 'true');
       historyButton.disabled = true;
       historyPanel.textContent = 'Loading your collections...';
+      const version = sessionVersion;
 
       try {
         const client = await window.WatchtowerSupabase.getClient();
         const { data, error } = await client.rpc('resident_collection_history');
+        if (version !== sessionVersion) return;
         if (error) throw error;
 
         if (!accessToken || !Array.isArray(data)) {
@@ -65,8 +96,8 @@
 
           const title = document.createElement('h2');
           title.textContent = ['DRAFT', 'READY_TO_STAGE', 'open'].includes(bucket.status)
-            ? 'ACTIVE BUCKET'
-            : 'LOCKED BUCKET';
+            ? 'ACTIVE COLLECTION'
+            : 'LOCKED COLLECTION';
 
           const info = document.createElement('p');
           const offer = bucket.estimatedResidentDollars == null
@@ -83,6 +114,9 @@
           const date = document.createElement('p');
           date.className = 'notice';
           date.textContent = new Date(bucket.createdAt).toLocaleString();
+          const reference = document.createElement('p');
+          reference.className = 'notice';
+          reference.textContent = `Collection ${bucket.collectionId}`;
 
           const details = document.createElement('div');
           details.hidden = true;
@@ -92,7 +126,7 @@
           view.textContent = 'View bucket details';
 
           view.addEventListener('click', async () => {
-            if (!accessToken) return;
+            if (!accessToken || version !== sessionVersion) return;
 
             if (!details.hidden) {
               details.hidden = true;
@@ -110,11 +144,18 @@
                 'resident_collection_release_projection',
                 { p_collection_id: bucket.collectionId }
               );
+              if (version !== sessionVersion) return;
 
               if (detailError) throw detailError;
               if (!accessToken || !record) throw new Error('Collection unavailable.');
 
               details.replaceChildren();
+
+              if (record.finalStagingPhotoPath) {
+                const photo = await historyPhoto(client, record.finalStagingPhotoPath, 'Final bucket photo');
+                if (version !== sessionVersion) return;
+                details.append(photo);
+              }
 
               for (const item of record.items || []) {
                 const row = document.createElement('article');
@@ -124,47 +165,44 @@
                 description.textContent = item.summary || 'Recorded material';
                 row.append(description);
 
-                if (item.evidenceObjectPath) {
-                  const { data: photo } = await client.storage
-                    .from('collection-evidence')
-                    .createSignedUrl(item.evidenceObjectPath, 300);
-
-                  if (!accessToken) return;
-
-                  if (photo?.signedUrl) {
-                    const img = document.createElement('img');
-                    img.src = photo.signedUrl;
-                    img.alt = 'Collection material evidence';
-                    img.loading = 'lazy';
-                    img.style.width = '100%';
-                    img.style.borderRadius = '8px';
-                    img.style.marginTop = '10px';
-                    row.append(img);
-                  }
+                if (item.valuationStatus) {
+                  const estimate = document.createElement('p');
+                  estimate.textContent = item.estimatedResidentDollars == null
+                    ? 'Resident estimate unavailable'
+                    : `Estimated Resident amount: $${Number(item.estimatedResidentDollars).toFixed(2)}`;
+                  row.append(estimate);
+                }
+                for (const [index, path] of [item.evidenceObjectPath, item.additionalEvidenceObjectPath].entries()) {
+                  if (!path) continue;
+                  const photo = await historyPhoto(client, path, index === 0 ? 'Collection asset photo' : 'Additional asset view');
+                  if (version !== sessionVersion) return;
+                  row.append(photo);
                 }
 
                 details.append(row);
               }
 
               if (!(record.items || []).length) {
-                details.textContent = 'No materials recorded yet.';
+                const empty = document.createElement('p');
+                empty.textContent = 'No materials recorded yet.';
+                details.append(empty);
               }
 
               view.textContent = 'Close bucket details';
             } catch (error) {
-              details.textContent = error.message || 'Could not load inventory.';
+              if (version === sessionVersion) details.textContent = 'Could not load inventory.';
             } finally {
               view.disabled = false;
             }
           });
 
-          card.append(title, info, state, date, view, details);
+          card.append(title, info, state, date, reference, view, details);
           historyPanel.append(card);
         }
       } catch (error) {
-        historyPanel.textContent = error.message || 'Could not load collections.';
+        if (version === sessionVersion) historyPanel.textContent = 'Could not load collections.';
       } finally {
-        historyButton.disabled = false;
+        if (version === sessionVersion) historyButton.disabled = false;
       }
     });
   }
@@ -188,6 +226,7 @@
   }
 
   async function api(resource, body, method = 'POST') {
+    const version = sessionVersion;
     const response = await fetch(`/api/${resource}`, {
       method,
       headers: {
@@ -198,11 +237,12 @@
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     const data = await response.json().catch(() => ({}));
+    if (version !== sessionVersion) throw new Error('Your Resident session changed.');
     if (!response.ok) {
       const error = new Error(data.error?.message || 'Resident request failed.');
       error.status = response.status;
       error.code = data.error?.code;
-      if (response.status === 401) disableScanner('Your session expired. Sign in again before scanning.');
+      if (response.status === 401) disableScanner('Your session expired. Sign in again before scanning.', true);
       throw error;
     }
     return data;
@@ -210,9 +250,13 @@
 
   function clearPendingCapture() {
     imageBase64 = null;
+    additionalImageBase64 = null;
+    residentDescription = null;
+    supplementNext = false;
     captureId = null;
     analysisToken = null;
     analyzedOffer = null;
+    saveWithoutValuation = false;
     preview.removeAttribute('src');
     preview.style.display = 'none';
     video.style.display = 'block';
@@ -223,56 +267,75 @@
     requestPickup.hidden = true;
     requestPickup.disabled = false;
     retake.hidden = true;
+    addPhoto.hidden = true;
+    correctId.hidden = true;
     result.hidden = true;
     collectionPanel.hidden = !collection;
   }
 
-  function disableScanner(message) {
+  function disableScanner(message, signIn = false) {
+    sessionVersion += 1;
     stream?.getTracks().forEach((track) => track.stop());
     stream = undefined;
+    video.srcObject = null;
     accessToken = null;
     collection = null;
     clearPendingCapture();
     if (historyPanel) {
       historyPanel.hidden = true;
       historyPanel.replaceChildren();
+      historyButton.setAttribute('aria-expanded', 'false');
+      historyButton.disabled = true;
     }
+    $('driver-mode-link').hidden = true;
+    $('scanner-sign-in').hidden = !signIn;
     startCamera.disabled = true;
     capture.disabled = true;
+    upload.disabled = true;
     setStatus(message, true);
   }
 
   function setImage(base64) {
-    imageBase64 = base64;
-    captureId = crypto.randomUUID();
+    if (supplementNext && imageBase64) additionalImageBase64 = base64;
+    else {
+      imageBase64 = base64;
+      additionalImageBase64 = null;
+      residentDescription = null;
+      captureId = crypto.randomUUID();
+    }
+    supplementNext = false;
     analysisToken = null;
     analyzedOffer = null;
+    saveWithoutValuation = false;
     stageIdempotencyKey = null;
     pickupIdempotencyKey = crypto.randomUUID();
     preview.src = `data:image/jpeg;base64,${base64}`;
     preview.style.display = 'block';
     video.style.display = 'none';
     capture.disabled = true;
-    analyze.hidden = isLocked() || takingStagingPhoto;
+    analyze.hidden = true;
     analyze.disabled = false;
     saveItem.hidden = true;
     requestPickup.hidden = !canRequestPickup();
     requestPickup.disabled = false;
     retake.hidden = false;
+    addPhoto.hidden = true;
+    correctId.hidden = true;
     result.hidden = true;
     collectionPanel.hidden = false;
     if (takingStagingPhoto) {
-      setStatus('Final staging photo ready. Confirm the lock to send the bucket for review.');
+      renderCollection();
+      setStatus('Final staging photo ready. Confirm staging to send the collection for private review.');
     } else if (isLocked()) {
       setStatus(canRequestPickup() ? 'Pickup photo ready.' : 'This locked bucket is awaiting Operator review and funding.');
     } else {
-      setStatus('Photo ready. Analyze it to add materials to your Resident collection.');
+      void analyzePhoto();
     }
   }
 
   function renderAnalysis(data) {
     $('summary').textContent = data.summary;
-    $('estimate').textContent = `$${data.resident_offer.toFixed(2)}`;
+    $('estimate').textContent = data.resident_offer == null ? 'Unavailable' : `$${data.resident_offer.toFixed(2)}`;
     $('estimate-notice').textContent = data.estimate_notice || 'Estimated amount; final value is confirmed after inspection and weighing.';
     const items = $('items');
     items.replaceChildren();
@@ -285,6 +348,19 @@
     $('tip-card').hidden = !data.coaching_tip;
     $('safety-text').textContent = data.safety_warning;
     $('safety').hidden = !data.safety_warning;
+    const asset = data.identification;
+    const label = (value) => value.replaceAll('_', ' ');
+    const observed = asset ? [asset.manufacturer, asset.modelNumber, asset.visibleCondition, asset.completeness].filter(Boolean) : [];
+    $('asset-details').textContent = asset ? [
+      observed.length && `Observed: ${observed.join(' · ')}`,
+      data.items_seen.length && 'Material composition inferred from photos.',
+      `AI identification confidence: ${Math.round(asset.confidence * 100)}%`,
+    ].filter(Boolean).join(' ') : '';
+    $('asset-pathway').textContent = asset ? [
+      `Suggested recovery: ${label(asset.recoveryPathway)}.`, asset.recoveryReason,
+      asset.recoveryAlternatives?.length && `Alternatives: ${asset.recoveryAlternatives.map(label).join(', ')}.`,
+    ].filter(Boolean).join(' ') : '';
+    $('asset-evidence').textContent = asset?.evidenceRequired.length ? `Useful next evidence: ${asset.evidenceRequired.map(label).join(', ')}.` : '';
     collectionPanel.hidden = true;
     result.hidden = false;
   }
@@ -298,13 +374,14 @@
       ? 'LOCKED · historical bucket preserved'
       : locked
       ? 'LOCKED · awaiting Operator review and verified funding'
-      : 'OPEN · photos and scans accumulate here; only you can see and edit this bucket';
-    $('collection-offer').textContent = `Current bucket offer: $${Number(collection.estimatedResidentDollars || 0).toFixed(2)} · $40 minimum to lock${locked ? ' · final value follows inspection and weighing' : ''}`;
+      : 'OPEN · private collection inventory';
+    const amount = collection.estimatedResidentDollars == null ? 'Unavailable' : `$${Number(collection.estimatedResidentDollars).toFixed(2)}`;
+    $('collection-offer').textContent = `Estimated Resident offer: ${amount} · $40 minimum to stage`;
     const items = $('collection-items');
     items.replaceChildren();
     for (const entry of collection.items || []) {
       const row = document.createElement('p');
-      row.textContent = entry.summary;
+      row.textContent = entry.valuationStatus === 'unavailable' ? `${entry.summary} · valuation unavailable` : entry.summary;
       items.append(row);
     }
     const stage = $('stage-btn');
@@ -312,7 +389,7 @@
     stage.disabled = collection.meetsMinimumOffer !== true;
     stage.textContent = stage.disabled
       ? 'Add materials until the $40 Resident minimum is met'
-      : takingStagingPhoto && imageBase64 ? 'Confirm lock' : 'Lock this bucket';
+      : takingStagingPhoto && imageBase64 ? 'Confirm staging' : 'Stage my collection';
     startNewCollection.hidden = !locked;
     startNewCollection.disabled = false;
     requestPickup.hidden = !canRequestPickup() || !imageBase64;
@@ -326,43 +403,63 @@
     }
     busy = true;
     analyze.disabled = true;
+    analysisToken = null;
+    saveItem.hidden = true;
+    correctId.hidden = true;
+    addPhoto.hidden = true;
     startCamera.disabled = true;
     capture.disabled = true;
+    upload.disabled = true;
     retake.disabled = true;
     setStatus('Analyzing photo...');
     try {
-      const body = await api('scan', { captureId, imageBase64, mediaType: 'image/jpeg' });
+      const body = await api('scan', { captureId, imageBase64, additionalImageBase64, residentDescription, mediaType: 'image/jpeg' });
       if (typeof body.summary !== 'string'
         || !Array.isArray(body.items_seen)
-        || !Number.isFinite(body.resident_offer)
-        || body.resident_offer < 0
+        || (body.resident_offer !== null && (!Number.isFinite(body.resident_offer) || body.resident_offer < 0))
         || typeof body.analysis_token !== 'string') {
         throw new Error('The scanner returned an incomplete result. Try again.');
       }
       analysisToken = body.analysis_token;
       analyzedOffer = body.resident_offer;
+      saveWithoutValuation = collection.acceptsUnvaluedAssets === true && body.can_add_unvalued === true;
       renderAnalysis(body);
-      saveItem.hidden = false;
+      saveItem.hidden = !saveWithoutValuation && (body.can_add === false || !Number.isFinite(body.resident_offer));
       saveItem.disabled = false;
-      setStatus(`Offer: $${body.resident_offer.toFixed(2)}. Accept it to add this new material to your bucket.`);
+      saveItem.textContent = saveWithoutValuation ? 'Save to collection' : 'Accept offer and add item';
+      addPhoto.hidden = additionalImageBase64 != null;
+      correctId.hidden = false;
+      if (saveWithoutValuation) setStatus('Identification complete. You can save this asset while valuation is unavailable.');
+      else if (saveItem.hidden) setStatus('Identification complete. Inventory recording is currently unavailable.');
+      else setStatus(`Offer: $${body.resident_offer.toFixed(2)}. Accept it to add this asset to your collection.`);
     } catch (error) {
       setStatus(error.message || 'Analysis failed. Try again.', true);
+      if (accessToken && ['non_material_image', 'duplicate_photo'].includes(error.code)) {
+        correctId.hidden = false;
+        // A new view replaces a rejected or duplicate supplemental photo.
+        addPhoto.hidden = false;
+      }
+      analyze.hidden = !accessToken;
       analyze.disabled = false;
     } finally {
       busy = false;
       startCamera.disabled = !accessToken;
-      capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
+      upload.disabled = !accessToken;
+      capture.disabled = !accessToken || !stream || !video.videoWidth || !video.videoHeight;
       retake.disabled = false;
     }
   }
 
   async function saveAnalyzedItem() {
-    if (busy || !analysisToken || !imageBase64) return;
+    if (busy || !analysisToken || !imageBase64 || (!saveWithoutValuation && !Number.isFinite(analyzedOffer))) return;
     if (!hasEditableCollection()) {
       setStatus('Your Resident collection is unavailable. Refresh after signing in again.', true);
       return;
     }
-    if (!window.confirm(`Accept the $${analyzedOffer.toFixed(2)} offer for this scan? Confirm that you have added this new material to your physical bucket. It will then be recorded in your digital bucket.`)) return;
+    const unvalued = saveWithoutValuation;
+    const confirmation = unvalued ? 'Save this asset and its evidence to your private collection? Its valuation is unavailable.'
+      : `Accept the $${analyzedOffer.toFixed(2)} estimated offer and add this asset to your collection?`;
+    if (!window.confirm(confirmation)) return;
     busy = true;
     saveItem.disabled = true;
     try {
@@ -371,16 +468,27 @@
         collectionId: collection.collectionId,
         expectedVersion: collection.version,
         clientItemId: captureId,
-        acceptOffer: true,
+        ...(unvalued ? { confirmAsset: true } : { acceptOffer: true }),
         analysisToken,
         imageBase64,
+        additionalImageBase64,
       });
       renderCollection();
       clearPendingCapture();
       capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
-      setStatus(`Accepted and added. Your bucket offer is $${Number(collection.estimatedResidentDollars || 0).toFixed(2)}. Keep scanning new additions until the $40 minimum is reached.`);
+      setStatus(unvalued ? 'Asset saved. Its valuation is unavailable. You can scan your next asset.'
+        : `Asset added. The estimated collection offer is $${Number(collection.estimatedResidentDollars).toFixed(2)}.`);
     } catch (error) {
       setStatus(error.message || 'The analyzed item could not be saved.', true);
+      if (error.code === 'version_conflict' && accessToken) {
+        try {
+          collection = await api('resident?resource=collection', null, 'GET');
+          renderCollection();
+          setStatus('Your collection changed. Review the current collection before retrying the save.', true);
+        } catch {
+          setStatus('Your collection changed. Refresh to reload it before scanning again.', true);
+        }
+      }
       saveItem.disabled = false;
     } finally {
       busy = false;
@@ -492,19 +600,33 @@
   }
 
   startCamera.addEventListener('click', async () => {
+    if (!accessToken || !collection) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       setStatus('Camera access is not available in this browser.', true);
       return;
     }
     startCamera.disabled = true;
     setStatus('Requesting camera permission...');
+    const version = sessionVersion;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      const grantedStream = await navigator.mediaDevices.getUserMedia({ video: {
+        facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 },
+      }, audio: false });
+      if (version !== sessionVersion) {
+        grantedStream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      stream = grantedStream;
       video.srcObject = stream;
       await video.play();
+      if (version !== sessionVersion) return;
       capture.disabled = video.videoWidth <= 0 || video.videoHeight <= 0;
       setStatus(capture.disabled ? 'Waiting for camera preview...' : 'Camera ready.');
     } catch (error) {
+      if (version !== sessionVersion) return;
+      stream?.getTracks().forEach((track) => track.stop());
+      stream = undefined;
+      video.srcObject = null;
       startCamera.disabled = false;
       setStatus(`Camera unavailable: ${error.message || 'permission was not granted.'}`, true);
     }
@@ -522,10 +644,50 @@
     }
     try {
       setImage(window.WatchtowerScannerCamera.toJpeg(video));
-      renderCollection();
     } catch (error) {
       setStatus(error.message, true);
     }
+  });
+
+  upload.addEventListener('click', () => uploadPhoto.click());
+  uploadPhoto.addEventListener('change', async () => {
+    const file = uploadPhoto.files[0];
+    uploadPhoto.value = '';
+    if (!file || busy || !accessToken || !collection) return;
+    const version = sessionVersion;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 25 * 1024 * 1024) {
+      setStatus('Choose a JPEG, PNG, or WebP image under 25 MB.', true);
+      return;
+    }
+    try {
+      const image = await createImageBitmap(file);
+      try {
+        if (version === sessionVersion) setImage(window.WatchtowerScannerCamera.toJpeg(image));
+      } finally {
+        image.close();
+      }
+    } catch {
+      if (version === sessionVersion) setStatus('The selected file could not be opened as a photo.', true);
+    }
+  });
+
+  addPhoto.addEventListener('click', () => {
+    supplementNext = true;
+    result.hidden = true;
+    saveItem.hidden = true;
+    analysisToken = null;
+    video.style.display = 'block';
+    preview.style.display = 'none';
+    setStatus('Capture or upload an additional view of this same asset.');
+  });
+  correctId.addEventListener('click', () => {
+    const hint = window.prompt('What is this asset? Add a short description or visible model number.');
+    if (!hint?.trim()) return;
+    residentDescription = hint.trim().slice(0, 200);
+    analysisToken = null;
+    result.hidden = true;
+    saveItem.hidden = true;
+    void analyzePhoto();
   });
 
   analyze.addEventListener('click', analyzePhoto);
@@ -550,38 +712,44 @@
       const { data: { session }, error } = await client.auth.getSession();
       if (error) throw error;
       if (!session) {
-        disableScanner('Sign in to your Resident account before scanning.');
+        disableScanner('Sign in to your Resident account before scanning.', true);
         return;
       }
-      const { data: { user }, error: userError } = await client.auth.getUser();
-      if (userError || !user) {
-        disableScanner('Your session expired. Sign in again before scanning.');
-        return;
-      }
+      const version = sessionVersion;
+      const residentId = session.user.id;
       accessToken = session.access_token;
+      client.auth.onAuthStateChange((_event, updatedSession) => {
+        if (version !== sessionVersion) return;
+        if (!updatedSession?.access_token) {
+          disableScanner('Your session ended. Sign in again to scan.', true);
+        } else if (updatedSession.user?.id !== residentId) {
+          disableScanner('Your Resident account changed. Refresh before scanning.', true);
+        } else {
+          accessToken = updatedSession.access_token;
+        }
+      });
+      const { data: { user }, error: userError } = await client.auth.getUser(accessToken);
+      if (version !== sessionVersion) return;
+      if (userError || user?.id !== residentId) {
+        disableScanner('Your session expired. Sign in again before scanning.', true);
+        return;
+      }
       collection = await api('resident?resource=collection', null, 'GET');
       if (!collection?.collectionId || !Number.isInteger(collection.version) || !Array.isArray(collection.items)) {
         throw new Error('Resident collection response is invalid.');
       }
       renderCollection();
       startCamera.disabled = false;
+      upload.disabled = false;
       capture.disabled = true;
+      historyButton.disabled = false;
       setStatus('Ready. Scan materials into your private Resident collection.');
+      if (window.location.hash === '#collections') historyButton.click();
       const { data: driver, error: driverError } = await client.from('drivers')
         .select('verification_status').eq('user_id', user.id).maybeSingle();
-      if (!driverError) $('driver-mode-link').hidden = driver?.verification_status !== 'verified';
-      client.auth.onAuthStateChange((_event, updatedSession) => {
-        if (updatedSession?.user?.id && updatedSession.user.id !== user.id) {
-          disableScanner('Your Resident account changed. Refresh before scanning.');
-          return;
-        }
-        accessToken = updatedSession?.access_token || null;
-        startCamera.disabled = !accessToken;
-        capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
-        if (!accessToken) disableScanner('Your session ended. Sign in again to scan.');
-      });
+      if (version === sessionVersion && !driverError) $('driver-mode-link').hidden = driver?.verification_status !== 'verified';
     } catch (error) {
-      disableScanner(`Resident scanner could not initialize: ${error.message || 'configuration unavailable.'}`);
+      if (sessionVersion === 0) disableScanner(`Resident scanner could not initialize: ${error.message || 'configuration unavailable.'}`);
       console.error('Resident scanner initialization failed.', error);
     }
   })();

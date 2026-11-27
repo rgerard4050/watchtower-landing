@@ -38,7 +38,7 @@ async function invoke(options = {}) {
     ? options.resource
     : 'buyers';
   const res = createRes();
-  await handler({ method, query: resource === undefined ? {} : { resource }, body }, res);
+  await handler({ method, headers: options.headers, query: resource === undefined ? {} : { resource }, body }, res);
   return res;
 }
 
@@ -98,6 +98,35 @@ test('method and same-origin CORS posture are preserved', async () => {
   assert.equal(res.headers.allow, 'POST');
   assert.equal(res.headers['access-control-allow-origin'], undefined);
   assert.equal(res.body.error, 'Method not allowed.');
+});
+
+test('private recovery queue authorizes the bearer identity and never publishes locked rows', async () => {
+  const calls = installOperatorFetch([{ id: 'fixture', item_count: 16 }]);
+  assert.equal((await invoke({ resource: 'recovery', body: { access_token: 'body-token', action: 'list' } })).statusCode, 401);
+  assert.equal(calls.length, 0);
+  const allowed = await invoke({ resource: 'recovery', headers: { authorization: 'Bearer operator-token' }, body: { action: 'list' } });
+  assert.equal(allowed.statusCode, 200);
+  assert.equal(allowed.headers['cache-control'], 'no-store');
+  assert.equal(allowed.body.collections[0].item_count, 16);
+  assert.match(calls[2].url, /scan_collections\?status=eq\.STAGED_LOCKED/);
+  assert.equal(calls[2].options.method,'GET');
+});
+
+test('review audit records the authenticated Operator, without publishing or settling', async () => {
+  const calls = installOperatorFetch({ decision: 'hold' });
+  const collectionId = '00000000-0000-4000-8000-000000000001';
+  const requestId = '00000000-0000-4000-8000-000000000002';
+  const res = await invoke({
+    resource: 'recovery', headers: { authorization: 'Bearer operator-token' },
+    body: { action: 'record_review', collectionId, requestId, decision: 'hold', reason: 'Check label.', finalPhotoReviewed: false, operatorId: 'fake' },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(calls.length, 3);
+  assert.match(calls[2].url, /\/rpc\/operator_record_collection_review$/);
+  assert.deepEqual(JSON.parse(calls[2].options.body), {
+    p_operator_id: 'operator-1', p_collection_id: collectionId, p_request_id: requestId,
+    p_decision: 'hold', p_reason: 'Check label.', p_final_photo_reviewed: false,
+  });
 });
 
 test('invalid resource and malformed JSON return normalized errors before Supabase', async () => {

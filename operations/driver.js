@@ -1,5 +1,4 @@
-const { SUPABASE_URL, SUPABASE_ANON_KEY: SUPABASE_ANON } = window.WatchtowerRuntimeConfig;
-const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON) : null;
+const sb = window.watchtowerAuth;
 
 const STATUS_ASSIGNED = 'ASSIGNED';
 const STATUS_ACTIVE = 'ACTIVE';
