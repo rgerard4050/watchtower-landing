@@ -2,6 +2,7 @@ quarantine
 api/create-checkout/route.js
 api/scan-operator.js
 api/grade.js
+api/verify-pickup.js
 api/buyers.js
 api/listings.js
 api/offers.js

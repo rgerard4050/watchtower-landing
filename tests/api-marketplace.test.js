@@ -357,7 +357,7 @@ test('stale offer rejection remains 409 with a string error', async () => {
   assert.equal(res.body.code, 'OFFER_NOT_PENDING');
 });
 
-test('the recovery release packages seven handlers including private commercial inquiry intake', () => {
+test('the recovery release packages six handlers including private commercial inquiry intake', () => {
   const ignored = new Set(
     fs.readFileSync(path.join(repositoryRoot, '.vercelignore'), 'utf8')
       .split(/\r?\n/)
@@ -367,6 +367,7 @@ test('the recovery release packages seven handlers including private commercial 
     'api/create-checkout/route.js',
     'api/scan-operator.js',
     'api/grade.js',
+    'api/verify-pickup.js',
     'api/buyers.js',
     'api/listings.js',
     'api/offers.js',
@@ -402,7 +403,6 @@ test('the recovery release packages seven handlers including private commercial 
     'api/marketplace.js',
     'api/resident.js',
     'api/scan.js',
-    'api/verify-pickup.js',
   ]);
   assert.equal(ignored.has('api/compass.py'), false);
   assert.equal(fs.existsSync(path.join(repositoryRoot, 'api/compass.py')), true);
