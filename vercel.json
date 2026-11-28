@@ -4,12 +4,8 @@
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/app-rescue",
-      "destination": "/app-rescue.html"
-    },
-    {
       "source": "/agents",
-      "destination": "/agent-api.html"
+      "destination": "/agent-api"
     },
     {
       "source": "/api/v1/catalog",
