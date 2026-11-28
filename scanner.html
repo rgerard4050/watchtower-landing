@@ -46,12 +46,19 @@
       border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
     }
     video, #preview { width: 100%; height: 100%; object-fit: cover; }
-    #preview { display: none; }
+    #preview { position: absolute; inset: 0; }
     .reticle {
       position: absolute; inset: 18%; border: 1px dashed var(--green); border-radius: 8px;
       pointer-events: none;
     }
     .actions { display: grid; gap: 10px; }
+    .valuation-form { display: grid; gap: 12px; margin: 12px 0; }
+    .valuation-form label { display: grid; gap: 4px; }
+    .valuation-form input, .valuation-form select {
+      min-width: 0; padding: 10px; color: var(--text); background: var(--dark);
+      border: 1px solid var(--border); border-radius: 6px; font: inherit;
+    }
+    .valuation-weights { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     button {
       display: block; width: 100%; padding: 14px; border: 1px solid var(--green);
       border-radius: 8px; background: var(--panel); color: var(--green); cursor: pointer;
@@ -75,6 +82,9 @@
     .notice { font-size: 13px; }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
     .history-photo { display: block; width: 100%; max-width: 520px; border-radius: 8px; margin-top: 10px; }
+    .review-activity { margin-block: 16px; }
+    .review-activity a, .review-activity button { margin-inline-start: 12px; }
+    #collection-support-form { margin-block: 12px; }
   </style>
 </head>
 <body>
@@ -94,42 +104,54 @@
       <button id="collection-history-btn" type="button" aria-controls="collection-history" aria-expanded="false" disabled>MY COLLECTIONS</button>
       <div id="collection-history" hidden></div>
     </section>
-    <p class="intro">Photograph each asset once. When the estimated Resident offer reaches $40, keep scanning or photograph the complete collection and stage it for Operator review.</p>
-    <p class="notice">The estimate can change after the material is inspected and weighed.</p>
+    <p class="intro">Use your camera to document supported metals, electronics, circuit boards, and industrial components. Contact Watchtower about commercial surplus.</p>
+    <p class="notice">Saving records private inventory. Only approved Resident offers count toward the $40 staging minimum.</p>
 
     <div class="camera">
       <video id="webcam" autoplay playsinline muted aria-label="Live camera preview"></video>
-      <img id="preview" alt="Photo selected for material analysis">
+      <img id="preview" alt="Captured photo for review" hidden>
       <div class="reticle" aria-hidden="true"></div>
     </div>
-    <canvas id="snapshot" hidden></canvas>
 
     <div class="actions">
       <button id="start-camera-btn" type="button" disabled>Enable camera</button>
       <button id="capture-btn" type="button" disabled>Capture photo</button>
-      <button id="upload-btn" type="button" disabled>Upload photo</button>
-      <input id="upload-photo" type="file" accept="image/jpeg,image/png,image/webp" hidden>
       <button id="analyze-btn" type="button" hidden>Retry analysis</button>
       <button id="save-item-btn" type="button" hidden>Accept and add to collection</button>
       <button id="add-photo-btn" type="button" hidden>Add another photograph</button>
       <button id="correct-id-btn" type="button" hidden>Correct identification</button>
       <button id="request-pickup-btn" type="button" hidden>Request Driver pickup</button>
-      <button id="retake-btn" class="secondary" type="button" hidden>Choose another photo</button>
+      <button id="retake-btn" class="secondary" type="button" hidden>Discard and return to camera</button>
     </div>
     <p id="status" role="status" aria-live="polite">Checking your Resident sign-in...</p>
+    <button id="leave-review-btn" type="button" class="secondary" hidden>Return to ordinary scanning</button>
 
     <section id="collection-panel" class="card" hidden aria-labelledby="collection-title">
       <h2 id="collection-title">YOUR PRIVATE COLLECTION</h2>
       <p id="collection-status"></p>
+      <p id="collection-counts"></p>
+      <p id="collection-indicative"></p>
       <p id="collection-offer"></p>
+      <p id="collection-staging" class="notice"></p>
       <div id="collection-items"></div>
+      <div id="collection-activity" aria-label="Collection updates" hidden></div>
       <button id="stage-btn" type="button" hidden>Stage my collection</button>
+      <button id="add-staging-photo-btn" type="button" class="secondary" hidden>Add staging angle</button>
+      <button id="cancel-staging-btn" type="button" class="secondary" hidden>Return to scanning</button>
       <button id="new-collection-btn" type="button" hidden>Start a new collection</button>
-      <p class="notice">Locking preserves the inventory for private review. Publication requires separate Operator review and verified company funding.</p>
+      <p id="staging-preparation" class="notice" hidden>Choose a stable, weather-protected spot with safe access. Keep walkways clear and photograph only material you have permission to offer.</p>
       <details>
-        <summary>Prepare a collection for review</summary>
-        <p>Choose a stable, weather-protected spot with safe access. Separate restricted materials and keep walkways clear. Photograph the complete inventory and stage only material you have permission to offer.</p>
-        <p>Contact Watchtower about missing, damaged, withdrawn, or unsafe material in a locked collection. Keep the original photos for review. <a href="mailto:contact.watchtowerer@gmail.com?subject=Collection%20review">Email collection support</a></p>
+        <summary>Collection support</summary>
+        <form id="collection-support-form">
+          <label>What needs attention? <select id="collection-support-reason" required>
+            <option value="">Choose a reason</option><option value="missing">Missing material</option>
+            <option value="damaged">Damaged material</option><option value="withdrawn">Withdraw material</option>
+            <option value="unsafe">Safety concern</option><option value="other">Other collection issue</option>
+          </select></label>
+          <label>Item <select id="collection-support-item"></select></label>
+          <button type="submit">Request collection support</button>
+        </form>
+        <p id="collection-support-status" role="status"></p>
       </details>
     </section>
 
@@ -140,12 +162,42 @@
         <p id="asset-details"></p>
         <p id="asset-pathway"></p>
         <p id="asset-evidence"></p>
+        <p id="acquisition-status"></p>
+        <button id="acquisition-review-link" type="button" hidden>Request a handling review</button>
+        <p id="handling-review-status" role="status"></p>
         <div id="items" aria-label="Identified materials"></div>
       </article>
       <article class="card">
-        <h2>YOUR OFFER FOR THIS SCAN</h2>
+        <h2>YOUR CONFIRMED OFFER</h2>
         <p id="estimate"></p>
         <p id="estimate-notice" class="notice"></p>
+        <button id="check-approved-offer" class="secondary" type="button" hidden>Check for a confirmed offer</button>
+        <p id="approved-offer-details" aria-live="polite"></p>
+      </article>
+      <article class="card" id="valuation-card" hidden>
+        <h2>YOUR ESTIMATED OFFER</h2>
+        <p id="valuation-material" class="notice"></p>
+        <p id="valuation-availability" class="notice"></p>
+        <form id="valuation-form" class="valuation-form" hidden>
+          <label>Weight source
+            <select id="valuation-basis">
+              <option value="resident_estimate">My estimated range</option>
+              <option value="resident_scale">My scale reading</option>
+            </select>
+          </label>
+          <div class="valuation-weights">
+            <label>Low weight (lb) <input id="valuation-weight-low" type="number" min=".01" max="10000" step="any" inputmode="decimal" required></label>
+            <label id="valuation-weight-high-label">High weight (lb) <input id="valuation-weight-high" type="number" min=".01" max="10000" step="any" inputmode="decimal" required></label>
+          </div>
+          <label>Weight method or evidence (optional)
+            <input id="valuation-weight-evidence" type="text" maxlength="160" placeholder="Scale reading or dimensions used">
+          </label>
+          <label>Estimated non-payable material (%)
+            <input id="valuation-contamination" type="number" min="0" max="99.99" step="any" inputmode="decimal" required>
+          </label>
+          <button type="submit" id="calculate-valuation">Calculate indicative estimate</button>
+        </form>
+        <div id="valuation-result" aria-live="polite"></div>
       </article>
       <article class="card" id="tip-card" hidden>
         <h2>PREPARATION TIP</h2>
@@ -158,6 +210,7 @@
     </section>
   </main>
   <script src="/scanner-camera.js"></script>
+  <script src="/resident-activity.js"></script>
   <script src="/resident-scanner.js"></script>
 </body>
 </html>

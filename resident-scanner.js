@@ -4,8 +4,6 @@
   const preview = $('preview');
   const startCamera = $('start-camera-btn');
   const capture = $('capture-btn');
-  const upload = $('upload-btn');
-  const uploadPhoto = $('upload-photo');
   const addPhoto = $('add-photo-btn');
   const correctId = $('correct-id-btn');
   const analyze = $('analyze-btn');
@@ -18,20 +16,37 @@
   const collectionPanel = $('collection-panel');
   let accessToken;
   let stream;
+  let cameraAttempt = 0;
+  let openingCamera = false;
+  let previewCheck;
+  let frameReady = false;
+  let pendingCapture;
+  let activeAnalysis;
+  let activeValuation;
   let imageBase64;
   let additionalImageBase64;
   let residentDescription;
   let supplementNext = false;
   let captureId;
+  let captureProof;
+  let additionalCaptureProof;
   let analysisToken;
   let analyzedOffer;
   let saveWithoutValuation = false;
+  let handlingToken = null;
+  let capturedAsset = null;
   let collection;
   let stageIdempotencyKey;
   let takingStagingPhoto = false;
+  let stagingPhotos = [];
+  const addStagingPhoto = $('add-staging-photo-btn');
+  const cancelStaging = $('cancel-staging-btn');
   let pickupIdempotencyKey;
   let busy = false;
   let sessionVersion = 0;
+  let reviewTarget;
+  let collectionActivityRevision = 0;
+  const leaveReview = $('leave-review-btn');
 
   const historyButton = $('collection-history-btn');
   const historyPanel = $('collection-history');
@@ -107,9 +122,9 @@
           info.textContent = `${offer} | ${bucket.itemCount} items`;
 
           const state = document.createElement('p');
-          state.textContent = bucket.status === 'STAGED_LOCKED'
-            ? 'Locked - awaiting review and funding'
-            : bucket.status;
+          state.textContent = ['STAGED_LOCKED', 'staged'].includes(bucket.status)
+            ? 'Locked · awaiting review' : (bucket.meetsMinimumOffer ?? bucket.estimatedResidentDollars >= 40)
+              ? 'Open · eligible for review' : 'Open · valuation pending';
 
           const date = document.createElement('p');
           date.className = 'notice';
@@ -162,15 +177,23 @@
                 row.className = 'card';
 
                 const description = document.createElement('p');
-                description.textContent = item.summary || 'Recorded material';
+                description.textContent = publicDescription(item.summary);
                 row.append(description);
 
                 if (item.valuationStatus) {
                   const estimate = document.createElement('p');
                   estimate.textContent = item.estimatedResidentDollars == null
-                    ? 'Resident estimate unavailable'
-                    : `Estimated Resident amount: $${Number(item.estimatedResidentDollars).toFixed(2)}`;
+                    ? 'Valuation pending'
+                    : `Your estimated offer: $${Number(item.estimatedResidentDollars).toFixed(2)}`;
                   row.append(estimate);
+                }
+                const historicalEstimate = item.identification?.indicativeValuation;
+                if (historicalEstimate) {
+                  const note = document.createElement('p');
+                  if (Number.isFinite(historicalEstimate.residentLowUsd) && Number.isFinite(historicalEstimate.residentHighUsd)) {
+                    note.textContent = `Indicative Resident estimate at capture: ${dollarRange(historicalEstimate.residentLowUsd, historicalEstimate.residentHighUsd)}`;
+                    row.append(note);
+                  }
                 }
                 for (const [index, path] of [item.evidenceObjectPath, item.additionalEvidenceObjectPath].entries()) {
                   if (!path) continue;
@@ -187,6 +210,10 @@
                 empty.textContent = 'No materials recorded yet.';
                 details.append(empty);
               }
+              if (bucket.collectionId !== collection?.collectionId) addHistorySupport(details, bucket.collectionId, record.items || []);
+              const updates = document.createElement('div');
+              details.append(updates);
+              void loadReviewActivity(bucket.collectionId, updates, true);
 
               view.textContent = 'Close bucket details';
             } catch (error) {
@@ -225,10 +252,11 @@
     status.classList.toggle('error', isError);
   }
 
-  async function api(resource, body, method = 'POST') {
+  async function api(resource, body, method = 'POST', signal) {
     const version = sessionVersion;
     const response = await fetch(`/api/${resource}`, {
       method,
+      signal,
       headers: {
         Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',
@@ -237,6 +265,7 @@
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     const data = await response.json().catch(() => ({}));
+    signal?.throwIfAborted();
     if (version !== sessionVersion) throw new Error('Your Resident session changed.');
     if (!response.ok) {
       const error = new Error(data.error?.message || 'Resident request failed.');
@@ -248,18 +277,98 @@
     return data;
   }
 
+  function clearAnalysis() {
+    activeAnalysis?.abort();
+    activeAnalysis = null;
+    activeValuation?.abort();
+    activeValuation = null;
+    analysisToken = analyzedOffer = handlingToken = capturedAsset = null;
+    saveWithoutValuation = false;
+    $('valuation-card').hidden = true;
+    $('acquisition-review-link').hidden = true;
+    delete $('acquisition-review-link').dataset.requestId;
+    $('valuation-form').reset();
+    $('check-approved-offer').hidden = true;
+    $('check-approved-offer').disabled = $('calculate-valuation').disabled = false;
+    result.hidden = analyze.hidden = saveItem.hidden = addPhoto.hidden = correctId.hidden = true;
+    for (const id of ['summary', 'estimate', 'estimate-notice', 'items', 'tip', 'safety-text', 'asset-details', 'asset-pathway', 'asset-evidence', 'acquisition-status',
+      'valuation-result', 'approved-offer-details', 'handling-review-status']) {
+      $(id).replaceChildren();
+    }
+  }
+
+  function hasPlayableFrame() {
+    const track = stream?.getVideoTracks()[0];
+    return track?.readyState === 'live' && track.enabled && !track.muted && video.srcObject === stream
+      && !video.paused && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+  }
+
+  function syncCamera() {
+    capture.disabled = !accessToken || (!reviewTarget && !hasEditableCollection() && !canRequestPickup()) || !preview.hidden
+      || !frameReady || !hasPlayableFrame() || busy || Boolean(pendingCapture);
+    startCamera.disabled = !accessToken || !collection || !preview.hidden || busy || openingCamera || frameReady || Boolean(pendingCapture);
+    startCamera.textContent = stream ? 'Restart camera' : 'Enable camera';
+  }
+
+  function cancelPreviewCheck() {
+    previewCheck?.abort();
+    previewCheck = null;
+    frameReady = false;
+  }
+
+  function stopCamera() {
+    cameraAttempt += 1;
+    openingCamera = false;
+    cancelPreviewCheck();
+    const previous = stream;
+    stream = null;
+    video.srcObject = null;
+    previous?.getTracks().forEach((track) => track.stop());
+  }
+
+  async function showLiveCamera(message = 'Capture the next asset.') {
+    preview.hidden = true;
+    preview.removeAttribute('src');
+    cancelPreviewCheck();
+    syncCamera();
+    if (!stream) {
+      setStatus(`${message} Enable the camera to continue.`);
+      return;
+    }
+    const check = new AbortController();
+    previewCheck = check;
+    setStatus('Waiting for a live camera frame...');
+    try {
+      await window.WatchtowerScannerCamera.waitForFrame(video, hasPlayableFrame, check.signal);
+      if (previewCheck !== check) return;
+      frameReady = hasPlayableFrame();
+      if (!frameReady) throw new Error('No usable live camera frame.');
+      setStatus(message);
+    } catch (error) {
+      if (previewCheck !== check) return;
+      frameReady = false;
+      setStatus(`${error.message} Restart the camera to try again.`, true);
+    } finally {
+      if (previewCheck === check) {
+        previewCheck = null;
+        syncCamera();
+      }
+    }
+  }
+
   function clearPendingCapture() {
+    pendingCapture?.abort();
+    pendingCapture = null;
+    clearAnalysis();
+    cancelPreviewCheck();
     imageBase64 = null;
     additionalImageBase64 = null;
     residentDescription = null;
     supplementNext = false;
     captureId = null;
-    analysisToken = null;
-    analyzedOffer = null;
-    saveWithoutValuation = false;
+    captureProof = additionalCaptureProof = stageIdempotencyKey = pickupIdempotencyKey = null;
     preview.removeAttribute('src');
-    preview.style.display = 'none';
-    video.style.display = 'block';
+    preview.hidden = true;
     analyze.hidden = true;
     analyze.disabled = false;
     saveItem.hidden = true;
@@ -275,11 +384,15 @@
 
   function disableScanner(message, signIn = false) {
     sessionVersion += 1;
-    stream?.getTracks().forEach((track) => track.stop());
-    stream = undefined;
-    video.srcObject = null;
+    stopCamera();
     accessToken = null;
     collection = null;
+    takingStagingPhoto = false;
+    stagingPhotos = [];
+    reviewTarget = null;
+    leaveReview.hidden = true;
+    $('collection-activity').replaceChildren();
+    $('collection-activity').hidden = true;
     clearPendingCapture();
     if (historyPanel) {
       historyPanel.hidden = true;
@@ -291,28 +404,30 @@
     $('scanner-sign-in').hidden = !signIn;
     startCamera.disabled = true;
     capture.disabled = true;
-    upload.disabled = true;
     setStatus(message, true);
   }
 
-  function setImage(base64) {
-    if (supplementNext && imageBase64) additionalImageBase64 = base64;
+  function setImage(base64, proof) {
+    if (supplementNext && imageBase64) {
+      additionalImageBase64 = base64;
+      additionalCaptureProof = proof.token;
+    }
     else {
       imageBase64 = base64;
       additionalImageBase64 = null;
       residentDescription = null;
-      captureId = crypto.randomUUID();
+      additionalCaptureProof = null;
+      captureId = proof?.captureId || crypto.randomUUID();
+      captureProof = proof?.token || null;
     }
     supplementNext = false;
-    analysisToken = null;
-    analyzedOffer = null;
-    saveWithoutValuation = false;
+    clearAnalysis();
     stageIdempotencyKey = null;
     pickupIdempotencyKey = crypto.randomUUID();
     preview.src = `data:image/jpeg;base64,${base64}`;
-    preview.style.display = 'block';
-    video.style.display = 'none';
-    capture.disabled = true;
+    cancelPreviewCheck();
+    preview.hidden = false;
+    syncCamera();
     analyze.hidden = true;
     analyze.disabled = false;
     saveItem.hidden = true;
@@ -323,9 +438,13 @@
     correctId.hidden = true;
     result.hidden = true;
     collectionPanel.hidden = false;
-    if (takingStagingPhoto) {
+    if (reviewTarget) {
+      void attachReviewPhoto();
+    } else if (takingStagingPhoto) {
       renderCollection();
-      setStatus('Final staging photo ready. Confirm staging to send the collection for private review.');
+      setStatus(collection?.stagingVerificationEnabled
+        ? 'Photo ready. Add another angle if any item is obscured, or verify the staging photos.'
+        : 'Final staging photo ready. Confirm staging to send the collection for private review.');
     } else if (isLocked()) {
       setStatus(canRequestPickup() ? 'Pickup photo ready.' : 'This locked bucket is awaiting Operator review and funding.');
     } else {
@@ -334,9 +453,9 @@
   }
 
   function renderAnalysis(data) {
-    $('summary').textContent = data.summary;
-    $('estimate').textContent = data.resident_offer == null ? 'Unavailable' : `$${data.resident_offer.toFixed(2)}`;
-    $('estimate-notice').textContent = data.estimate_notice || 'Estimated amount; final value is confirmed after inspection and weighing.';
+    $('summary').textContent = publicDescription(data.summary);
+    $('estimate').textContent = data.resident_offer == null ? 'Valuation pending' : `$${data.resident_offer.toFixed(2)}`;
+    $('estimate-notice').textContent = data.can_add_unvalued ? 'Watchtower will confirm your offer after review.' : '';
     const items = $('items');
     items.replaceChildren();
     for (const label of data.items_seen) {
@@ -354,16 +473,95 @@
     $('asset-details').textContent = asset ? [
       observed.length && `Observed: ${observed.join(' · ')}`,
       data.items_seen.length && 'Material composition inferred from photos.',
-      `AI identification confidence: ${Math.round(asset.confidence * 100)}%`,
     ].filter(Boolean).join(' ') : '';
-    $('asset-pathway').textContent = asset ? [
-      `Suggested recovery: ${label(asset.recoveryPathway)}.`, asset.recoveryReason,
-      asset.recoveryAlternatives?.length && `Alternatives: ${asset.recoveryAlternatives.map(label).join(', ')}.`,
-    ].filter(Boolean).join(' ') : '';
-    $('asset-evidence').textContent = asset?.evidenceRequired.length ? `Useful next evidence: ${asset.evidenceRequired.map(label).join(', ')}.` : '';
+    $('asset-evidence').textContent = asset?.evidenceRequired?.length ? `Additional information needed: ${asset.evidenceRequired.map(label).join(', ')}.` : '';
+    $('acquisition-status').textContent = handlingToken
+      ? 'This item requires specialist handling. Watchtower will review it.' : data.acquisition?.message || '';
+    $('acquisition-review-link').hidden = !handlingToken || Boolean(data.reviewId);
+    if (data.reviewId) $('handling-review-status').textContent = 'Review started. Follow updates from your Resident dashboard.';
+    else if (data.reviewUnavailable) $('handling-review-status').textContent = 'Automatic review is temporarily unavailable.';
+    $('check-approved-offer').hidden = data.can_add_unvalued !== true;
+    renderValuationOptions(data.valuationOptions);
     collectionPanel.hidden = true;
     result.hidden = false;
   }
+
+  function dollarRange(low, high) {
+    const format = (value) => `$${value.toFixed(2)}`;
+    return low === high ? format(low) : `${format(low)}–${format(high)}`;
+  }
+
+  function renderValuationOptions(options) {
+    if (!options) return;
+    $('valuation-card').hidden = false;
+    $('valuation-material').textContent = options.materialLabel ? `Material category: ${options.materialLabel}` : '';
+    $('valuation-form').hidden = options.estimateAvailable !== true;
+    $('valuation-weight-high-label').hidden = false;
+    $('valuation-weight-high').required = true;
+    $('valuation-availability').textContent = options.estimateAvailable
+      ? 'Enter a weight range or scale reading to see an estimate.' : 'Valuation pending';
+  }
+
+  function valuationDetails(target, valuation) {
+    target.replaceChildren();
+    const line = (value) => {
+      const element = document.createElement('p');
+      element.textContent = value;
+      target.append(element);
+    };
+    const indicative = valuation.kind === 'indicative_market';
+    line(`${indicative ? 'Your estimated offer' : 'Your confirmed offer'} ${dollarRange(valuation.residentLowUsd, valuation.residentHighUsd)}`);
+    line(`Valid until ${new Date(valuation.expiresAt).toLocaleString()}`);
+    if (indicative) line('Reference only. Excluded from the $40 threshold.');
+  }
+
+  async function requestValuation(action, fields = {}) {
+    if (!analysisToken || activeAnalysis || activeValuation || busy || preview.hidden) return;
+    const op = new AbortController();
+    activeValuation = op;
+    const nextOffer = action === 'approved_offer';
+    const target = $(nextOffer ? 'approved-offer-details' : 'valuation-result');
+    $('check-approved-offer').disabled = $('calculate-valuation').disabled = saveItem.disabled = true;
+    target.textContent = nextOffer ? 'Checking the approved offer...' : 'Calculating from the current reference rate...';
+    try {
+      const result = await api('scan', { action, collectionId: collection.collectionId, captureId, analysisToken, ...fields }, 'POST', op.signal);
+      if (activeValuation !== op || result.captureId !== captureId) return;
+      analysisToken = result.analysis_token;
+      valuationDetails(target, result.valuation);
+      if (nextOffer) {
+        analyzedOffer = result.resident_offer;
+        saveWithoutValuation = false;
+        saveItem.hidden = false;
+        saveItem.textContent = 'Accept approved offer and add item';
+        $('estimate').textContent = dollarRange(analyzedOffer, analyzedOffer);
+        $('estimate-notice').textContent = 'The approved amount can count toward the $40 threshold while the quote is valid.';
+      }
+    } catch (error) {
+      if (activeValuation === op) target.textContent = error.message;
+    } finally {
+      if (activeValuation === op) {
+        activeValuation = null;
+        $('check-approved-offer').disabled = $('calculate-valuation').disabled = saveItem.disabled = false;
+      }
+    }
+  }
+
+  $('valuation-basis').addEventListener('change', () => {
+    const estimate = $('valuation-basis').value === 'resident_estimate';
+    $('valuation-weight-high-label').hidden = !estimate;
+    $('valuation-weight-high').required = estimate;
+  });
+  $('valuation-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const weightBasis = $('valuation-basis').value;
+    const weightLowLb = $('valuation-weight-low').valueAsNumber;
+    void requestValuation('estimate', {
+      weightBasis, weightLowLb, weightHighLb: weightBasis === 'resident_scale' ? weightLowLb : $('valuation-weight-high').valueAsNumber,
+      weightEvidence: $('valuation-weight-evidence').value,
+      nonPayablePercent: $('valuation-contamination').valueAsNumber,
+    });
+  });
+  $('check-approved-offer').addEventListener('click', () => void requestValuation('approved_offer'));
 
   function renderCollection() {
     if (!collection) return;
@@ -376,65 +574,217 @@
       ? 'LOCKED · awaiting Operator review and verified funding'
       : 'OPEN · private collection inventory';
     const amount = collection.estimatedResidentDollars == null ? 'Unavailable' : `$${Number(collection.estimatedResidentDollars).toFixed(2)}`;
-    $('collection-offer').textContent = `Estimated Resident offer: ${amount} · $40 minimum to stage`;
+    const approved = collection.approvedAssetCount ?? collection.items?.filter((item) => item.valuationStatus === 'approved').length ?? 0;
+    const awaiting = collection.awaitingValuationCount ?? Math.max(0, collection.itemCount - approved);
+    $('collection-counts').textContent = `${collection.itemCount} total · ${awaiting} awaiting valuation · ${approved} approved`;
+    const market = collection.indicativeResidentEstimate;
+    $('collection-indicative').textContent = market
+      ? `Indicative Resident estimate: ${dollarRange(market.lowUsd, market.highUsd)} across ${market.assetCount} priced asset(s)`
+      : 'Indicative Resident estimate: Unavailable';
+    $('collection-offer').textContent = `${locked ? 'Locked Resident estimate' : 'Approved estimated Resident offer'}: ${amount}`;
+    $('collection-staging').textContent = locked ? 'Staging eligibility: Collection locked.'
+      : meetsMinimum ? 'Staging eligibility: Eligible for private review.'
+      : awaiting > 0 ? 'Staging eligibility: Waiting for approved valuation. Additional unvalued items will not count.'
+        : approved > 0 ? 'Staging eligibility: Approved offer is below $40.'
+          : 'Staging eligibility: Requires at least $40 in approved Resident value.';
     const items = $('collection-items');
     items.replaceChildren();
+    const supportItem = $('collection-support-item');
+    const selected = supportItem.value;
+    supportItem.replaceChildren(new Option('Entire collection', ''));
     for (const entry of collection.items || []) {
       const row = document.createElement('p');
-      row.textContent = entry.valuationStatus === 'unavailable' ? `${entry.summary} · valuation unavailable` : entry.summary;
+      const title = publicDescription(entry.summary);
+      row.textContent = entry.valuationStatus === 'unavailable' ? `${title} · valuation pending` : title;
       items.append(row);
+      if (entry.id) supportItem.add(new Option(title, entry.id));
     }
+    if (Array.from(supportItem.options).some((option) => option.value === selected)) supportItem.value = selected;
     const stage = $('stage-btn');
     stage.hidden = locked || collection.itemCount === 0;
     stage.disabled = collection.meetsMinimumOffer !== true;
+    $('staging-preparation').hidden = stage.hidden || stage.disabled;
     stage.textContent = stage.disabled
-      ? 'Add materials until the $40 Resident minimum is met'
-      : takingStagingPhoto && imageBase64 ? 'Confirm staging' : 'Stage my collection';
+      ? 'Staging unavailable'
+      : takingStagingPhoto && imageBase64 ? (collection.stagingVerificationEnabled ? 'Verify staging photos' : 'Confirm staging') : 'Stage my collection';
+    addStagingPhoto.hidden = !collection.stagingVerificationEnabled || !takingStagingPhoto || !imageBase64 || stagingPhotos.length >= 3;
+    cancelStaging.hidden = !takingStagingPhoto;
     startNewCollection.hidden = !locked;
     startNewCollection.disabled = false;
     requestPickup.hidden = !canRequestPickup() || !imageBase64;
   }
 
+  const requestStatus = { submitted: 'Submitted', in_review: 'In review', resolved: 'Resolved' };
+
+  async function loadReviewActivity(id, root, historical = false) {
+    const version = sessionVersion;
+    const request = historical ? null : ++collectionActivityRevision;
+    const view = window.WatchtowerResidentActivity;
+    const current = () => version === sessionVersion && root.isConnected
+      && (historical || (request === collectionActivityRevision && collection?.collectionId === id));
+    try {
+      const data = await view.request(accessToken, `&collectionId=${encodeURIComponent(id)}`);
+      if (!current() || !data.enabled) return;
+      root.hidden = !data.activity.length;
+      view.render(root, data.activity, accessToken, () => loadReviewActivity(id, root, historical));
+    } catch { /* Keep the active camera available while the separate activity read is retried. */ }
+  }
+
+  function exitReviewMode() {
+    reviewTarget = null;
+    leaveReview.hidden = true;
+    analyze.textContent = 'Retry analysis';
+    const url = new URL(location.href);
+    url.searchParams.delete('review');
+    url.searchParams.delete('collection');
+    history.replaceState(null, '', url);
+  }
+
+  async function attachReviewPhoto() {
+    if (!reviewTarget || busy || !imageBase64 || !captureProof) return;
+    const version = sessionVersion;
+    const target = reviewTarget;
+    busy = true;
+    analyze.disabled = true;
+    retake.disabled = true;
+    leaveReview.disabled = true;
+    try {
+      await api('scan', { action: 'attach_review_capture', ...target, captureProof, imageBase64 });
+      if (version !== sessionVersion) return;
+      exitReviewMode();
+      clearPendingCapture();
+      void showLiveCamera('Photo received. You can scan another asset while Watchtower reviews it.');
+      void loadReviewActivity(collection.collectionId, $('collection-activity'));
+    } catch (error) {
+      if (version !== sessionVersion) return;
+      analyze.hidden = false;
+      analyze.textContent = 'Retry sending photo';
+      setStatus(error.message, true);
+    } finally {
+      busy = false;
+      analyze.disabled = retake.disabled = leaveReview.disabled = false;
+      syncCamera();
+    }
+  }
+  function publicDescription(value) {
+    return typeof value === 'string' && value && !/https?:|\b(?:trademark|boardsort|rockaway|cmc recycling|buyer|purchasing|gross|margin|trade grade|processing costs?|yard acceptance)\b/i.test(value)
+      ? value : 'Recorded material';
+  }
+
+  async function submitInternalRequest(button, feedback, fields, historyId = null) {
+    const current = historyId ?? collection?.collectionId;
+    if (!accessToken || !current || button.disabled) return;
+    const version = sessionVersion;
+    const requestId = button.dataset.requestId || crypto.randomUUID();
+    button.dataset.requestId = requestId;
+    button.disabled = true;
+    feedback.textContent = 'Sending request...';
+    const sameView = () => sessionVersion === version && (historyId ? feedback.isConnected : collection?.collectionId === current)
+      && (fields.kind !== 'handling_review' || handlingToken === fields.handlingToken);
+    try {
+      const { request } = await api('resident?resource=requests', { ...fields, collectionId: current, requestId });
+      if (!sameView()) return;
+      feedback.textContent = `${requestStatus[request.status] || 'Submitted'} · request ${request.id.slice(0, 8)}`;
+      delete button.dataset.requestId;
+      if (!historyId) void loadReviewActivity(current, $('collection-activity'));
+    } catch (error) {
+      if (sameView()) feedback.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  const supportForm = $('collection-support-form');
+  function addHistorySupport(root, collectionId, items) {
+    const form = supportForm.cloneNode(true);
+    const [reason, subject] = form.querySelectorAll('select');
+    const button = form.querySelector('button');
+    form.removeAttribute('id');
+    for (const node of form.querySelectorAll('[id]')) node.removeAttribute('id');
+    reason.value = '';
+    subject.replaceChildren(new Option('Entire collection', ''));
+    for (const item of items) if (item.id) subject.add(new Option(publicDescription(item.summary), item.id));
+    const feedback = document.createElement('p');
+    feedback.setAttribute('role', 'status');
+    form.addEventListener('change', () => { delete button.dataset.requestId; });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void submitInternalRequest(button, feedback, { kind: 'collection_support', reason: reason.value, itemId: subject.value || null }, collectionId);
+    });
+    root.append(form, feedback);
+    void loadSupportStatus(collectionId, feedback, true);
+  }
+  supportForm.addEventListener('change', () => { delete supportForm.querySelector('button').dataset.requestId; });
+  supportForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void submitInternalRequest(supportForm.querySelector('button'), $('collection-support-status'), {
+      kind: 'collection_support', reason: $('collection-support-reason').value, itemId: $('collection-support-item').value || null,
+    });
+  });
+  async function loadSupportStatus(id, feedback, historical = false) {
+    const version = sessionVersion;
+    const sameView = () => sessionVersion === version && (historical ? feedback.isConnected : collection?.collectionId === id);
+    try {
+      const { requests } = await api(`resident?resource=requests&collectionId=${encodeURIComponent(id)}`, null, 'GET');
+      if (sameView()) feedback.textContent = requests.map((request) => `${request.kind === 'handling_review' ? 'Handling review' : 'Collection support'} · ${requestStatus[request.status]} · ${request.id.slice(0, 8)}`).join(' | ');
+    } catch (error) {
+      if (sameView()) feedback.textContent = error.message;
+    }
+  }
+  supportForm.closest('details').addEventListener('toggle', (event) => {
+    if (event.currentTarget.open && accessToken && collection?.collectionId) {
+      void loadSupportStatus(collection.collectionId, $('collection-support-status'));
+    }
+  });
+  $('acquisition-review-link').addEventListener('click', () => {
+    if (!handlingToken || !imageBase64 || preview.hidden) return;
+    void submitInternalRequest($('acquisition-review-link'), $('handling-review-status'), {
+      kind: 'handling_review', handlingToken, imageBase64, additionalImageBase64,
+    });
+  });
+
   async function analyzePhoto() {
-    if (busy || !accessToken || !imageBase64 || !captureId || isLocked() || takingStagingPhoto) return;
+    if (busy || activeAnalysis || preview.hidden || !accessToken || !imageBase64 || !captureId || isLocked() || takingStagingPhoto) return;
     if (!hasEditableCollection()) {
       setStatus('Your Resident collection is unavailable. Refresh after signing in again.', true);
       return;
     }
-    busy = true;
-    analyze.disabled = true;
-    analysisToken = null;
-    saveItem.hidden = true;
-    correctId.hidden = true;
-    addPhoto.hidden = true;
-    startCamera.disabled = true;
-    capture.disabled = true;
-    upload.disabled = true;
-    retake.disabled = true;
+    clearAnalysis();
+    const operation = new AbortController();
+    activeAnalysis = operation;
     setStatus('Analyzing photo...');
     try {
-      const body = await api('scan', { captureId, imageBase64, additionalImageBase64, residentDescription, mediaType: 'image/jpeg' });
-      if (typeof body.summary !== 'string'
+      const body = await api('scan', {
+        collectionId: collection.collectionId, captureId, captureProof, additionalCaptureProof,
+        imageBase64, additionalImageBase64, residentDescription, mediaType: 'image/jpeg',
+      }, 'POST', operation.signal);
+      if (activeAnalysis !== operation) return;
+      if (body.captureId !== captureId || typeof body.summary !== 'string'
         || !Array.isArray(body.items_seen)
         || (body.resident_offer !== null && (!Number.isFinite(body.resident_offer) || body.resident_offer < 0))
-        || typeof body.analysis_token !== 'string') {
+        || (body.analysis_token !== null && typeof body.analysis_token !== 'string')
+        || (body.can_add_unvalued === true && typeof body.analysis_token !== 'string')) {
         throw new Error('The scanner returned an incomplete result. Try again.');
       }
       analysisToken = body.analysis_token;
+      handlingToken = typeof body.handling_token === 'string' ? body.handling_token : null;
+      capturedAsset = body.identification || { objectName: body.summary };
       analyzedOffer = body.resident_offer;
       saveWithoutValuation = collection.acceptsUnvaluedAssets === true && body.can_add_unvalued === true;
       renderAnalysis(body);
+      if (body.reviewId) void loadReviewActivity(collection.collectionId, $('collection-activity'));
       saveItem.hidden = !saveWithoutValuation && (body.can_add === false || !Number.isFinite(body.resident_offer));
       saveItem.disabled = false;
       saveItem.textContent = saveWithoutValuation ? 'Save to collection' : 'Accept offer and add item';
       addPhoto.hidden = additionalImageBase64 != null;
       correctId.hidden = false;
       if (saveWithoutValuation) setStatus('Identification complete. You can save this asset while valuation is unavailable.');
-      else if (saveItem.hidden) setStatus('Identification complete. Inventory recording is currently unavailable.');
+      else if (saveItem.hidden) setStatus(body.acquisition?.message || 'Identification complete. Inventory recording is currently unavailable.');
       else setStatus(`Offer: $${body.resident_offer.toFixed(2)}. Accept it to add this asset to your collection.`);
     } catch (error) {
+      if (activeAnalysis !== operation) return;
       setStatus(error.message || 'Analysis failed. Try again.', true);
-      if (accessToken && ['non_material_image', 'duplicate_photo'].includes(error.code)) {
+      if (accessToken && ['non_material_image', 'duplicate_photo', 'capture_scene_required'].includes(error.code)) {
         correctId.hidden = false;
         // A new view replaces a rejected or duplicate supplemental photo.
         addPhoto.hidden = false;
@@ -442,26 +792,41 @@
       analyze.hidden = !accessToken;
       analyze.disabled = false;
     } finally {
-      busy = false;
-      startCamera.disabled = !accessToken;
-      upload.disabled = !accessToken;
-      capture.disabled = !accessToken || !stream || !video.videoWidth || !video.videoHeight;
-      retake.disabled = false;
+      if (activeAnalysis === operation) activeAnalysis = null;
     }
   }
 
   async function saveAnalyzedItem() {
-    if (busy || !analysisToken || !imageBase64 || (!saveWithoutValuation && !Number.isFinite(analyzedOffer))) return;
+    if (busy || activeAnalysis || activeValuation || preview.hidden || !analysisToken || !imageBase64 || (!saveWithoutValuation && !Number.isFinite(analyzedOffer))) return;
     if (!hasEditableCollection()) {
       setStatus('Your Resident collection is unavailable. Refresh after signing in again.', true);
       return;
     }
     const unvalued = saveWithoutValuation;
-    const confirmation = unvalued ? 'Save this asset and its evidence to your private collection? Its valuation is unavailable.'
+    const normalize = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const similar = collection.items?.some((item) => {
+      const previous = item.identification || {};
+      if (capturedAsset?.acquisitionCategory && previous.acquisitionCategory
+        && capturedAsset.acquisitionCategory !== previous.acquisitionCategory) return false;
+      const model = normalize(capturedAsset?.modelNumber);
+      const previousModel = normalize(previous.modelNumber);
+      if (model && previousModel) return model === previousModel;
+      const currentLabel = normalize(capturedAsset?.objectName);
+      const previousLabel = normalize(previous.objectName || item.summary);
+      if (currentLabel.length < 4) return false;
+      if (currentLabel === previousLabel) return true;
+      const currentWords = new Set(currentLabel.split(' '));
+      const previousWords = new Set(previousLabel.split(' '));
+      const overlap = [...currentWords].filter((word) => previousWords.has(word)).length;
+      return overlap >= 2 && overlap / new Set([...currentWords, ...previousWords]).size >= 0.7;
+    });
+    if (similar && !window.confirm('A similar item is already in this collection. Is this a separate physical item?')) return;
+    const confirmation = unvalued ? 'Save this asset and its photos as private inventory? Its valuation is unavailable and acquisition requires review.'
       : `Accept the $${analyzedOffer.toFixed(2)} estimated offer and add this asset to your collection?`;
     if (!window.confirm(confirmation)) return;
     busy = true;
     saveItem.disabled = true;
+    retake.disabled = addPhoto.disabled = correctId.disabled = true;
     try {
       collection = await api('resident?resource=collection', {
         action: 'add_item',
@@ -475,8 +840,7 @@
       });
       renderCollection();
       clearPendingCapture();
-      capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
-      setStatus(unvalued ? 'Asset saved. Its valuation is unavailable. You can scan your next asset.'
+      void showLiveCamera(unvalued ? 'Asset saved as private inventory. Approved valuation is pending.'
         : `Asset added. The estimated collection offer is $${Number(collection.estimatedResidentDollars).toFixed(2)}.`);
     } catch (error) {
       setStatus(error.message || 'The analyzed item could not be saved.', true);
@@ -492,43 +856,62 @@
       saveItem.disabled = false;
     } finally {
       busy = false;
+      retake.disabled = addPhoto.disabled = correctId.disabled = false;
+      syncCamera();
     }
   }
 
   async function lockCollection() {
-    if (busy || !hasEditableCollection() || collection.meetsMinimumOffer !== true) return;
+    if (busy || pendingCapture || activeAnalysis || !hasEditableCollection() || collection.meetsMinimumOffer !== true) return;
     if (!takingStagingPhoto || !imageBase64) {
       takingStagingPhoto = true;
       clearPendingCapture();
-      capture.disabled = !accessToken || !stream || !video.videoWidth || !video.videoHeight;
-      setStatus('Enable the camera if needed, then capture a fresh photo of the entire staged bucket.');
+      renderCollection();
+      void showLiveCamera('Capture a fresh photo of the entire staged collection.');
       return;
     }
-    if (!window.confirm('Lock this bucket for Operator review? The record becomes fixed and stays private.')) return;
+    const automatedVerification = collection.stagingVerificationEnabled === true;
+    if (!window.confirm(automatedVerification
+      ? 'Check these photos against your collection? A matched collection will lock and stay private until pickup is authorized.'
+      : 'Lock this bucket for Operator review? The record becomes fixed and stays private.')) return;
     busy = true;
     const button = $('stage-btn');
     button.disabled = true;
+    addStagingPhoto.disabled = cancelStaging.disabled = retake.disabled = true;
     stageIdempotencyKey ||= crypto.randomUUID();
     try {
-      collection = await api('resident?resource=collection', {
+      const stageEvidence = [...stagingPhotos, { id: captureId, proof: captureProof, imageBase64 }];
+      const version = sessionVersion;
+      const result = await api('resident?resource=collection', {
         action: 'stage',
         collectionId: collection.collectionId,
         expectedVersion: collection.version,
         idempotencyKey: stageIdempotencyKey,
         finalStagingCaptureId: captureId,
-        imageBase64,
         confirmStage: true,
+        ...(automatedVerification ? { stageEvidence } : { imageBase64 }),
       });
+      if (version !== sessionVersion) return;
+      collection = result;
+      if (result.stageVerification?.visuallyMatched === false) {
+        renderCollection();
+        const { matchedCount, itemCount } = result.stageVerification;
+        const options = stageEvidence.length < 4 ? 'Add a close-up or another angle of the obscured items.' : 'Return to scanning and restart staging with clearer individual views.';
+        setStatus(`${matchedCount} of ${itemCount} items matched. ${options} Your collection is still open.`, true);
+        return;
+      }
       takingStagingPhoto = false;
+      stagingPhotos = [];
       clearPendingCapture();
       renderCollection();
-      capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
-      setStatus('Bucket locked and private. Operator review and verified funding are required before publication.');
+      void showLiveCamera(automatedVerification ? 'Staging evidence matched. Your collection is locked and private while pickup checks are pending.'
+        : 'Bucket locked and private. Operator review and verified funding are required before publication.');
     } catch (error) {
       setStatus(error.message || 'The collection could not be locked.', true);
       button.disabled = false;
     } finally {
       busy = false;
+      addStagingPhoto.disabled = cancelStaging.disabled = retake.disabled = false;
     }
   }
 
@@ -543,8 +926,7 @@
       takingStagingPhoto = false;
       clearPendingCapture();
       renderCollection();
-      capture.disabled = !accessToken || !stream || !video.videoWidth || !video.videoHeight;
-      setStatus('New private bucket started. The previous locked bucket was not changed or published.');
+      void showLiveCamera('New private bucket started. Capture its first asset.');
     } catch (error) {
       setStatus(error.message || 'A new collection could not be started.', true);
       startNewCollection.disabled = false;
@@ -588,7 +970,7 @@
       collection = await api('resident?resource=collection', null, 'GET');
       renderCollection();
       clearPendingCapture();
-      setStatus('Your bounty is live for verified Drivers. A fresh private bucket is ready for your next scans.');
+      void showLiveCamera('Your bounty is live for verified Drivers. A fresh private bucket is ready.');
     } catch (error) {
       setStatus(pickupPublished
         ? `Bounty is live, but the next bucket could not be loaded: ${error.message || 'refresh the page to continue.'}`
@@ -600,87 +982,117 @@
   }
 
   startCamera.addEventListener('click', async () => {
-    if (!accessToken || !collection) return;
+    if (!accessToken || !collection || !preview.hidden || busy || openingCamera) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       setStatus('Camera access is not available in this browser.', true);
       return;
     }
-    startCamera.disabled = true;
+    stopCamera();
+    const attempt = cameraAttempt;
+    openingCamera = true;
+    syncCamera();
     setStatus('Requesting camera permission...');
     const version = sessionVersion;
     try {
       const grantedStream = await navigator.mediaDevices.getUserMedia({ video: {
         facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 },
       }, audio: false });
-      if (version !== sessionVersion) {
+      if (version !== sessionVersion || attempt !== cameraAttempt) {
         grantedStream.getTracks().forEach((track) => track.stop());
         return;
       }
       stream = grantedStream;
       video.srcObject = stream;
-      await video.play();
-      if (version !== sessionVersion) return;
-      capture.disabled = video.videoWidth <= 0 || video.videoHeight <= 0;
-      setStatus(capture.disabled ? 'Waiting for camera preview...' : 'Camera ready.');
+      const track = stream.getVideoTracks()[0];
+      track?.addEventListener('ended', () => {
+        if (stream !== grantedStream) return;
+        stopCamera();
+        syncCamera();
+        if (preview.hidden) setStatus('The camera disconnected. Enable it to continue.', true);
+      });
+      track?.addEventListener('mute', loseCameraFrame);
+      track?.addEventListener('unmute', resumeCameraFrame);
+      openingCamera = false;
+      await showLiveCamera(reviewTarget?.instruction || 'Live preview ready.');
     } catch (error) {
-      if (version !== sessionVersion) return;
-      stream?.getTracks().forEach((track) => track.stop());
-      stream = undefined;
-      video.srcObject = null;
-      startCamera.disabled = false;
+      if (version !== sessionVersion || attempt !== cameraAttempt) return;
+      stopCamera();
+      syncCamera();
       setStatus(`Camera unavailable: ${error.message || 'permission was not granted.'}`, true);
     }
   });
 
-  video.addEventListener('loadedmetadata', () => {
-    capture.disabled = !accessToken || video.videoWidth <= 0 || video.videoHeight <= 0;
-    if (!capture.disabled) setStatus('Camera ready.');
-  });
+  function loseCameraFrame() {
+    if (!stream) return;
+    frameReady = false;
+    syncCamera();
+    if (preview.hidden) setStatus('Camera preview interrupted. Wait for it to resume or restart the camera.', true);
+  }
 
-  capture.addEventListener('click', () => {
-    if (!accessToken || !collection || !stream || !video.videoWidth || !video.videoHeight || busy) {
-      setStatus('Wait until the camera preview is ready before capturing.', true);
-      return;
-    }
-    try {
-      setImage(window.WatchtowerScannerCamera.toJpeg(video));
-    } catch (error) {
-      setStatus(error.message, true);
-    }
-  });
+  function resumeCameraFrame() {
+    if (stream && preview.hidden && !openingCamera && !previewCheck && !frameReady) void showLiveCamera();
+  }
+  for (const event of ['pause', 'waiting', 'emptied']) video.addEventListener(event, loseCameraFrame);
+  for (const event of ['playing', 'loadeddata']) video.addEventListener(event, resumeCameraFrame);
 
-  upload.addEventListener('click', () => uploadPhoto.click());
-  uploadPhoto.addEventListener('change', async () => {
-    const file = uploadPhoto.files[0];
-    uploadPhoto.value = '';
-    if (!file || busy || !accessToken || !collection) return;
-    const version = sessionVersion;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 25 * 1024 * 1024) {
-      setStatus('Choose a JPEG, PNG, or WebP image under 25 MB.', true);
-      return;
-    }
+  capture.addEventListener('click', async () => {
+    syncCamera();
+    if (capture.disabled) return;
+    const operation = new AbortController();
+    pendingCapture = operation;
+    syncCamera();
     try {
-      const image = await createImageBitmap(file);
-      try {
-        if (version === sessionVersion) setImage(window.WatchtowerScannerCamera.toJpeg(image));
-      } finally {
-        image.close();
+      let proof;
+      if (reviewTarget) {
+        setStatus('Preparing the requested photo...');
+        proof = await api('scan?resource=capture', { action: 'begin_review_capture', ...reviewTarget }, 'POST', operation.signal);
+        if (proof.captureId !== reviewTarget.captureId || typeof proof.token !== 'string') throw new Error('This review could not be opened.');
+      } else if (takingStagingPhoto && collection?.stagingVerificationEnabled) {
+        proof = await api('scan?resource=capture', {
+          action: 'begin_stage_capture', collectionId: collection.collectionId, expectedVersion: collection.version,
+        }, 'POST', operation.signal);
+        if (!proof.captureId || typeof proof.token !== 'string') throw new Error('This staging photo could not be registered.');
+      } else if (hasEditableCollection() && !takingStagingPhoto) {
+        setStatus('Preparing capture...');
+        proof = await api('scan?resource=capture', {
+          action: 'begin_capture',
+          collectionId: collection.collectionId,
+          ...(supplementNext ? { captureId, captureProof } : {}),
+        }, 'POST', operation.signal);
+        if (!proof.captureId || typeof proof.token !== 'string' || (supplementNext && proof.captureId !== captureId)) {
+          throw new Error('The camera capture could not be registered.');
+        }
       }
-    } catch {
-      if (version === sessionVersion) setStatus('The selected file could not be opened as a photo.', true);
+      if (pendingCapture !== operation) return;
+      if (!frameReady || !hasPlayableFrame()) throw new Error('Camera preview was interrupted. Wait for a live frame and try again.');
+      try {
+        await window.WatchtowerScannerCamera.waitForFrame(video, hasPlayableFrame, operation.signal);
+      } catch (error) {
+        if (pendingCapture === operation) frameReady = false;
+        throw error;
+      }
+      if (pendingCapture !== operation || !hasPlayableFrame()) return;
+      setImage(window.WatchtowerScannerCamera.toJpeg(video), proof);
+    } catch (error) {
+      if (pendingCapture === operation) setStatus(error.message, true);
+    } finally {
+      if (pendingCapture === operation) {
+        pendingCapture = null;
+        syncCamera();
+      }
     }
   });
 
   addPhoto.addEventListener('click', () => {
+    if (busy || !imageBase64 || preview.hidden) return;
     supplementNext = true;
-    result.hidden = true;
-    saveItem.hidden = true;
-    analysisToken = null;
-    video.style.display = 'block';
-    preview.style.display = 'none';
-    setStatus('Capture or upload an additional view of this same asset.');
+    additionalImageBase64 = additionalCaptureProof = null;
+    clearAnalysis();
+    renderCollection();
+    void showLiveCamera('Capture another view of the same asset.');
   });
   correctId.addEventListener('click', () => {
+    if (busy || activeAnalysis || preview.hidden) return;
     const hint = window.prompt('What is this asset? Add a short description or visible model number.');
     if (!hint?.trim()) return;
     residentDescription = hint.trim().slice(0, 200);
@@ -690,20 +1102,50 @@
     void analyzePhoto();
   });
 
-  analyze.addEventListener('click', analyzePhoto);
+  analyze.addEventListener('click', () => void (reviewTarget ? attachReviewPhoto() : analyzePhoto()));
   saveItem.addEventListener('click', saveAnalyzedItem);
   $('stage-btn').addEventListener('click', lockCollection);
+  addStagingPhoto.addEventListener('click', () => {
+    if (busy || !takingStagingPhoto || !imageBase64 || !captureProof || stagingPhotos.length >= 3) return;
+    stagingPhotos.push({ id: captureId, proof: captureProof, imageBase64 });
+    clearPendingCapture();
+    renderCollection();
+    void showLiveCamera('Photograph an angle that shows a previously obscured item or a clearer material view.');
+  });
+  cancelStaging.addEventListener('click', () => {
+    if (busy) return;
+    takingStagingPhoto = false;
+    stagingPhotos = [];
+    clearPendingCapture();
+    renderCollection();
+    void showLiveCamera();
+  });
   startNewCollection.addEventListener('click', beginNewCollection);
   requestPickup.addEventListener('click', publishPickup);
 
   retake.addEventListener('click', () => {
+    if (busy) return;
     clearPendingCapture();
-    capture.disabled = !accessToken || !video.videoWidth || !video.videoHeight;
-    setStatus(video.srcObject ? 'Camera ready.' : 'Enable the camera to capture material.');
+    renderCollection();
+    void showLiveCamera(reviewTarget?.instruction || (takingStagingPhoto ? 'Retake the final staging photo.' : 'Capture a new photo.'));
+  });
+  leaveReview.addEventListener('click', () => {
+    if (busy) return;
+    exitReviewMode();
+    clearPendingCapture();
+    renderCollection();
+    void showLiveCamera();
   });
 
   window.addEventListener('pagehide', () => {
-    stream?.getTracks().forEach((track) => track.stop());
+    stopCamera();
+    takingStagingPhoto = false;
+    stagingPhotos = [];
+    clearPendingCapture();
+    syncCamera();
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && accessToken && collection) setStatus('Enable the camera to resume scanning.');
   });
 
   (async () => {
@@ -739,11 +1181,35 @@
         throw new Error('Resident collection response is invalid.');
       }
       renderCollection();
-      startCamera.disabled = false;
-      upload.disabled = false;
-      capture.disabled = true;
+      syncCamera();
       historyButton.disabled = false;
       setStatus('Ready. Scan materials into your private Resident collection.');
+      const query = new URLSearchParams(location.search);
+      if (query.has('review') && query.has('collection')) {
+        try {
+          const view = window.WatchtowerResidentActivity;
+          const collectionId = query.get('collection');
+          const data = await view.request(accessToken, `&collectionId=${encodeURIComponent(collectionId)}`);
+          if (version !== sessionVersion) return;
+          const entry = data.activity.find((row) => row.kind === 'secondary' && row.status === 'needs_photo' && row.capture_id === query.get('review'));
+          const instruction = entry && view.instructions[entry.instruction];
+          if (!instruction) throw new Error('This review no longer needs a photo.');
+          reviewTarget = { collectionId, captureId: entry.capture_id, instruction };
+          leaveReview.hidden = false;
+          setStatus(instruction);
+          syncCamera();
+        } catch (error) {
+          if (version !== sessionVersion) return;
+          exitReviewMode();
+          setStatus(error.message, true);
+        }
+      }
+      void loadReviewActivity(collection.collectionId, $('collection-activity'));
+      setInterval(() => {
+        if (document.visibilityState !== 'hidden' && accessToken && collection) {
+          void loadReviewActivity(collection.collectionId, $('collection-activity'));
+        }
+      }, 30_000);
       if (window.location.hash === '#collections') historyButton.click();
       const { data: driver, error: driverError } = await client.from('drivers')
         .select('verification_status').eq('user_id', user.id).maybeSingle();

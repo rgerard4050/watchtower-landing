@@ -1,0 +1,37 @@
+name: Staging secondary acquisition review
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/10 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: watchtower-staging-secondary-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: vars.WATCHTOWER_STAGING_SECONDARY_REVIEW_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: watchtower-secondary-review-staging
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --omit=dev --ignore-scripts --no-audit
+      - run: node scripts/run-staging-secondary-review.js
+        env:
+          WATCHTOWER_SECONDARY_REVIEW_ENABLED: 'true'
+          SUPABASE_URL: https://mxfpeayghriqoctjzqlz.supabase.co
+          SUPABASE_EXPECTED_PROJECT_REF: mxfpeayghriqoctjzqlz
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.STAGING_ANTHROPIC_API_KEY }}

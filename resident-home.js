@@ -8,9 +8,15 @@
   let residentId;
   let revision = 0;
   let channel;
+  let poll;
+  let activeRequest = 0;
 
   function clearAccount(message, canSignIn) {
     revision += 1;
+    clearInterval(poll);
+    element('resident-activity-panel').hidden = true;
+    element('resident-activity-list').replaceChildren();
+    element('resident-activity-unread').textContent = '';
     residentId = null;
     wallet.open = false;
     wallet.hidden = true;
@@ -56,6 +62,27 @@
     } catch { /* Keep unavailable during a failed authorized read. */ }
   }
 
+  async function loadActivity(current) {
+    if (document.visibilityState === 'hidden' || current !== revision || !residentId) return;
+    const requestId = ++activeRequest;
+    const panel = element('resident-activity-panel');
+    const root = element('resident-activity-list');
+    const sameSession = () => current === revision && requestId === activeRequest;
+    try {
+      const { data: { session } } = await client.auth.getSession();
+      if (!sameSession() || session?.user?.id !== residentId || !session.access_token) return;
+      const view = window.WatchtowerResidentActivity;
+      const data = await view.request(session.access_token, '');
+      if (!sameSession() || !data.enabled) return;
+      view.render(root, data.activity, session.access_token, () => loadActivity(current));
+      const count = data.activity.filter((entry) => entry.unread).length;
+      element('resident-activity-unread').textContent = count ? `${count} unread ${count === 1 ? 'update' : 'updates'}` : '';
+      panel.hidden = false;
+    } catch (error) {
+      if (sameSession() && !panel.hidden) root.textContent = error.message;
+    }
+  }
+
   signOut.addEventListener('click', async () => {
     signOut.disabled = true;
     try {
@@ -98,6 +125,8 @@
       account.style.display = 'block';
       signOut.hidden = false;
       void loadRecoveryOverview(current);
+      void loadActivity(current);
+      poll = setInterval(() => void loadActivity(current), 30_000);
       if (!profile.error && resident?.wallet_id) {
         element('walletId').textContent = resident.wallet_id;
         renderBalance(resident.wtwr_balance);
@@ -113,5 +142,6 @@
     }
   }
 
+  document.addEventListener('visibilitychange', () => void loadActivity(revision));
   initialize();
 })();

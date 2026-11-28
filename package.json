@@ -33,6 +33,7 @@
   },
   "homepage": "https://github.com/rgerard4050/watchtower-landing#readme",
   "dependencies": {
+    "cheerio": "1.2.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.29.0",
     "react": "^19.2.8",

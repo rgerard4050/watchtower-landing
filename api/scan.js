@@ -2,11 +2,74 @@
 
 const crypto = require('node:crypto');
 const { schema, prompt, parseIdentification } = require('../server/asset-identification');
-const { auth, cors, evidenceBytes, evidenceHash, fail, signAnalysis } = require('../server/resident');
+const { auth, cors, evidenceBytes, evidenceHash, fail, rpc, serviceRpc, signAnalysis, uploadEvidence, verifyAnalysis } = require('../server/resident');
+const { indicativeValuation, lookupApprovedValuation, referenceOptions, residentValuationView } = require('../server/resident-valuation');
+const { lookupReferenceRates } = require('../server/buyer-catalog-service');
+const { residentAsset, residentLabel } = require('../server/resident-presentation');
+const secondary = require('../server/secondary-review');
+const staging = require('../server/staging-verification');
 
 const DEFAULT_MODEL = 'claude-haiku-4-5-20251001';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ALLOWED_MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const CAPTURE_PROTOCOL = 'resident_camera_v1';
+const CAPTURE_LIFETIME_MS = 15 * 60 * 1000;
+
+function requireCaptureProof(token, { userId, collectionId, captureId, view, parentId = null }) {
+  let proof;
+  try { proof = verifyAnalysis(token); } catch { /* Normalize invalid and expired challenges. */ }
+  if (proof?.kind !== CAPTURE_PROTOCOL || proof.residentUserId !== userId || proof.collectionId !== collectionId
+    || proof.captureId !== captureId || proof.view !== view || proof.parentId !== parentId) {
+    throw Object.assign(new Error('A current camera capture is required. Discard the photo and capture it again.'), {
+      status: 422, code: 'capture_proof_required',
+    });
+  }
+  return proof;
+}
+
+function jpegBytes(base64) {
+  const bytes = evidenceBytes(base64);
+  if (bytes.length < 32 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff
+    || bytes[bytes.length - 2] !== 0xff || bytes[bytes.length - 1] !== 0xd9) {
+    throw Object.assign(new Error('Capture a JPEG frame from the Resident camera.'), { status: 422, code: 'invalid_camera_frame' });
+  }
+  return bytes;
+}
+
+async function valuate(req, res, userId) {
+  const input = req.body;
+  const analysis = verifyAnalysis(input.analysisToken);
+  if (analysis.kind !== 'resident_asset_analysis_v1' || analysis.captureProtocol !== CAPTURE_PROTOCOL
+    || analysis.captureId !== input.captureId || analysis.collectionId !== input.collectionId
+    || analysis.residentUserId !== userId || analysis.identification?.acquisition?.inventoryAllowed !== true) {
+    return fail(res, 422, 'capture_proof_required', 'A current analysis for this Resident and collection is required.');
+  }
+  if (input.action === 'approved_offer') {
+    const offer = await lookupApprovedValuation(analysis);
+    if (!offer) return fail(res, 409, 'approved_offer_unavailable', 'No current approved offer for this capture. You can save it as private inventory.');
+    return res.status(200).json({
+      captureId: analysis.captureId, valuation: residentValuationView(offer), resident_offer: offer.residentLowUsd,
+      analysis_token: signAnalysis({ ...analysis,
+        approvedAcquisition: offer, valuationStatus: 'approved', containsRecyclableMaterial: true,
+        identification: { ...analysis.identification, approvedValuationExpiresAt: offer.expiresAt },
+        itemsSeen: [offer.materialName],
+        estimatedValueLow: offer.grossLowUsd, estimatedValueHigh: offer.grossHighUsd,
+        expiresAt: Math.min(analysis.expiresAt, Date.parse(offer.expiresAt)),
+      }),
+    });
+  }
+  if (analysis.valuationStatus !== 'unavailable') {
+    return fail(res, 409, 'already_valued', 'This capture already has an approved offer.');
+  }
+  const valuation = indicativeValuation(analysis.identification, input, Date.now(), await lookupReferenceRates());
+  if (valuation.error) return fail(res, 422, 'estimate_unavailable', valuation.error);
+  const residentEstimate = residentValuationView(valuation);
+  return res.status(200).json({
+    captureId: analysis.captureId, valuation: residentEstimate,
+    analysis_token: signAnalysis({
+      ...analysis, identification: { ...analysis.identification, indicativeValuation: residentEstimate },
+    }),
+  });
+}
 
 module.exports = async function handler(req, res) {
   if (cors(req, res, 'POST,OPTIONS')) return;
@@ -16,22 +79,76 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const { user } = await auth(req);
-    if (!process.env.ANTHROPIC_API_KEY || !process.env.ANALYSIS_SIGNING_SECRET) {
+    const { token, user } = await auth(req);
+    if (!user?.id || user.is_anonymous) return fail(res, 401, 'unauthorized', 'Resident sign-in is required.');
+    if (!process.env.ANALYSIS_SIGNING_SECRET) {
       return fail(res, 500, 'server_configuration', 'Scanner analysis is not configured.');
     }
-    const { imageBase64, additionalImageBase64, residentDescription, mediaType, captureId } = req.body || {};
+    const { action, collectionId, imageBase64, additionalImageBase64, residentDescription, mediaType,
+      captureId, captureProof, additionalCaptureProof } = req.body || {};
+    res.setHeader('Cache-Control', 'no-store');
+    if (!UUID_PATTERN.test(String(collectionId || ''))) {
+      return fail(res, 422, 'validation_error', 'A valid Resident collection is required.');
+    }
+    if (action === 'estimate' || action === 'approved_offer') return await valuate(req, res, user.id);
+    if (action === 'begin_stage_capture') {
+      if (!staging.enabled() || !Number.isSafeInteger(req.body.expectedVersion)) {
+        return fail(res, 422, 'staging_unavailable', 'Staging verification is unavailable.');
+      }
+      await serviceRpc('resident_staging_verification_context', {
+        p_resident: user.id, p_collection: collectionId, p_version: req.body.expectedVersion, p_id: null,
+      });
+      return res.status(200).json(staging.beginPhoto(user.id, collectionId, req.body.expectedVersion));
+    }
+    if (action === 'begin_review_capture' || action === 'attach_review_capture') {
+      if (!secondary.enabled() || !UUID_PATTERN.test(captureId || '')) return fail(res, 422, 'review_unavailable', 'This review is unavailable.');
+      const rows = await serviceRpc('resident_review_activity', { p_resident: user.id, p_collection: collectionId });
+      const review = rows.find((entry) => entry.kind === 'secondary' && entry.capture_id === captureId);
+      if (!review || (action === 'begin_review_capture' && review.status !== 'needs_photo')) {
+        return fail(res, 404, 'review_unavailable', 'No additional photograph is requested.');
+      }
+      const proof = { kind: CAPTURE_PROTOCOL, residentUserId: user.id, collectionId, captureId, view: 'review', parentId: null };
+      if (action === 'begin_review_capture') {
+        return res.status(200).json({ captureId, token: signAnalysis({ ...proof, expiresAt: Date.now() + CAPTURE_LIFETIME_MS }) });
+      }
+      requireCaptureProof(captureProof, { userId: user.id, collectionId, captureId, view: 'review' });
+      const hash = evidenceHash(jpegBytes(imageBase64));
+      if (review.status === 'needs_photo') await uploadEvidence(secondary.photoPath(user.id, collectionId, hash), imageBase64);
+      await serviceRpc('resident_attach_secondary_evidence', { p_resident: user.id, p_capture: captureId, p_hash: hash });
+      return res.status(200).json({ captureId, status: 'queued' });
+    }
+    if (action === 'begin_capture') {
+      const view = captureId || captureProof ? 'additional' : 'primary';
+      const parent = view === 'additional'
+        ? requireCaptureProof(captureProof, { userId: user.id, collectionId, captureId, view: 'primary' })
+        : null;
+      const id = parent?.captureId || crypto.randomUUID();
+      return res.status(200).json({
+        captureId: id,
+        token: signAnalysis({
+          kind: CAPTURE_PROTOCOL, residentUserId: user.id, collectionId, captureId: id, view,
+          challengeId: crypto.randomUUID(), parentId: parent?.challengeId ?? null,
+          expiresAt: Math.min(parent?.expiresAt ?? Infinity, Date.now() + CAPTURE_LIFETIME_MS),
+        }),
+      });
+    }
     if (typeof imageBase64 !== 'string' || !imageBase64 || !UUID_PATTERN.test(String(captureId || ''))
-      || !ALLOWED_MEDIA_TYPES.has(mediaType)
-      || (additionalImageBase64 != null && (typeof additionalImageBase64 !== 'string' || !additionalImageBase64 || mediaType !== 'image/jpeg'))
+      || mediaType !== 'image/jpeg'
+      || (additionalImageBase64 != null && (typeof additionalImageBase64 !== 'string' || !additionalImageBase64))
       || (residentDescription != null && (typeof residentDescription !== 'string' || residentDescription.length > 200))) {
       return fail(res, 422, 'validation_error', 'A valid capture ID and supported image are required.');
     }
+    if (!process.env.ANTHROPIC_API_KEY) return fail(res, 500, 'server_configuration', 'Scanner analysis is not configured.');
     if (imageBase64.length + (additionalImageBase64?.length || 0) > 4_000_000) {
       return fail(res, 413, 'image_too_large', 'These photos are too large. Try a closer photo of the asset.');
     }
-    const imageBytes = evidenceBytes(imageBase64);
-    const additionalBytes = additionalImageBase64 ? evidenceBytes(additionalImageBase64) : null;
+    const binding = { userId: user.id, collectionId, captureId };
+    const primaryProof = requireCaptureProof(captureProof, { ...binding, view: 'primary' });
+    if (additionalImageBase64) {
+      requireCaptureProof(additionalCaptureProof, { ...binding, view: 'additional', parentId: primaryProof.challengeId });
+    }
+    const imageBytes = jpegBytes(imageBase64);
+    const additionalBytes = additionalImageBase64 ? jpegBytes(additionalImageBase64) : null;
     const imageSha256 = evidenceHash(imageBytes);
     const additionalImageSha256 = additionalBytes ? evidenceHash(additionalBytes) : null;
     if (imageSha256 === additionalImageSha256) {
@@ -71,8 +188,16 @@ module.exports = async function handler(req, res) {
       input_tokens: data.usage?.input_tokens ?? null,
       output_tokens: data.usage?.output_tokens ?? null,
     };
-    res.setHeader('Cache-Control', 'no-store');
-    if (!identification.recoverableObject) {
+    if (identification.evidenceOrigin !== 'camera_scene') {
+      return res.status(422).json({
+        error: { code: 'capture_scene_required', message: 'Photograph the physical asset directly. Screen, print, generated, and unclear images cannot be saved.' },
+        analysis_metrics: analysisMetrics,
+      });
+    }
+    const recognizedUnsupported = identification.objectName && ['general_goods', 'commercial_surplus'].includes(identification.acquisitionCategory);
+    const uncertainPhysicalAsset = secondary.enabled() && identification.acquisitionCategory === 'uncertain'
+      && identification.objectName && identification.evidenceRequired.length;
+    if (!identification.recoverableObject && !identification.safetyHold && !recognizedUnsupported && !uncertainPhysicalAsset) {
       return res.status(422).json({
         error: { code: 'non_material_image', message: 'No recoverable asset was identified. Photograph the asset itself.' },
         analysis_metrics: analysisMetrics,
@@ -80,21 +205,38 @@ module.exports = async function handler(req, res) {
     }
 
     const analysisId = crypto.randomUUID();
-    const itemsSeen = [identification.primaryMaterial, ...identification.secondaryMaterials].filter(Boolean);
-    const summary = identification.objectName;
+    const itemsSeen = [identification.primaryMaterial, ...identification.secondaryMaterials].map((label) => residentLabel(label)).filter(Boolean);
+    const summary = residentLabel(identification.objectName, 'Photographed item');
     const safetyWarning = identification.safetyConcerns.join(' ');
     const issuedAt = Date.now();
+    const canSave = identification.recoverableObject && identification.acquisition.inventoryAllowed;
+    const receipt = { captureProtocol: CAPTURE_PROTOCOL, collectionId, captureId, residentUserId: user.id,
+      imageSha256, mediaType, additionalImageSha256, analysisId, model, issuedAt, expiresAt: issuedAt + 30 * 60 * 1000,
+      summary, itemsSeen, identification, residentDescription: hint || null, valuationStatus: 'unavailable' };
+    let reviewId = null;
+    let reviewUnavailable = false;
+    if (secondary.enabled() && secondary.reviewReasons(identification).length) {
+      try {
+        await rpc(token, 'resident_collection_release_projection', { p_collection_id: collectionId });
+        reviewId = await secondary.enqueueReview(receipt, imageBase64, additionalImageBase64);
+      } catch (error) {
+        if (error.status === 403) return fail(res, 403, 'forbidden', 'Collection is unavailable.');
+        reviewUnavailable = true;
+        console.error('Scanner could not queue secondary review.', error.databaseCode || error.name);
+      }
+    }
     return res.status(200).json({
-      summary, items_seen: itemsSeen, resident_offer: null, can_add: false,
-      can_add_unvalued: mediaType === 'image/jpeg',
-      identification, analysis_id: analysisId, safety_warning: safetyWarning,
+      captureId, summary, items_seen: itemsSeen, resident_offer: null, can_add: false,
+      can_add_unvalued: canSave,
+      acquisition: { ...identification.acquisition, inventoryAllowed: canSave },
+      valuationOptions: canSave
+        ? referenceOptions(identification, Date.now(), await lookupReferenceRates()) : null,
+      identification: residentAsset(identification), analysis_id: analysisId, safety_warning: safetyWarning,
       analysis_metrics: analysisMetrics,
-      estimate_notice: 'USD estimate unavailable until the asset has an approved valuation.',
-      analysis_token: signAnalysis({
-        captureId, residentUserId: user.id, imageSha256, mediaType, additionalImageSha256,
-        analysisId, model, issuedAt, expiresAt: issuedAt + 30 * 60 * 1000,
-        summary, itemsSeen, identification, residentDescription: hint || null, valuationStatus: 'unavailable',
-      }),
+      ...(reviewId ? { reviewId } : reviewUnavailable ? { reviewUnavailable: true } : {}),
+      estimate_notice: 'Valuation pending until Watchtower completes its review.',
+      analysis_token: canSave ? signAnalysis({ ...receipt, kind: 'resident_asset_analysis_v1' }) : null,
+      handling_token: identification.safetyHold ? signAnalysis({ ...receipt, kind: 'resident_handling_review_v1' }) : null,
     });
   } catch (error) {
     if (error.status) return fail(res, error.status, error.code || 'server_failure', error.message);

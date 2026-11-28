@@ -156,6 +156,7 @@ async function uploadEvidence(path, imageBase64) {
 }
 
 async function signedPreview(path) {
+  if (!path) return null;
   const {
     SUPABASE_URL,
     SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
@@ -185,4 +186,19 @@ async function projectPreviews(projection) {
   return projection;
 }
 
-module.exports = { auth, cors, evidenceBytes, evidenceHash, fail, projectPreviews, rpc, serviceRpc, signAnalysis, signedPreview, uploadEvidence, verifyAnalysis };
+async function readBoundPhoto(path, hash) {
+  if (!/^[a-f0-9]{64}$/.test(hash) || !/^[a-z0-9/._-]+$/i.test(path) || path.includes('..')) {
+    throw new Error('Invalid evidence reference.');
+  }
+  const url = await signedPreview(path);
+  if (!url) throw new Error('Photographic evidence is unavailable.');
+  const response = await fetch(url, { signal: AbortSignal.timeout(8_000), redirect: 'error' });
+  if (!response.ok || Number(response.headers.get('content-length')) > 3 * 1024 * 1024) {
+    throw new Error('Photographic evidence is unavailable.');
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > 3 * 1024 * 1024 || evidenceHash(bytes) !== hash) throw new Error('Photographic evidence failed integrity verification.');
+  return bytes.toString('base64');
+}
+
+module.exports = { auth, cors, evidenceBytes, evidenceHash, fail, projectPreviews, readBoundPhoto, rpc, serviceRpc, signAnalysis, signedPreview, uploadEvidence, verifyAnalysis };

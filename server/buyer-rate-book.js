@@ -2,18 +2,16 @@
 
 const { getMaterial } = require('./material-catalog');
 
-function validateBuyerRate(rate, now = Date.now()) {
+function validateBuyerRateTerms(rate, now = Date.now()) {
   if (!rate || typeof rate !== 'object') {
     return { valid: false, reason: 'MISSING_RATE' };
   }
-
   const required = [
     'rateId',
     'buyerId',
     'materialId',
     'tradeGrade',
-    'evidenceReference',
-    'verifiedBy'
+    'evidenceReference'
   ];
 
   if (required.some(key =>
@@ -24,10 +22,6 @@ function validateBuyerRate(rate, now = Date.now()) {
 
   if (!getMaterial(rate.materialId)) {
     return { valid: false, reason: 'UNKNOWN_MATERIAL' };
-  }
-
-  if (rate.verified !== true || rate.active !== true) {
-    return { valid: false, reason: 'UNVERIFIED_OR_INACTIVE_RATE' };
   }
 
   if (rate.currency !== 'USD' || rate.unit !== 'lb') {
@@ -67,4 +61,17 @@ function validateBuyerRate(rate, now = Date.now()) {
   return { valid: true, reason: 'VALIDATED_RATE' };
 }
 
-module.exports = { validateBuyerRate };
+function validateBuyerRate(rate, now = Date.now()) {
+  if (!rate || typeof rate !== 'object') return { valid: false, reason: 'MISSING_RATE' };
+  if (rate.sourceType === 'published_reference') return { valid: false, reason: 'REFERENCE_RATE_ONLY' };
+  if (rate.sourceType === 'import_candidate') return { valid: false, reason: 'IMPORT_REVIEW_REQUIRED' };
+  if (typeof rate.verifiedBy !== 'string' || !rate.verifiedBy.trim()) {
+    return { valid: false, reason: 'INCOMPLETE_RATE' };
+  }
+  if (rate.verified !== true || rate.active !== true) {
+    return { valid: false, reason: 'UNVERIFIED_OR_INACTIVE_RATE' };
+  }
+  return validateBuyerRateTerms(rate, now);
+}
+
+module.exports = { validateBuyerRate, validateBuyerRateTerms };

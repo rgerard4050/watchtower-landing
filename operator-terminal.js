@@ -27,10 +27,10 @@
     return node;
   }
 
-  async function request(action, params = {}) {
+  async function request(action, params = {}, resource = 'recovery') {
     const { data } = await window.watchtowerAuth.auth.getSession();
     if (!data?.session) throw new Error('Sign in again to access Operator data.');
-    const response = await fetch('/api/marketplace?resource=recovery', {
+    const response = await fetch('/api/marketplace?resource=' + resource, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + data.session.access_token },
       body: JSON.stringify({ action, ...params }),
@@ -53,6 +53,73 @@
   }
 
   const money = (value) => value == null ? 'Unavailable' : '$' + Number(value).toFixed(2);
+
+  function manualQuoteForm(root, detail, itemId, active) {
+    const form = label(root, 'form', '');
+    label(form, 'h3', 'Record a verified quotation');
+    const gradeMaterial = label(label(form, 'label', 'Material '), 'select', '');
+    gradeMaterial.name = 'materialId';
+    for (const material of detail.allowedMaterials) gradeMaterial.add(new Option(material.replaceAll('_',' '), material));
+    const inputs = [
+      ['buyerName','Buyer'],['facility','Facility'],['tradeGrade','Verified grade'],['quoteEvidence','Quote document reference'],
+      ['effectiveAt','Quote effective date and time','datetime-local'],['expiresAt','Quote expiration date and time','datetime-local'],
+      ['pricePerLb','USD per pound','number'],['minWeightLb','Minimum payable pounds','number'],['maxWeightLb','Maximum payable pounds','number'],
+      ['weightLb','Verified weight in pounds','number'],['nonPayablePercent','Non-payable percentage','number'],['scaleEvidence','Scale ticket reference'],
+      ['costEvidence','Recovery cost worksheet reference'],['processingCostCents','Processing cost in cents','number'],
+      ['transportCostCents','Transport cost in cents','number'],['additionalCostCents','Additional cost in cents','number'],
+      ['minimumContributionCents','Required contribution in cents','number'],['reason','Review reason'],
+    ];
+    for (const [name, caption, type] of inputs) {
+      const input = label(label(form, 'label', `${caption} `), 'input', '');
+      input.name = name; input.type = type || 'text'; input.required = true;
+      if (type === 'number') { input.min = '0'; input.step = 'any'; }
+      else if (!type) input.maxLength = 300;
+    }
+    const weightBasis = label(label(form, 'label', 'Measurement source '), 'select', '');
+    weightBasis.name = 'weightBasis';
+    weightBasis.add(new Option('Verified scale','verified_scale'));
+    weightBasis.add(new Option('Verified buyer scale','verified_buyer_scale'));
+    for (const [name, caption] of [['confirmedQuote','I verified the buyer quotation and supporting records'],
+      ['safetyConfirmed','I confirmed handling and preparation requirements'],['specialistConfirmed','Specialist clearance is documented']]) {
+      const check = label(label(form,'label',`${caption} `),'input','');
+      check.name = name; check.type = 'checkbox'; check.required = name !== 'specialistConfirmed';
+    }
+    const submit = label(form,'button','Preview valuation');
+    const feedback = label(form,'p',''); feedback.setAttribute('role','status');
+    let pending;
+    let edits = 0;
+    form.addEventListener('input', () => { edits += 1; pending = null; submit.textContent = 'Preview valuation'; });
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const submittedEdits = edits;
+      submit.disabled = true;
+      try {
+        if (!pending) {
+          const quote = Object.fromEntries(new FormData(form));
+          for (const [name,,type] of inputs) {
+            if (type === 'number') quote[name] = Number(quote[name]);
+            if (type === 'datetime-local') quote[name] = new Date(quote[name]).toISOString();
+          }
+          for (const field of ['confirmedQuote','safetyConfirmed','specialistConfirmed']) quote[field] = quote[field] === 'on';
+          const reason = quote.reason; delete quote.reason;
+          const requestId = crypto.randomUUID();
+          const result = await request('preview_manual_revaluation', { itemId, requestId, quote }, 'valuation');
+          if (active !== revision || submittedEdits !== edits) return;
+          pending = { itemId, requestId, quote, reason, expectedVersion: result.expectedVersion };
+          feedback.textContent = `Estimated Resident offer ${money(result.offer.residentHighUsd)}. Review the original evidence before confirming.`;
+          submit.textContent = 'Confirm and record valuation';
+        } else {
+          await request('record_manual_revaluation', pending, 'valuation');
+          if (active !== revision) return;
+          feedback.textContent = 'Valuation recorded.';
+          submit.hidden = true;
+        }
+      } catch (error) {
+        if (active === revision) feedback.textContent = error.message;
+      } finally { submit.disabled = false; }
+    });
+  }
 
   function reviewForm(card, detail, active) {
     label(card, 'h3', 'Operator review');
@@ -125,6 +192,16 @@
       label(card, 'h3', 'Final staging photo');
       appendPhoto(card, detail.finalPhoto, 'Final staged collection');
       if (!detail.finalPhoto) label(card, 'p', 'Final staging photo unavailable.');
+      if (detail.verification) {
+        const report = label(card, 'section', '');
+        label(report, 'h3', detail.verification.visuallyMatched ? 'Staging evidence matched' : 'Staging evidence needs attention');
+        const assetLabels = new Map(detail.items.map(({ id, summary }) => [id, summary]));
+        for (const row of detail.verification.items) {
+          label(report, 'p', `${assetLabels.get(row.assetId) || 'Recorded item'} · ${row.outcome.replaceAll('_', ' ')}`);
+        }
+        for (const finding of detail.verification.findings) label(report, 'p', finding.replaceAll('_', ' '));
+        for (const { url } of detail.verification.photos) appendPhoto(report, url, 'Staging verification evidence');
+      }
       for (const item of detail.items) {
         const row = label(card, 'article', '');
         label(row, 'h3', item.summary);
@@ -133,11 +210,97 @@
         appendPhoto(row, item.photo, 'Private material evidence');
         appendPhoto(row, item.additionalPhoto, 'Additional asset view');
       }
-      reviewForm(card, detail, active);
+      if (!detail.verification?.visuallyMatched) reviewForm(card, detail, active);
       label(card, 'h3', 'Routing history');
       for (const event of detail.events) label(card, 'p', [event.routing_action || event.event_type, event.routing_reason, event.created_at].filter(Boolean).join(' | '));
       const back = label(card, 'button', 'Back to review queue');
       back.addEventListener('click', () => void show('queue'));
+    } catch (error) {
+      if (active === revision) status.textContent = error.message;
+    }
+  }
+
+  async function showValuation(itemId) {
+    const active = ++revision;
+    panel.replaceChildren();
+    status.textContent = 'Loading asset evidence...';
+    try {
+      const detail = await request('preview_revaluation', { itemId }, 'valuation');
+      if (active !== revision) return;
+      status.textContent = '';
+      label(panel, 'h2', detail.summary);
+      appendPhoto(panel, detail.photo, 'Saved material evidence');
+      appendPhoto(panel, detail.additionalPhoto, 'Additional material evidence');
+      const offer = detail.offer;
+      if (!offer) {
+        label(panel, 'p', 'This asset needs documented quotation, grade, weight and recovery costs.');
+        if (detail.available && detail.allowedMaterials?.length) manualQuoteForm(panel, detail, itemId, active);
+      }
+      else {
+        label(panel, 'p', `${offer.sourceName} · ${offer.grade} · ${offer.weightHighLb} lb`);
+        label(panel, 'p', `${money(offer.pricePerLb)}/lb · ${offer.nonPayablePercent}% non-payable · ${money(offer.recoveryCostUsd)} recovery costs`);
+        label(panel, 'p', `Estimated Resident offer ${money(offer.residentHighUsd)} · quote expires ${new Date(offer.expiresAt).toLocaleString()}`);
+        const form = label(panel, 'form', '');
+        const reason = label(label(form, 'label', 'Review reason '), 'textarea', '');
+        reason.required = true;
+        reason.maxLength = 1000;
+        const submit = label(form, 'button', 'Apply reviewed valuation');
+        submit.type = 'submit';
+        const feedback = label(form, 'p', '');
+        feedback.setAttribute('role', 'status');
+        let pending;
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const note = reason.value.trim();
+          if (submit.disabled || !note) return;
+          pending ??= { itemId, approvalId: offer.approvalId, expectedVersion: detail.expectedVersion,
+            requestId: crypto.randomUUID(), reason: note };
+          reason.readOnly = true;
+          submit.disabled = true;
+          feedback.textContent = 'Recording valuation...';
+          try {
+            await request('apply_revaluation', pending, 'valuation');
+            if (active === revision) feedback.textContent = 'Valuation recorded. Collection staging remains a separate step.';
+          } catch (error) {
+            if (active !== revision) return;
+            feedback.textContent = error.message;
+            submit.disabled = false;
+          }
+        });
+      }
+      const back = label(panel, 'button', 'Back to unvalued assets');
+      back.addEventListener('click', () => void show('valuation'));
+    } catch (error) {
+      if (active === revision) status.textContent = error.message;
+    }
+  }
+
+  async function showCatalog(source, active) {
+    try {
+      const response = await request('catalog_history', { sourceId: source.id }, 'valuation');
+      if (active !== revision) return;
+      panel.replaceChildren();
+      label(panel, 'h2', source.facility);
+      const back = label(panel, 'button', 'Back to purchasing sources');
+      back.addEventListener('click', () => void show('purchasing'));
+      const details = label(panel, 'section', '');
+      for (const event of response.changes) {
+        const row = label(panel, 'p', `${new Date(event.observed_at).toLocaleString()} · ${event.status} · ${event.added} added, ${event.changed} changed, ${event.removed} removed`);
+        if (!event.new_hash) continue;
+        const button = label(row, 'button', 'View observed catalog');
+        button.addEventListener('click', async () => {
+          const requested = ++revision;
+          try {
+            const { snapshot } = await request('catalog_snapshot', { sourceId: source.id, revision: event.new_hash }, 'valuation');
+            if (requested !== revision) return;
+            details.replaceChildren();
+            label(details, 'h3', `Observed catalog · ${snapshot.effective_on || 'Publisher date unavailable'}`);
+            for (const item of snapshot.rows) label(details, 'p', `${item.group} · ${item.grade} · ${item.rawPrice}`);
+          } catch (error) {
+            if (requested === revision) status.textContent = error.message;
+          }
+        });
+      }
     } catch (error) {
       if (active === revision) status.textContent = error.message;
     }
@@ -153,8 +316,49 @@
     }
     status.textContent = 'Loading authorized records...';
     try {
-      const data = await request(view === 'queue' ? 'list' : 'jobs');
+      if (view === 'purchasing') {
+        const data = await request('catalog_sources', {}, 'valuation');
+        if (active !== revision) return;
+        status.textContent = '';
+        label(panel, 'h2', 'Private purchasing references');
+        for (const source of data.sources) {
+          const row = label(panel, 'article', '');
+          label(row, 'h3', source.facility);
+          label(row, 'p', `${source.status.replaceAll('_', ' ')}${source.effectiveOn ? ` · published ${source.effectiveOn}` : ''}`);
+          if (source.observedAt) {
+            label(row, 'p', `Last checked ${new Date(source.observedAt).toLocaleString()}`);
+            label(row, 'button', 'Catalog history').addEventListener('click', () => void showCatalog(source, ++revision));
+          }
+          if (source.enabled) {
+            const refresh = label(row, 'button', 'Refresh public catalog');
+            refresh.addEventListener('click', async () => {
+              refresh.disabled = true;
+              try {
+                await request('refresh_catalog', { sourceId: source.id }, 'valuation');
+                if (active === revision) void show('purchasing');
+              } catch (error) {
+                if (active !== revision) return;
+                status.textContent = error.message;
+                refresh.disabled = false;
+              }
+            });
+          }
+        }
+        return;
+      }
+      const isValuation = view === 'valuation';
+      const data = isValuation ? await request('list', {}, 'valuation') : await request(view === 'queue' ? 'list' : 'jobs');
       if (active !== revision) return;
+      if (isValuation) {
+        status.textContent = data.items.length ? '' : 'No unvalued assets in editable collections.';
+        label(panel, 'h2', 'Saved unvalued assets');
+        for (const item of data.items) {
+          const row = label(panel, 'article', '');
+          const button = label(row, 'button', item.summary);
+          button.addEventListener('click', () => void showValuation(item.id));
+        }
+        return;
+      }
       const records = view === 'queue' ? data.collections : data.jobs;
       status.textContent = records.length ? '' : 'No records returned.';
       label(panel, 'h2', view === 'queue' ? 'Private collections awaiting review' : 'Recovery jobs');
@@ -165,6 +369,75 @@
           const button = label(row, 'button', 'Review ' + record.item_count + ' materials');
           button.addEventListener('click', () => void showDetail(record.id));
         } else label(row, 'p', record.status);
+      }
+      if (view === 'queue') {
+        const section = label(panel,'section','');
+        label(section,'h2','Resident requests');
+        try {
+          const { requests, residentOutcomesRequired } = await request('resident_requests');
+          if (active !== revision) return;
+          if (!requests.length) label(section,'p','No open requests.');
+          for (const entry of requests) {
+            const card = label(section,'article','');
+            label(card,'h3',entry.summary || (entry.kind === 'handling_review' ? 'Handling review' : 'Collection support'));
+            label(card,'p',`${entry.reason.replaceAll('_',' ')} · ${entry.status.replaceAll('_',' ')} · ${new Date(entry.createdAt).toLocaleString()}`);
+            label(card,'p',`Collection ${entry.collectionId}${entry.itemId ? ` · asset ${entry.itemId}` : ''}`);
+            appendPhoto(card, entry.photo, 'Private request evidence');
+            appendPhoto(card, entry.additionalPhoto, 'Additional request evidence');
+            appendPhoto(card, entry.followupPhoto, 'Requested follow-up evidence');
+            const secondary = entry.kind === 'secondary_exception';
+            if (secondary && Number.isFinite(entry.confidence)) {
+              label(card, 'p', `Automated identification confidence ${Math.round(entry.confidence * 100)}%`);
+            }
+            let outcome;
+            let explanation;
+            if (residentOutcomesRequired) {
+              const field = label(card, 'label', 'Resident next step');
+              outcome = document.createElement('select');
+              outcome.add(new Option('Choose next step', ''));
+              if (entry.kind !== 'handling_review' && !entry.handlingHold) outcome.add(new Option('Keep this item in private inventory', 'keep_private'));
+              outcome.add(new Option('Leave the item in place', 'do_not_move'));
+              outcome.add(new Option('Contact collection support', 'contact_support'));
+              field.append(outcome);
+              if (secondary) {
+                const reasonField = label(card, 'label', 'Decision reason');
+                explanation = document.createElement('textarea');
+                explanation.maxLength = 1000;
+                reasonField.append(explanation);
+              }
+            }
+            for (const [caption, state] of [['Mark in review','in_review'],['Resolve request','resolved']]) {
+              if (entry.status === state) continue;
+              const button = label(card,'button',caption);
+              button.addEventListener('click', async () => {
+                if (state === 'resolved' && outcome && !outcome.value) {
+                  status.textContent = 'Choose a next step for the Resident.';
+                  outcome.focus();
+                  return;
+                }
+                if (secondary && !explanation?.value.trim()) {
+                  status.textContent = 'Enter a reason for the decision.';
+                  explanation?.focus();
+                  return;
+                }
+                button.disabled = true;
+                try {
+                  if (secondary) await request('close_secondary_exception', {
+                    requestId: entry.id, outcome: outcome.value, reason: explanation.value.trim(),
+                  });
+                  else await request('update_resident_request', { requestId: entry.id, status: state,
+                    ...(state === 'resolved' && outcome ? { outcome: outcome.value } : {}) });
+                  if (active === revision) void show('queue');
+                } catch (error) {
+                  if (active === revision) status.textContent = error.message;
+                  button.disabled = false;
+                }
+              });
+            }
+          }
+        } catch {
+          if (active === revision) label(section,'p','Resident request records are unavailable.');
+        }
       }
     } catch (error) {
       if (active === revision) status.textContent = error.message;

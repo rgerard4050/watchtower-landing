@@ -97,3 +97,60 @@ test('Operator Terminal loads a locked review with one auth client and an honest
   await expect(page.getByText(/Money movement is disabled/)).toBeVisible();
   expect(await page.evaluate(() => window.operatorClientCount)).toBe(1);
 });
+
+test('Operator Valuation previews the approved amount and retries with the same request ID', async ({ page }) => {
+  await installOperatorSandbox(page);
+  const apply = [];
+  await page.route('**/api/marketplace?resource=valuation', async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'list') return route.fulfill({ json: { items: [{ id: 'asset-1', summary: 'Copper pipe fixture' }] } });
+    if (body.action === 'preview_revaluation') return route.fulfill({ json: {
+      summary: 'Copper pipe fixture', expectedVersion: 2,
+      offer: { approvalId: 'approved-1', pricePerLb: 2, nonPayablePercent: 25, grade: 'Copper pipe', weightHighLb: 100,
+        sourceName: 'Test Buyer', recoveryCostUsd: 10, residentHighUsd: 45, expiresAt: '2026-11-28T00:00:00Z' },
+    } });
+    apply.push(body);
+    if (apply.length === 1) return route.fulfill({ status: 503, json: { error: 'Temporary network failure.' } });
+    return route.fulfill({ json: { recorded: {} } });
+  });
+  await page.goto('/terminal.html');
+  await page.getByRole('button', { name: 'Valuation', exact: true }).click();
+  await page.getByRole('button', { name: 'Copper pipe fixture' }).click();
+  await expect(page.getByText(/Estimated Resident offer \$45.00/)).toBeVisible();
+  await page.getByLabel('Review reason').fill('Verified catalog grade and scale ticket.');
+  const save = page.getByRole('button', { name: 'Apply reviewed valuation' });
+  await save.click();
+  await expect(page.getByText('Temporary network failure.')).toBeVisible();
+  await save.click();
+  await expect(page.getByText('Valuation recorded. Collection staging remains a separate step.')).toBeVisible();
+  expect(apply).toHaveLength(2);
+  expect(apply[0]).toEqual(apply[1]);
+  expect(apply[1]).toMatchObject({ approvalId: 'approved-1', itemId: 'asset-1', expectedVersion: 2 });
+});
+
+test('Operator Purchasing shows private catalog history and unavailable source status', async ({ page }) => {
+  await installOperatorSandbox(page);
+  const revision = 'a'.repeat(64);
+  await page.route('**/api/marketplace?resource=valuation', async (route) => {
+    const body = route.request().postDataJSON();
+    expect(route.request().headers().authorization).toBe('Bearer operator-token');
+    if (body.action === 'catalog_sources') return route.fulfill({ json: { sources: [
+      { id: 'cmc-orlando', facility: 'Apopka, FL', status: 'stale', observedAt: '2026-11-25T12:00:00Z', enabled: true },
+      { id: 'boardsort', facility: 'Alliance, OH', status: 'permission_pending', enabled: false },
+    ] } });
+    if (body.action === 'catalog_history') return route.fulfill({ json: { changes: [
+      { status: 'available', observed_at: '2026-11-25T12:00:00Z', added: 1, changed: 0, removed: 0, new_hash: revision },
+    ] } });
+    expect(body).toMatchObject({ action: 'catalog_snapshot', sourceId: 'cmc-orlando', revision });
+    return route.fulfill({ json: { snapshot: { effective_on: '2026-11-25', rows: [
+      { group: 'Copper', grade: 'Fixture Grade', rawPrice: '4.55/LB' },
+    ] } } });
+  });
+  await page.goto('/terminal.html');
+  await page.getByRole('button', { name: 'Purchasing', exact: true }).click();
+  await expect(page.getByText('permission pending')).toBeVisible();
+  await expect(page.getByText('stale', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Catalog history' }).click();
+  await page.getByRole('button', { name: 'View observed catalog' }).click();
+  await expect(page.getByText('Copper · Fixture Grade · 4.55/LB')).toBeVisible();
+});

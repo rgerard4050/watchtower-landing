@@ -16,6 +16,39 @@
   }
 
   window.WatchtowerScannerCamera = Object.freeze({
+    waitForFrame(video, isPlayable, signal) {
+      return new Promise((resolve, reject) => {
+        let frame;
+        let finished = false;
+        const events = ['loadeddata', 'playing', 'timeupdate'];
+        const timeout = setTimeout(() => finish(new Error('No usable live camera frame.')), 6500);
+        const abort = () => finish(signal.reason);
+        function finish(error) {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timeout);
+          signal.removeEventListener('abort', abort);
+          for (const event of events) video.removeEventListener(event, check);
+          if (frame != null) video.cancelVideoFrameCallback?.(frame);
+          if (error) reject(error);
+          else resolve();
+        }
+        function check() {
+          if (isPlayable()) finish();
+          else if (!finished && video.requestVideoFrameCallback) frame = video.requestVideoFrameCallback(check);
+        }
+        if (signal.aborted) return abort();
+        signal.addEventListener('abort', abort, { once: true });
+        video.play().then(() => {
+          if (finished) return;
+          if (video.requestVideoFrameCallback) frame = video.requestVideoFrameCallback(check);
+          else {
+            for (const event of events) video.addEventListener(event, check);
+            check();
+          }
+        }, finish);
+      });
+    },
     toJpeg(source, quality) {
       const width = source.videoWidth || source.naturalWidth || source.width;
       const height = source.videoHeight || source.naturalHeight || source.height;

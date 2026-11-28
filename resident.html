@@ -105,7 +105,7 @@ nav button{background:transparent;border:1px solid var(--border);color:var(--mut
     <section class="info-note" aria-labelledby="recovery-heading">
       <h2 id="recovery-heading">USD recovery overview</h2>
       <dl>
-        <dt>Estimated recovery value · active</dt><dd id="wallet-estimated">Unavailable</dd>
+        <dt>Your estimated offer · active</dt><dd id="wallet-estimated">Unavailable</dd>
         <dt>Estimated value awaiting verification · locked</dt><dd id="wallet-awaiting">Unavailable</dd>
         <dt>Verified earnings</dt><dd>Unavailable</dd>
         <dt>Available USD balance</dt><dd>Unavailable</dd>
@@ -114,6 +114,11 @@ nav button{background:transparent;border:1px solid var(--border);color:var(--mut
         <dt>USD transaction history</dt><dd>Unavailable</dd>
       </dl>
       <p>Active and locked estimates describe different collections. The estimates do not represent cash balances or payments.</p>
+    </section>
+    <section class="info-note" id="resident-activity-panel" aria-labelledby="resident-activity-heading" hidden>
+      <h2 id="resident-activity-heading">Review and support updates</h2>
+      <p id="resident-activity-unread" role="status"></p>
+      <div id="resident-activity-list"></div>
     </section>
     <details class="wallet" id="walletDetails" hidden>
       <summary>Historical WTWR account</summary>
@@ -125,6 +130,7 @@ nav button{background:transparent;border:1px solid var(--border);color:var(--mut
   </div>
 </main>
 
+<script src="/resident-activity.js"></script>
 <script src="/resident-home.js"></script>
 </body>
 </html>

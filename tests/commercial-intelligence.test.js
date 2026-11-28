@@ -6,9 +6,50 @@ const assert = require('node:assert/strict');
 const catalog = require('../server/material-catalog');
 const { evaluateMaterial } = require('../server/material-policy');
 const { validateBuyerRate } = require('../server/buyer-rate-book');
+const { prepareBuyerRateImport } = require('../server/buyer-rate-import');
+const { parseCatalog, observeCatalog } = require('../server/buyer-public-catalog');
+const { referenceRates } = require('../server/buyer-catalog-service');
 const { calculateRecovery } = require('../server/recovery-economics');
+const { referenceOptions, indicativeValuation, approvedValuation } = require('../server/resident-valuation');
+const { parseIdentification } = require('../server/asset-identification');
 
 const now = Date.parse('2026-11-25T12:00:00Z');
+
+test('public catalog preserves original rows and only eligible fresh USD rates can inform an estimate', async () => {
+  const row = (grade, price) => `<li><span class="list-pricing__list__item">${grade}</span><span class="list-pricing__list__action">${price}</span></li>`;
+  const first = row('No. 1 Copper', '3.50/LB');
+  const duplicate = first + first;
+  const html = `<p>Last updated: 11/25/2026 6:30 AM CT</p><h3>Nonferrous prices</h3><ul class="list-pricing">
+    ${duplicate}${row('Unknown new grade', '$10-$12/each')}${row('Cast Aluminum', 'call for pricing')}
+    ${row('6063 Aluminum', '0.90/LB')}${row('Clean Lead', '0.50/LB')}${row('Alum / Copper Reefers (w/FE)', '1.75/LB')}</ul>
+    <h3>Ferrous Scrap Metal Prices</h3><ul class="list-pricing">${row('#2 Prepared', '15.40/CWT')}</ul>`;
+  const parsed = parseCatalog('cmc-orlando', html);
+  assert.deepEqual(parsed.counts, { published: 6, quote_required: 1, unparsed: 0 });
+  assert.equal(parsed.rows.find((entry) => entry.unit === 'CWT').lowPerLb, 0.154);
+  assert.equal(parsed.rows.find((entry) => entry.unit === 'EACH').lowPerLb, null);
+  assert.equal(parsed.rows.find((entry) => entry.unit === 'EACH').rawPrice, '$10-$12/each');
+  assert.equal(parsed.rows.find((entry) => entry.unit === 'EACH').materialId, null);
+  assert.equal(parsed.rows.find((entry) => entry.grade === '6063 Aluminum').materialId, 'aluminum_scrap');
+  assert.equal(parsed.rows.find((entry) => entry.grade === 'Clean Lead').materialId, 'lead');
+  assert.equal(parsed.rows.find((entry) => entry.grade === 'Alum / Copper Reefers (w/FE)').materialId, null);
+  assert.equal(parsed.rows.find((entry) => entry.grade === '#2 Prepared').materialId, 'ferrous_steel');
+  const unknownGroup = parseCatalog('cmc-orlando', html.replace('Ferrous Scrap Metal Prices', 'Unlabelled Metal Prices'));
+  assert.equal(unknownGroup.rows.find((entry) => entry.grade === '#2 Prepared').materialId, null);
+  assert.throws(() => parseCatalog('cmc-orlando', '<html><body>maintenance</body></html>'), /layout/);
+  assert.throws(() => parseCatalog('cmc-orlando', html.replace(duplicate, first + row('No. 1 Copper', '4.50/LB'))), /Conflicting/);
+
+  const snapshot = { ...parsed, approval: 'fixture', sourceId: 'cmc-orlando', observedAt: new Date(now).toISOString() };
+  const usable = referenceRates([snapshot], now, () => 'fixture');
+  assert.equal(usable.length, 3);
+  assert.equal(usable.some((rate) => rate.materialId === 'lead'), false);
+  assert.deepEqual(referenceRates([snapshot], now + 36 * 60 * 60 * 1000, () => 'fixture'), []);
+  assert.deepEqual(referenceRates([snapshot], now, () => null), []);
+  assert.deepEqual(referenceRates([snapshot], now, () => 'different approval'), []);
+  const denyFetch = async () => { throw new Error('Permission-pending source should not make a request.'); };
+  assert.equal((await observeCatalog('rockaway', null, denyFetch)).status, 'permission_pending');
+  assert.equal((await observeCatalog('boardsort', 'fixture', denyFetch)).status, 'permission_pending');
+  assert.equal((await observeCatalog('cmc-orlando', 'fixture', async () => new Response('', { status: 403 }))).status, 'unavailable');
+});
 
 const rate = {
   rateId: 'test-rate',
@@ -36,6 +77,40 @@ const assessment = {
   purchasingEnabled: true,
   preparationRequired: false
 };
+
+test('supplier quote intake normalizes all channels without authorizing a rate', () => {
+  const row = { ...rate, buyerName: 'Test Buyer', facility: 'Test Yard, Florida' };
+  const input = { sourceReference: 'quote-1', authorizationReference: 'supplier approval-1' };
+  const manual = prepareBuyerRateImport({ ...input, sourceKind: 'manual_quote', rows: [row] }, now);
+  assert.match(manual.fingerprint, /^[0-9a-f]{64}$/);
+  assert.equal(manual.candidates[0].verifiedBy, undefined);
+  assert.equal(manual.candidates[0].active, false);
+  assert.equal(validateBuyerRate({ ...manual.candidates[0], active: true, verified: true, verifiedBy: 'operator' }, now).reason, 'IMPORT_REVIEW_REQUIRED');
+
+  const csv = '\uFEFFrateId,buyerId,buyerName,facility,materialId,tradeGrade,evidenceReference,currency,unit,pricePerLb,minWeightLb,maxWeightLb,effectiveAt,expiresAt\r\n'
+    + 'test-rate,test-buyer,Test Buyer,"Test Yard, Florida",aluminum_ubc,UBC,test-evidence,USD,lb,1.0,10,1000,2026-11-24T07:00:00-05:00,2026-11-26T12:00:00Z\r\n';
+  for (const sourceKind of ['spreadsheet', 'scheduled_report']) {
+    const parsed = prepareBuyerRateImport({ ...input, sourceKind, csv }, now);
+    const normalized = prepareBuyerRateImport({ ...input, sourceKind, rows: [row] }, now);
+    assert.deepEqual(parsed, normalized);
+    assert.notEqual(parsed.fingerprint, manual.fingerprint);
+    assert.ok(prepareBuyerRateImport({ ...input, sourceKind, csv: csv.replace('"Test Yard, Florida"', 'Test Yard, Florida') }, now).error);
+  }
+});
+
+test('supplier imports reject duplicate, stale, malformed and unauthorized inputs', () => {
+  const row = { ...rate, buyerName: 'Test Buyer', facility: 'Test Yard' };
+  const input = { sourceKind: 'scheduled_report', sourceReference: 'message-quote-1', authorizationReference: 'documented permission', rows: [row] };
+  assert.ok(prepareBuyerRateImport({ ...input, authorizationReference: '' }, now).error);
+  assert.deepEqual(prepareBuyerRateImport({ ...input, rows: [row, row] }, now).errors, [{ row: 2, reason: 'DUPLICATE_RATE' }]);
+  for (const [fields, reason] of [
+    [{ expiresAt: '2026-11-25T00:00:00Z' }, 'RATE_EXPIRED'],
+    [{ unit: 'cwt' }, 'UNSUPPORTED_RATE_UNIT'],
+    [{ pricePerLb: '=2+2' }, 'INCOMPLETE_RATE'],
+  ]) {
+    assert.deepEqual(prepareBuyerRateImport({ ...input, rows: [{ ...row, ...fields }] }, now).errors, [{ row: 1, reason }]);
+  }
+});
 
 const recovery = {
   buyerRate: rate,
@@ -154,3 +229,81 @@ for (const [name, changes] of rejectionCases) {
     assert.equal(result.offerAuthorized,false);
   });
 }
+test('reference grades expire and exclude incompatible and restricted assets', () => {
+  const board = { acquisition: { inventoryAllowed: true }, acquisitionCategory: 'circuit_board' };
+  const copper = { acquisition: { inventoryAllowed: true }, acquisitionCategory: 'raw_metal', materialCatalogIds: ['copper_scrap'] };
+  const current = Date.parse('2026-11-28T12:00Z');
+  const rates = [
+    { id: 'board', grade: 'Laptop motherboard', materialId: 'circuit_board', pricePerLb: 6.50, expiresAt: '2026-12-04T05:00Z' },
+    { id: 'copper', grade: 'No. 1 copper', materialId: 'copper_scrap', pricePerLb: 4.50, expiresAt: '2026-12-02T05:00Z' },
+  ].map((rate) => ({ ...rate, sourceType: 'published_reference', publishedOn: '2026-11-27' }));
+  assert.deepEqual(referenceOptions(board, current, rates), { estimateAvailable: true, materialLabel: 'Circuit boards' });
+  assert.equal(referenceOptions(copper, current, rates).estimateAvailable, true);
+  assert.equal(referenceOptions(copper, Date.parse('2026-12-03T12:00Z'), rates).estimateAvailable, false);
+  assert.equal(referenceOptions({ ...board, objectName: 'CRT monitor' }, current, rates).estimateAvailable, false);
+  assert.equal(referenceOptions({ ...board, safetyHold: true }, current, rates).estimateAvailable, false);
+  assert.equal(referenceOptions(board, Date.parse('2026-12-04T05:00Z'), rates).estimateAvailable, false);
+  assert.match(indicativeValuation(board, {}, current, rates.slice(1)).error, /pending/);
+  assert.match(indicativeValuation(board, {}, current, [...rates, { ...rates[0], grade: 'Another category', id: 'another' }]).error, /pending/);
+  assert.match(indicativeValuation(board, { gradeId: 'board' }, current, rates).error, /valid weight/);
+});
+
+test('a published reference can never be validated as an acquisition quote', () => {
+  assert.equal(validateBuyerRate({ sourceType: 'published_reference', verified: true }).reason, 'REFERENCE_RATE_ONLY');
+  assert.equal(approvedValuation({ acquisition: { inventoryAllowed: true }, acquisitionCategory: 'circuit_board' }, {
+    id: 'fixture', approved_by: 'operator', buyer_rate: { sourceType: 'published_reference' },
+  }), null);
+});
+
+test('buyer grade scenarios cover representative metals, electronics and motors', () => {
+  const cases = [
+    ['Copper pipe', 'raw_metal', 'copper_scrap'],
+    ['Bare bright wire', 'raw_metal', 'bare_copper_wire'],
+    ['Brass fittings', 'raw_metal', 'brass'],
+    ['Sheet aluminum', 'raw_metal', 'aluminum_scrap'],
+    ['Aluminum cans', 'raw_metal', 'aluminum_ubc'],
+    ['Printed circuit board', 'circuit_board', 'circuit_board'],
+    ['CPU', 'electronics', 'processor'],
+    ['RAM module', 'electronics', 'computer_memory'],
+    ['Gold connector ends', 'electronics', 'connector_scrap'],
+    ['Small electric motor', 'industrial_component', 'electric_motor'],
+  ];
+  const now = Date.parse('2026-11-28T12:00Z');
+  for (const [objectName, category, materialId] of cases) {
+    const gradeId = 'fixture-grade';
+    const rates = [{ id: gradeId, materialId, grade: 'Test grade', pricePerLb: 2,
+      sourceType: 'published_reference', publishedOn: '2026-11-27', expiresAt: '2026-12-02T05:00Z' }];
+    const asset = parseIdentification({ recoverable_object: true, object_name: objectName,
+      evidence_origin: 'camera_scene', acquisition_category: category, handling_observation: 'none_visible',
+      assembly_state: 'component', confidence: 0.85, recovery_pathway: 'material_recycling' });
+    const options = referenceOptions(asset, now, rates);
+    assert.equal(options.buyer, undefined);
+    assert.equal(options.estimateAvailable, true, objectName);
+    const quote = indicativeValuation(asset, { gradeId, weightLowLb: 1, weightHighLb: 2,
+      weightBasis: 'resident_estimate', nonPayablePercent: 0, weightEvidence: 'Fixture method' }, now, rates);
+    assert.equal(quote.weightEvidence, 'Fixture method');
+    assert.equal(quote.countsTowardThreshold, false);
+  }
+});
+
+test('ordinary solder or unknown chemistry does not exclude a printed circuit board', () => {
+  const board = { recoverable_object: true, object_name: 'Printed circuit board',
+    evidence_origin: 'camera_scene', acquisition_category: 'circuit_board', handling_observation: 'ordinary_component_risk',
+    primary_material: 'pcb', secondary_materials: ['lead', 'lithium battery'], assembly_state: 'component',
+    confidence: 0.88, recovery_pathway: 'specialist_review' };
+  const normal = parseIdentification(board);
+  assert.equal(normal.pricingMaterialId, 'circuit_board');
+  assert.equal(normal.handlingStatus, 'ordinary_component');
+  assert.equal(normal.acquisition.inventoryAllowed, true);
+  assert.equal(normal.recoveryPathway, 'component_recovery');
+  for (const observation of ['visible_residue', 'damaged_or_leaking']) {
+    assert.equal(parseIdentification({ ...board, handling_observation: observation }).acquisition.inventoryAllowed, false);
+  }
+  for (const objectName of ['Lithium battery', 'CRT monitor', 'Transformer', 'Asbestos panel']) {
+    assert.equal(parseIdentification({ ...board, object_name: objectName }).acquisition.inventoryAllowed, false);
+  }
+  const laptop = parseIdentification({ ...board, object_name: 'Laptop', acquisition_category: 'electronics', assembly_state: 'complete_product' });
+  assert.equal(referenceOptions(laptop, Date.parse('2026-11-28T12:00Z')).estimateAvailable, false);
+  const household = parseIdentification({ ...board, object_name: 'Kitchen chair', acquisition_category: 'general_goods' });
+  assert.equal(household.acquisition.inventoryAllowed, false);
+});

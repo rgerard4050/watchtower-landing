@@ -112,6 +112,121 @@ test('private recovery queue authorizes the bearer identity and never publishes 
   assert.equal(calls[2].options.method,'GET');
 });
 
+test('quote intake requires a bearer Operator and records only reviewed inactive candidates', async () => {
+  const calls = installOperatorFetch({ candidateCount: 1 });
+  const resource = 'valuation';
+  const headers = { authorization: 'Bearer operator-token' };
+  const row = {
+    rateId: 'direct-quote', buyerId: 'fixture', buyerName: 'Test Buyer', facility: 'Test yard',
+    materialId: 'aluminum_ubc', tradeGrade: 'UBC', currency: 'USD', unit: 'lb', pricePerLb: 1,
+    minWeightLb: 0, maxWeightLb: 200, effectiveAt: new Date(Date.now() - 3_600_000).toISOString(),
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(), evidenceReference: 'quote-1',
+    verified: true, active: true, sourceType: 'confirmed_buyer_quote',
+  };
+  const batch = { sourceKind: 'manual_quote', sourceReference: 'quote-1', authorizationReference: 'access-1', rows: [row] };
+  const denied = await invoke({ resource, body: { access_token: 'body-token', action: 'preview_quote_import', batch } });
+  assert.equal(denied.statusCode, 401);
+  assert.equal(denied.headers['cache-control'], 'no-store');
+  assert.equal(calls.length, 0);
+  const preview = await invoke({ resource, headers, body: { action: 'preview_quote_import', batch } });
+  assert.equal(preview.statusCode, 200);
+  assert.equal(calls.length, 2);
+  calls.length = 0;
+  const recorded = await invoke({ resource, headers, body: { action: 'record_quote_import', fingerprint: preview.body.batch.fingerprint, batch } });
+  assert.equal(recorded.statusCode, 200);
+  assert.match(calls[2].url, /\/rpc\/operator_record_buyer_rate_import$/);
+  const sent = JSON.parse(calls[2].options.body);
+  assert.equal(sent.p_operator_id, 'operator-1');
+  assert.equal(sent.p_candidates[0].sourceType, 'import_candidate');
+  assert.equal(sent.p_candidates[0].active, false);
+  assert.equal(sent.p_candidates[0].verified, false);
+});
+
+test('public catalog records are private to Operators, even with a known revision', async () => {
+  const revision = 'a'.repeat(64);
+  const body = { action: 'catalog_snapshot', sourceId: 'cmc-orlando', revision };
+  const headers = { authorization: 'Bearer session-token' };
+  const resource = 'valuation';
+  const residentCalls = [];
+  global.fetch = async (url) => {
+    residentCalls.push(String(url));
+    return String(url).endsWith('/user') ? response(200, { id: 'resident-1' }) : response(200, []);
+  };
+  assert.equal((await invoke({ resource, body, headers })).statusCode, 403);
+  assert.equal(residentCalls.length, 2);
+  assert.equal((await invoke({ resource, body: { ...body, access_token: 'body-token' } })).statusCode, 401);
+
+  const raw = { rawPrice: '4.55/LB', grade: 'Fixture copper' };
+  const calls = installOperatorFetch([{ rows: [raw] }]);
+  const allowed = await invoke({ resource, body, headers });
+  assert.equal(allowed.statusCode, 200);
+  assert.equal(allowed.headers['cache-control'], 'no-store');
+  assert.deepEqual(allowed.body.snapshot.rows, [raw]);
+  assert.match(calls[2].url, /buyer_public_catalog_snapshots\?source_id=eq.cmc-orlando/);
+});
+
+test('saved asset revaluation derives the amount from approved inputs and replays the original audit', async () => {
+  const itemId = '00000000-0000-4000-8000-000000000001';
+  const approvalId = '00000000-0000-4000-8000-000000000002';
+  const requestId = '00000000-0000-4000-8000-000000000003';
+  const rate = {
+    rateId: 'test-quote', buyerId: 'test-buyer', buyerName: 'Test Buyer', materialId: 'aluminum_ubc', tradeGrade: 'UBC',
+    verified: true, active: true, verifiedBy: 'operator', sourceType: 'confirmed_buyer_quote', evidenceReference: 'doc-1',
+    pricePerLb: 2, minWeightLb: 0, maxWeightLb: 200, currency: 'USD', unit: 'lb',
+    effectiveAt: new Date(Date.now() - 3_600_000).toISOString(), expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+  };
+  const approved = { id: approvalId, approved_by: 'operator-1', expires_at: rate.expiresAt, buyer_rate: rate,
+    measurement: { tradeGrade: 'UBC', weightLb: 100, nonPayablePercent: 25, weightBasis: 'verified_scale',
+      evidenceReference: 'scale', verifiedBy: 'operator', safetyConfirmed: true, hazardDetected: false, preparationRequired: false },
+    recovery_costs: { evidenceReference: 'costs', processingCostCents: 100, transportCostCents: 100, additionalCostCents: 0, minimumContributionCents: 100 },
+  };
+  const context = { available: true, version: 4, approval: approved, identification: {
+    acquisition: { inventoryAllowed: true }, acquisitionCategory: 'raw_metal', pricingMaterialId: 'aluminum_ubc', objectName: 'Aluminum cans',
+  } };
+  const recorded = { request_id: requestId, estimated_gross_usd: 150 };
+  const responses = [];
+  global.fetch = async (url, options) => {
+    if (String(url).endsWith('/user')) return response(200, { id: 'operator-1' });
+    if (String(url).includes('/operators?')) return response(200, [{ id: 'operator-1' }]);
+    responses.push({ url: String(url), body: JSON.parse(options.body) });
+    if (String(url).endsWith('valuation_context')) return response(200, context);
+    return response(200, recorded);
+  };
+  const options = { resource: 'valuation', headers: { authorization: 'Bearer operator-token' } };
+  const preview = await invoke({ ...options, body: { action: 'preview_revaluation', itemId } });
+  assert.equal(preview.body.offer.residentHighUsd, 45);
+  assert.equal(preview.body.approval, undefined);
+  const apply = { action: 'apply_revaluation', itemId, approvalId, requestId, expectedVersion: 4,
+    reason: ' Verified weights. ', estimatedGrossUsd: 9999, operatorId: 'forged' };
+  assert.equal((await invoke({ ...options, body: { ...apply, expectedVersion: 3 } })).statusCode, 409);
+  const result = await invoke({ ...options, body: apply });
+  assert.deepEqual(result.body.recorded, recorded);
+  assert.match(responses.at(-1).url, /\/rpc\/operator_apply_saved_asset_valuation$/);
+  assert.equal(responses.at(-1).body.p_expected_gross_usd, 150);
+  assert.equal(responses.at(-1).body.p_operator_id, 'operator-1');
+  assert.equal(responses.at(-1).body.p_reason, 'Verified weights.');
+  context.available = false;
+  context.recorded = recorded;
+  assert.deepEqual((await invoke({ ...options, body: apply })).body.recorded, recorded);
+
+  context.available = true;
+  context.recorded = null;
+  const quotation = { buyerName: 'Fixture buyer', facility: 'Fixture facility', materialId: rate.materialId, tradeGrade: rate.tradeGrade,
+    quoteEvidence: 'Test quote document', scaleEvidence: 'Test weight ticket', costEvidence: 'Test worksheet', confirmedQuote: true,
+    effectiveAt: rate.effectiveAt, expiresAt: rate.expiresAt, pricePerLb: 2, minWeightLb: 0, maxWeightLb: 200,
+    weightLb: 100, nonPayablePercent: 25, weightBasis: 'verified_scale', safetyConfirmed: true,
+    processingCostCents: 100, transportCostCents: 100, additionalCostCents: 0, minimumContributionCents: 100,
+  };
+  const manual = { ...apply, action: 'record_manual_revaluation', quote: quotation };
+  const manualPreview = await invoke({ ...options, body: { ...manual, action: 'preview_manual_revaluation' } });
+  assert.equal(manualPreview.body.offer.residentHighUsd, 45);
+  assert.equal((await invoke({ ...options, body: { ...manual, quote: { ...quotation, confirmedQuote: false } } })).statusCode, 422);
+  assert.deepEqual((await invoke({ ...options, body: manual })).body.recorded, recorded);
+  assert.match(responses.at(-1).url, /\/rpc\/operator_record_saved_asset_quote$/);
+  assert.equal(responses.at(-1).body.p_gross, 150);
+  assert.equal(responses.at(-1).body.p_rate.verifiedBy, 'operator-1');
+});
+
 test('review audit records the authenticated Operator, without publishing or settling', async () => {
   const calls = installOperatorFetch({ decision: 'hold' });
   const collectionId = '00000000-0000-4000-8000-000000000001';

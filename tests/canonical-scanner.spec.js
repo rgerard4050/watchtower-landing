@@ -1,8 +1,11 @@
+const { randomUUID } = require('node:crypto');
 const { test, expect } = require('@playwright/test');
 
 async function mockSupabase(page, { signedIn = true, userValid = signedIn, driverVerified = false } = {}) {
   await page.addInitScript(({ hasSession, hasValidUser, hasDriverPrivilege }) => {
     window.__cameraRequests = 0;
+    window.__cameraFrames = true;
+    let imageCount = 0;
     window.__scanRequests = [];
     window.__historyCalls = [];
     window.__session = hasSession
@@ -60,7 +63,10 @@ async function mockSupabase(page, { signedIn = true, userValid = signedIn, drive
       value: {
         getUserMedia: async () => {
           window.__cameraRequests += 1;
-          return new MediaStream();
+          const feed = new MediaStream();
+          const track = Object.assign(new EventTarget(), { readyState: 'live', enabled: true, muted: false, stop() {} });
+          feed.getVideoTracks = feed.getTracks = () => [track];
+          return feed;
         }
       }
     });
@@ -72,10 +78,20 @@ async function mockSupabase(page, { signedIn = true, userValid = signedIn, drive
     });
     Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 640 });
     Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', { configurable: true, get: () => 480 });
+    Object.defineProperty(HTMLMediaElement.prototype, 'readyState', { configurable: true, get: () => 4 });
+    Object.defineProperty(HTMLMediaElement.prototype, 'paused', { configurable: true, get: () => false });
+    Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', {
+      configurable: true,
+      get() { return this.testFeed ?? null; },
+      set(feed) { this.testFeed = feed; },
+    });
     HTMLMediaElement.prototype.play = async function play() {};
+    HTMLVideoElement.prototype.requestVideoFrameCallback = (callback) => setTimeout(() => {
+      if (window.__cameraFrames) callback();
+    }, 0);
+    HTMLVideoElement.prototype.cancelVideoFrameCallback = (id) => clearTimeout(id);
     HTMLCanvasElement.prototype.getContext = () => ({ drawImage() {} });
-    HTMLCanvasElement.prototype.toDataURL = () => `data:image/jpeg;base64,${btoa('jpeg-image')}`;
-    window.createImageBitmap = async () => ({ width: 640, height: 480, close() {} });
+    HTMLCanvasElement.prototype.toDataURL = () => `data:image/jpeg;base64,${btoa(`jpeg-image-${++imageCount}`)}`;
   }, { hasSession: signedIn, hasValidUser: userValid, hasDriverPrivilege: driverVerified });
 
   await page.route('**/npm/@supabase/supabase-js@2*', (route) =>
@@ -84,6 +100,10 @@ async function mockSupabase(page, { signedIn = true, userValid = signedIn, drive
     route.fulfill({ json: { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'anon-key' } }));
   await page.route('**/api/resident?resource=collection', (route) =>
     route.fulfill({ json: { collectionId: 'collection-1', status: 'open', version: 0, itemCount: 0, estimatedResidentDollars: 0, items: [] } }));
+  await page.route('**/api/scan?resource=capture', (route) => {
+    const { captureId } = route.request().postDataJSON();
+    return route.fulfill({ json: { captureId: captureId || randomUUID(), token: randomUUID() } });
+  });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -95,8 +115,8 @@ test('requires a Resident session and contains no demo or XP workflow', async ({
   await expect(page.locator('#status')).toContainText('Ready');
   await expect(page.locator('body')).not.toContainText(/demo|xp|gamification|active missions/i);
   await expect(page.locator('body')).not.toContainText(/â|Â|�/);
-  await expect(page.getByRole('button', { name: 'Upload photo' })).toBeEnabled();
-  await expect(page.locator('#file-input')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Upload photo' })).toHaveCount(0);
+  await expect(page.locator('input[type=file]')).toHaveCount(0);
   await expect(page.locator('#analyze-btn')).toBeHidden();
   await expect(page.locator('#start-camera-btn')).toBeEnabled();
 });
@@ -106,6 +126,186 @@ test('camera permission starts only after the user action', async ({ page }) => 
   expect(await page.evaluate(() => window.__cameraRequests)).toBe(0);
   await page.locator('#start-camera-btn').click();
   expect(await page.evaluate(() => window.__cameraRequests)).toBe(1);
+  await expect(page.locator('#capture-btn')).toBeEnabled();
+});
+
+test('metadata without a camera frame never enables capture and can be restarted', async ({ page }) => {
+  await page.goto('/scanner.html');
+  await page.evaluate(() => { window.__cameraFrames = false; });
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#webcam').dispatchEvent('loadedmetadata');
+  await expect(page.locator('#capture-btn')).toBeDisabled();
+  await expect(page.locator('#status')).toContainText('No usable live camera frame', { timeout: 8000 });
+  await page.evaluate(() => { window.__cameraFrames = true; });
+  await page.getByRole('button', { name: 'Restart camera' }).click();
+  await expect(page.locator('#capture-btn')).toBeEnabled();
+});
+
+test('discarding a capture prevents a delayed analysis from replacing the next asset', async ({ page }) => {
+  let release;
+  let firstDone;
+  const delay = new Promise((resolve) => { release = resolve; });
+  const finished = new Promise((resolve) => { firstDone = resolve; });
+  const captures = [];
+  await page.route('**/api/scan', async (route) => {
+    const scan = route.request().postDataJSON();
+    const index = captures.push(scan);
+    if (index === 1) await delay;
+    try {
+      await route.fulfill({ json: { captureId: scan.captureId, summary: `Asset ${index}`, items_seen: [],
+        resident_offer: null, can_add: false, can_add_unvalued: false, analysis_token: null } });
+    } finally {
+      if (index === 1) firstDone();
+    }
+  });
+  await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  await expect.poll(() => captures.length).toBe(1);
+  await expect(page.locator('#capture-btn')).toBeDisabled();
+  await page.locator('#retake-btn').click();
+  await expect(page.locator('#preview')).not.toHaveAttribute('src', /.+/);
+  await page.locator('#capture-btn').click();
+  await expect(page.locator('#summary')).toHaveText('Asset 2');
+  release();
+  await finished;
+  await expect(page.locator('#summary')).toHaveText('Asset 2');
+  expect(captures[0].captureId).not.toBe(captures[1].captureId);
+  expect(captures[0].imageBase64).not.toBe(captures[1].imageBase64);
+});
+
+test('additional camera view keeps asset identity, and saving clears both images from the next capture', async ({ page }) => {
+  const scans = [];
+  let saved;
+  await page.route('**/api/scan', (route) => {
+    const scan = route.request().postDataJSON();
+    scans.push(scan);
+    return route.fulfill({ json: { captureId: scan.captureId, summary: 'Circuit board', items_seen: [],
+      resident_offer: null, can_add_unvalued: true, analysis_token: `receipt-${scans.length}` } });
+  });
+  await page.route('**/api/resident?resource=collection', async (route) => {
+    if (route.request().method() === 'POST') saved = route.request().postDataJSON();
+    return route.fulfill({ json: { collectionId: 'collection-1', status: 'READY_TO_STAGE', itemCount: Number(Boolean(saved)),
+      version: Number(Boolean(saved)), estimatedResidentDollars: null, items: [], acceptsUnvaluedAssets: true } });
+  });
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  await page.locator('#add-photo-btn').click();
+  await expect(page.locator('#preview')).not.toHaveAttribute('src', /.+/);
+  await page.locator('#capture-btn').click();
+  await page.locator('#save-item-btn').click();
+  await expect(page.locator('#status')).toContainText('Asset saved');
+  await expect(page.locator('#preview')).not.toHaveAttribute('src', /.+/);
+  await expect(page.locator('#summary')).toBeEmpty();
+  await page.locator('#capture-btn').click();
+  await expect.poll(() => scans.length).toBe(3);
+  expect(scans[1].captureId).toBe(scans[0].captureId);
+  expect(scans[1].imageBase64).toBe(scans[0].imageBase64);
+  expect(scans[1].additionalImageBase64).not.toBe(scans[1].imageBase64);
+  expect(saved.clientItemId).toBe(scans[1].captureId);
+  expect(saved.imageBase64).toBe(scans[1].imageBase64);
+  expect(saved.additionalImageBase64).toBe(scans[1].additionalImageBase64);
+  expect(saved.analysisToken).toBe('receipt-2');
+  expect(scans[2].captureId).not.toBe(saved.clientItemId);
+  expect(scans[2].additionalImageBase64).toBeNull();
+  expect(scans[2].additionalCaptureProof).toBeNull();
+});
+
+test('indicative valuation shows only the Resident estimate and saves without advancing staging', async ({ page }) => {
+  const scans = [];
+  let saved;
+  await page.route('**/api/scan', (route) => {
+    const input = route.request().postDataJSON();
+    scans.push(input);
+    if (input.action === 'estimate') return route.fulfill({ json: {
+      captureId: input.captureId, analysis_token: 'indicative-receipt',
+      valuation: { kind: 'indicative_market', expiresAt: '2026-12-04T05:00:00Z', residentLowUsd: 3.12, residentHighUsd: 6.24 },
+    } });
+    return route.fulfill({ json: { captureId: input.captureId, summary: 'Circuit board', items_seen: [],
+      resident_offer: null, can_add_unvalued: true, analysis_token: 'analysis-receipt',
+      valuationOptions: { estimateAvailable: true, materialLabel: 'Circuit boards' },
+    } });
+  });
+  await page.route('**/api/resident?resource=collection', (route) => {
+    if (route.request().method() === 'POST') saved = route.request().postDataJSON();
+    return route.fulfill({ json: { collectionId: 'collection-1', status: 'open', version: Number(Boolean(saved)),
+      itemCount: Number(Boolean(saved)), estimatedResidentDollars: null,
+      meetsMinimumOffer: false, items: [], acceptsUnvaluedAssets: true } });
+  });
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  await page.locator('#valuation-weight-low').fill('2');
+  await page.locator('#valuation-weight-high').fill('4');
+  await page.locator('#valuation-contamination').fill('20');
+  await page.locator('#calculate-valuation').click();
+  await expect(page.locator('#valuation-result')).toContainText('Your estimated offer $3.12–$6.24');
+  await expect(page.locator('#valuation-result')).not.toContainText(/\/lb|gross value|recovery costs/i);
+  await expect(page.locator('#valuation-result')).toContainText('Excluded from the $40 threshold');
+  await expect(page.locator('#estimate')).toHaveText('Valuation pending');
+  await expect(page.locator('main')).not.toContainText(/trademark|acceptance criteria|buyer grade/i);
+  await page.locator('#save-item-btn').click();
+  await expect(page.locator('#stage-btn')).toBeDisabled();
+  await expect(page.locator('#collection-counts')).toContainText('1 total · 1 awaiting valuation · 0 approved');
+  await expect(page.locator('#collection-staging')).toContainText('Waiting for approved valuation');
+  expect(scans[1].analysisToken).toBe('analysis-receipt');
+  expect(saved.analysisToken).toBe('indicative-receipt');
+  expect(saved.confirmAsset).toBe(true);
+  expect(saved.acceptOffer).toBeUndefined();
+});
+
+test('a rephotographed item prompts for distinct asset confirmation', async ({ page }) => {
+  let saves = 0;
+  await page.route('**/api/scan', (route) => {
+    const input = route.request().postDataJSON();
+    return route.fulfill({ json: { captureId: input.captureId, summary: 'Aluminum motor housing', items_seen: [], resident_offer: null,
+      analysis_token: 'bound-analysis', can_add_unvalued: true, identification: { objectName: 'Aluminum motor housing', modelNumber: 'Q101' } } });
+  });
+  await page.route('**/api/resident?resource=collection', (route) => {
+    if (route.request().method() === 'POST') saves += 1;
+    return route.fulfill({ json: { collectionId: 'collection-1', status: 'open', version: 1 + saves,
+      itemCount: 1 + saves, estimatedResidentDollars: null, acceptsUnvaluedAssets: true,
+      items: [{ id: 'existing', summary: 'Motor case', identification: { modelNumber: 'Q101' } }] } });
+  });
+  await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  page.once('dialog', async (dialog) => { expect(dialog.message()).toContain('separate physical item'); await dialog.dismiss(); });
+  await page.locator('#save-item-btn').click();
+  expect(saves).toBe(0);
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.locator('#save-item-btn').click();
+  await expect.poll(() => saves).toBe(1);
+});
+
+test('a held capture can request internal review and be discarded without correction', async ({ page }) => {
+  let request;
+  await page.route('**/api/scan', (route) => {
+    const input = route.request().postDataJSON();
+    return route.fulfill({ json: { captureId: input.captureId, summary: 'Battery', items_seen: [], resident_offer: null,
+      analysis_token: null, handling_token: 'held-evidence', can_add_unvalued: false,
+      acquisition: { message: 'Keep this item out of the collection.' } } });
+  });
+  await page.route('**/api/resident?resource=collection', (route) => route.fulfill({ json: {
+    collectionId: 'collection-1', status: 'open', version: 0, itemCount: 0, items: [], estimatedResidentDollars: 0,
+  } }));
+  await page.route('**/api/resident?resource=requests', (route) => {
+    request = route.request().postDataJSON();
+    return route.fulfill({ json: { request: { id: 'fixture-id', status: 'submitted' } } });
+  });
+  await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  await expect(page.locator('#save-item-btn')).toBeHidden();
+  await page.getByRole('button', { name: 'Request a handling review' }).click();
+  await expect(page.locator('#handling-review-status')).toContainText('Submitted');
+  expect(request).toMatchObject({ kind: 'handling_review', handlingToken: 'held-evidence' });
+  expect(request.imageBase64).toBeTruthy();
+  await page.locator('#retake-btn').click();
+  await expect(page.locator('#result')).toBeHidden();
   await expect(page.locator('#capture-btn')).toBeEnabled();
 });
 
@@ -123,6 +323,7 @@ test('a rejected tool can be corrected, saved without valuation, and reloaded', 
     expect(scan.captureId).toBe(firstCapture.captureId);
     expect(scan.residentDescription).toBe('Flathead screwdriver');
     return route.fulfill({ json: {
+      captureId: scan.captureId,
       summary: 'Screwdriver', items_seen: [], resident_offer: null, can_add_unvalued: true, analysis_token: 'signed-receipt',
     } });
   });
@@ -148,7 +349,7 @@ test('a rejected tool can be corrected, saved without valuation, and reloaded', 
   expect(submission.confirmAsset).toBe(true);
   expect(submission.acceptOffer).toBeUndefined();
   await page.reload();
-  await expect(page.locator('#collection-items')).toContainText('Screwdriver · valuation unavailable');
+  await expect(page.locator('#collection-items')).toContainText('Screwdriver · valuation pending');
   await expect(page.locator('#collection-offer')).toContainText('Unavailable');
   await expect(page.locator('#stage-btn')).toBeDisabled();
 });
@@ -197,6 +398,91 @@ test('Resident home leads to private collections without starting the camera', a
   expect(await page.evaluate(() => window.__cameraRequests)).toBe(0);
 });
 
+test('a camera capture queues automatic review while the Resident can keep scanning', async ({ page }) => {
+  const activity = [];
+  await page.route('**/api/resident?resource=activity*', (route) => route.fulfill({ json: { enabled: true, activity } }));
+  await page.route('**/api/scan', (route) => {
+    const { captureId } = route.request().postDataJSON();
+    activity.push({ id: captureId, capture_id: captureId, collection_id: 'collection-1', kind: 'secondary',
+      status: 'queued', changed: '2026-11-27T12:00:00Z', unread: true });
+    return route.fulfill({ json: { captureId, reviewId: captureId, summary: 'Unclear label', items_seen: [],
+      resident_offer: null, analysis_token: null, handling_token: 'held', can_add_unvalued: false } });
+  });
+  await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  await expect(page.locator('#handling-review-status')).toContainText('Review started');
+  await expect(page.getByRole('button', { name: 'Request a handling review' })).toBeHidden();
+  await page.locator('#retake-btn').click();
+  await expect(page.locator('#capture-btn')).toBeEnabled();
+  await page.goto('/resident.html');
+  await expect(page.getByText('1 unread update')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Asset review · Analyzing · New')).toBeVisible();
+});
+
+test('the dashboard requests a camera view bound to the original review', async ({ page }) => {
+  const captureId = randomUUID();
+  const collectionId = randomUUID();
+  const activity = [{ id: captureId, capture_id: captureId, collection_id: collectionId, kind: 'secondary',
+    status: 'needs_photo', instruction: 'manufacturer_label', changed: '2026-11-27T12:00:00Z', unread: false }];
+  await page.route('**/api/resident?resource=activity*', (route) => route.fulfill({ json: { enabled: true, activity } }));
+  await page.route('**/api/scan?resource=capture', (route) => {
+    const input = route.request().postDataJSON();
+    expect(input).toMatchObject({ collectionId, captureId, action: 'begin_review_capture' });
+    return route.fulfill({ json: { captureId, token: 'proof-for-reviewed-asset' } });
+  });
+  let attached;
+  await page.route('**/api/scan', (route) => {
+    attached = route.request().postDataJSON();
+    activity[0].status = 'queued';
+    return route.fulfill({ json: { captureId, status: 'queued' } });
+  });
+  await page.goto('/resident.html');
+  await expect(page.getByText('Photograph the manufacturer label so its text is readable.')).toBeVisible();
+  await page.getByRole('link', { name: 'Take requested photo' }).click();
+  await expect(page.locator('#status')).toContainText('Photograph the manufacturer label');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  await expect(page.locator('#status')).toContainText('Photo received');
+  expect(attached).toMatchObject({ action: 'attach_review_capture', collectionId, captureId, captureProof: 'proof-for-reviewed-asset' });
+  expect(attached.imageBase64).toBeTruthy();
+  await expect(page.locator('#capture-btn')).toBeEnabled();
+});
+
+test('inconclusive staging retains the first angle and can resubmit two photographs', async ({ page }) => {
+  const submitted = [];
+  const collection = { collectionId: randomUUID(), status: 'open', version: 2, itemCount: 1, items: [],
+    estimatedResidentDollars: 45, meetsMinimumOffer: true, stagingVerificationEnabled: true };
+  await page.route('**/api/scan?resource=capture', (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ action: 'begin_stage_capture', expectedVersion: 2 });
+    return route.fulfill({ json: { captureId: randomUUID(), token: randomUUID() } });
+  });
+  await page.route('**/api/resident?resource=collection', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: collection });
+    submitted.push(route.request().postDataJSON());
+    const matched = submitted.length === 2;
+    return route.fulfill({ json: { ...collection, status: matched ? 'STAGED_LOCKED' : 'open',
+      stageVerification: { visuallyMatched: matched, needsMoreEvidence: !matched, itemCount: 1, matchedCount: Number(matched) } } });
+  });
+  await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#stage-btn').click();
+  await page.locator('#capture-btn').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#stage-btn').click();
+  await expect(page.locator('#status')).toContainText('0 of 1 items matched');
+  await page.locator('#add-staging-photo-btn').click();
+  await page.locator('#capture-btn').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#stage-btn').click();
+  await expect(page.locator('#status')).toContainText('Staging evidence matched');
+  expect(submitted[1].idempotencyKey).not.toBe(submitted[0].idempotencyKey);
+  expect(submitted[1].stageEvidence[0]).toEqual(submitted[0].stageEvidence[0]);
+  expect(submitted[1].stageEvidence).toHaveLength(2);
+  expect(submitted[1].stageEvidence[1].id).not.toBe(submitted[1].stageEvidence[0].id);
+});
+
 test('captures, authenticates, and shows only the Resident offer from API analysis', async ({ page }) => {
   let requestBody;
   let authorization;
@@ -215,6 +501,7 @@ test('captures, authenticates, and shows only the Resident offer from API analys
     authorization = route.request().headers().authorization;
     await route.fulfill({
       json: {
+        captureId: requestBody.captureId,
         summary: '<img src=x onerror=alert(1)> copper wire and cans',
         items_seen: ['Copper', 'Aluminum'],
         resident_offer: 12,
@@ -263,6 +550,7 @@ test('camera-only capture is converted to JPEG before analysis', async ({ page }
     requestBody = route.request().postDataJSON();
     await route.fulfill({
       json: {
+        captureId: requestBody.captureId,
         summary: 'Cardboard identified.',
         items_seen: ['Cardboard'],
         resident_offer: 0.09,
@@ -320,6 +608,7 @@ test('repeated captures survive refresh and a lost lock response before starting
     throw new Error(`Unexpected collection action: ${body.action}`);
   });
   await page.route('**/api/scan', (route) => route.fulfill({ json: {
+    captureId: route.request().postDataJSON().captureId,
     summary: 'Recyclable materials', items_seen: ['Copper'],
     resident_offer: 20,
     coaching_tip: '', safety_warning: '', analysis_token: 'encrypted-analysis',
@@ -387,6 +676,7 @@ test('expired sessions and failed collection initialization keep capture fail-cl
 test('duplicate add clicks create one collection request', async ({ page }) => {
   let addRequests = 0;
   await page.route('**/api/scan', (route) => route.fulfill({ json: {
+    captureId: route.request().postDataJSON().captureId,
     summary: 'Copper wire', items_seen: ['Copper'], resident_offer: 20,
     coaching_tip: '', safety_warning: '', analysis_token: 'opaque-token',
   } }));

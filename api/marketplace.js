@@ -4,7 +4,15 @@
 
 const { getSupabaseConfig } = require('../server/supabase-config');
 const { signedPreview } = require('../server/resident');
-const RESOURCES = new Set(['buyers', 'listings', 'offers', 'transactions', 'recovery']);
+const { prepareBuyerRateImport } = require('../server/buyer-rate-import');
+const { approvedValuation, matchingMaterials } = require('../server/resident-valuation');
+const { reviewedQuote } = require('../server/operator-quote');
+const { catalogFresh, sourceApproval, sources } = require('../server/buyer-public-catalog');
+const { refreshSource } = require('../server/buyer-catalog-service');
+const { enabled: secondaryEnabled } = require('../server/secondary-review');
+const { enabled: stagingEnabled } = require('../server/staging-verification');
+const RESOURCES = new Set(['buyers', 'listings', 'offers', 'transactions', 'recovery', 'valuation']);
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 class HttpError extends Error {
   constructor(status, code, message, detail) {
@@ -297,15 +305,72 @@ async function readRecoveryRows(path) {
   return data;
 }
 
+function evidencePreview(path, prefix) {
+  return typeof prefix === 'string' && typeof path === 'string' && path.startsWith(prefix)
+    && /^[a-z0-9/._-]+$/i.test(path) && !path.includes('..') ? signedPreview(path) : null;
+}
+
 async function handleRecovery(body, user) {
   if (body.action === 'authorize') return { operator: { id: user.id, email: user.email || null } };
+  if (body.action === 'resident_requests') {
+    const residentOutcomesRequired = secondaryEnabled();
+    const params = { p_operator_id: user.id };
+    const [rows, exceptions] = await Promise.all([
+      valuationRpc('operator_list_resident_requests', params),
+      residentOutcomesRequired ? valuationRpc('operator_secondary_exceptions', params) : [],
+    ]);
+    const requests = await Promise.all(rows.map(async (row) => {
+      const prefix = `${row.resident_user_id}/${row.collection_id}/`;
+      const [photo, additionalPhoto] = await Promise.all([evidencePreview(row.display_path, prefix), evidencePreview(row.supplemental_path, prefix)]);
+      return { id: row.id, collectionId: row.collection_id, itemId: row.item_id, kind: row.kind,
+        reason: row.reason, status: row.status, summary: row.summary, createdAt: row.created_at, photo, additionalPhoto };
+    }));
+    const secondary = await Promise.all(exceptions.filter((entry) => !entry.operator_request_id).map(async (entry) => {
+      const prefix = `${entry.resident_id}/${entry.collection_id}/review/`;
+      const photos = await Promise.all([entry.primary_hash, entry.secondary_hash, entry.followup_sha256]
+        .filter((hash) => /^[a-f0-9]{64}$/.test(hash)).map((hash) => evidencePreview(`${prefix}${hash}.jpg`, prefix)));
+      return { id: entry.capture_id, collectionId: entry.collection_id, kind: 'secondary_exception',
+        reason: entry.reason_codes.join(', '), status: 'in_review', summary: entry.summary, createdAt: entry.updated_at,
+        photo: photos[0], additionalPhoto: photos[1], followupPhoto: photos[2],
+        confidence: entry.result?.identification?.confidence ?? null,
+        handlingHold: entry.reason_codes.includes('handling_hold') };
+    }));
+    return { residentOutcomesRequired, requests: [...requests, ...secondary] };
+  }
+  if (body.action === 'close_secondary_exception') {
+    if (!secondaryEnabled() || !uuid.test(body.requestId || '')
+      || !['keep_private','do_not_move','contact_support'].includes(body.outcome)
+      || typeof body.reason !== 'string' || !body.reason.trim() || body.reason.length > 1000) {
+      throw new HttpError(422, 'RESIDENT_OUTCOME_REQUIRED', 'Choose the Resident next step and provide a reason.');
+    }
+    const closed = await valuationRpc('operator_close_secondary_exception', {
+      p_operator: user.id, p_capture: body.requestId, p_outcome: body.outcome, p_reason: body.reason.trim(),
+    });
+    if (!closed) throw new HttpError(409, 'REVIEW_CHANGED', 'Refresh the queue and review this exception again.');
+    return { closed };
+  }
+  if (body.action === 'update_resident_request') {
+    if (!uuid.test(body.requestId || '') || !['in_review','resolved'].includes(body.status)) {
+      throw new HttpError(422, 'INVALID_REQUEST_STATUS', 'Choose a valid request status.');
+    }
+    if (body.status === 'resolved' && secondaryEnabled()) {
+      if (!['keep_private','replace_photo','do_not_move','contact_support'].includes(body.outcome)) {
+        throw new HttpError(422, 'RESIDENT_OUTCOME_REQUIRED', 'Choose the next step the Resident will see.');
+      }
+      return { request: await valuationRpc('operator_resolve_resident_request', {
+        p_operator: user.id, p_request: body.requestId, p_outcome: body.outcome,
+      }) };
+    }
+    return { request: await valuationRpc('operator_review_resident_request', {
+      p_operator_id: user.id, p_request_id: body.requestId, p_status: body.status,
+    }) };
+  }
   if (body.action === 'jobs') return { jobs: await readRecoveryRows('jobs?select=id,status,created_at&order=created_at.desc&limit=50') };
   const fields = 'id,resident_id,resident_user_id,created_at,staged_scan_id,item_count,final_staging_photo_path';
   if (body.action === 'list') {
     const collections = await readRecoveryRows(`scan_collections?status=eq.STAGED_LOCKED&select=id,created_at,item_count&order=created_at.desc&limit=50`);
     return { collections };
   }
-  const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
   if (!['detail', 'record_review'].includes(body.action) || !uuid.test(body.collectionId || '')) {
     throw new HttpError(400, 'INVALID_RECOVERY_REQUEST', 'Choose a locked collection to review.');
   }
@@ -336,13 +401,14 @@ async function handleRecovery(body, user) {
   const [collection] = await readRecoveryRows(`scan_collections?id=eq.${id}&status=eq.STAGED_LOCKED&select=${fields}&limit=1`);
   if (!collection) throw new HttpError(404, 'COLLECTION_NOT_FOUND', 'Locked collection not found.');
   const [inventory, offers, events, audit] = await Promise.all([
-    readRecoveryRows(`scan_collection_items?collection_id=eq.${id}&status=eq.accepted&select=summary,normalized_materials,evidence_object_path,estimated_value_low,estimated_value_high,client_item_id,analysis_id&order=created_at.asc&limit=100`),
+    readRecoveryRows(`scan_collection_items?collection_id=eq.${id}&status=eq.accepted&select=id,summary,normalized_materials,evidence_object_path,estimated_value_low,estimated_value_high,client_item_id,analysis_id&order=created_at.asc&limit=100`),
     collection.staged_scan_id ? readRecoveryRows(`scan_offer_estimates_private?scan_id=eq.${collection.staged_scan_id}&select=estimated_total_high_usd,resident_offer_usd,driver_offer_usd,watchtower_share_usd`) : [],
     readRecoveryRows(`material_events?collection_id=eq.${id}&select=event_type,routing_action,routing_reason,created_at&order=created_at.desc&limit=30`),
     serviceRequest(`operator_collection_reviews?collection_id=eq.${id}&select=operator_user_id,decision,reason,final_photo_reviewed,created_at&order=created_at.desc&limit=50`, { method: 'GET' }),
   ]);
-  const prefix = `${collection.resident_user_id}/${collection.id}/`;
-  const photo = (path) => typeof path === 'string' && path.startsWith(prefix) && /^[a-z0-9/._-]+$/i.test(path) && !path.includes('..') ? signedPreview(path) : null;
+  const photo = (path) => evidencePreview(path, `${collection.resident_user_id}/${collection.id}/`);
+  const stagingReport = stagingEnabled()
+    ? await valuationRpc('operator_read_staging_verification', { p_operator: user.id, p_collection: id }) : null;
   const captures = inventory.map((item) => item.client_item_id).filter((captureId) => uuid.test(captureId));
   const recorded = captures.length ? await serviceRequest(
     `scan_capture_analyses?resident_user_id=eq.${collection.resident_user_id}&capture_id=in.(${captures.join(',')})&select=capture_id,analysis`,
@@ -357,7 +423,7 @@ async function handleRecovery(body, user) {
       photo(item.evidence_object_path), photo(evidence?.additionalEvidenceObjectPath),
     ]);
     return {
-      summary: item.summary, materials: item.normalized_materials,
+      id: item.id, summary: item.summary, materials: item.normalized_materials,
       photo: primary, additionalPhoto: additional,
       estimatedGrossLow: offers[0] ? item.estimated_value_low ?? null : null,
       estimatedGrossHigh: offers[0] ? item.estimated_value_high ?? null : null,
@@ -368,8 +434,132 @@ async function handleRecovery(body, user) {
     collectionId: collection.id, residentId: collection.resident_id, createdAt: collection.created_at,
     itemCount: collection.item_count, estimate: offers[0] || null, items, events,
     finalPhoto: await photo(collection.final_staging_photo_path), fundingStatus: 'Not verified',
+    ...(stagingReport ? { verification: {
+      ...stagingReport.report,
+      photos: await Promise.all(stagingReport.evidence.map(async (entry) => ({
+        id: entry.id, url: await photo(`${collection.resident_user_id}/${collection.id}/staging/${entry.id}.jpg`),
+      }))),
+    } } : {}),
     reviews: audit.response.ok && Array.isArray(audit.data) ? audit.data : null,
   };
+}
+
+async function valuationRpc(name, args) {
+  const { response, data } = await serviceRpc(name, args);
+  if (response.ok) return data;
+  if (data?.code === '42501') throw new HttpError(403, 'OPERATOR_REQUIRED', 'Valuation commands require Operator access.');
+  if (['22023', '55000', '23505', '40001'].includes(data?.code)) {
+    throw new HttpError(409, 'VALUATION_CONFLICT', databaseError(data, 'The valuation could not be recorded.'));
+  }
+  console.error('Operator valuation RPC failed', name, response.status, data?.code);
+  throw new HttpError(503, 'VALUATION_UNAVAILABLE', 'Valuation recording is unavailable.');
+}
+
+async function handleValuation(body, user) {
+  if (body.action === 'catalog_sources') {
+    const states = await readRecoveryRows('buyer_public_catalog_state?select=source_id,status,observed_at,content_hash,approval_reference,buyer_public_catalog_snapshots(effective_on)');
+    return { sources: Object.entries(sources).map(([id, source]) => {
+      const state = states.find((record) => record.source_id === id);
+      const approval = sourceApproval(id);
+      const enabled = Boolean(source.format && approval);
+      const available = state?.status === 'available';
+      const effectiveOn = state?.buyer_public_catalog_snapshots?.effective_on ?? null;
+      const status = !source.format && approval ? 'adapter_pending' : !enabled ? 'permission_pending'
+        : !state || state.approval_reference !== approval ? 'awaiting_refresh'
+        : available && !catalogFresh(effectiveOn, state.observed_at) ? 'stale' : state.status;
+      return { id, facility: source.facility, url: source.url, status, effectiveOn,
+        observedAt: state?.observed_at, revision: state?.content_hash, enabled };
+    }) };
+  }
+  if (['catalog_history', 'catalog_snapshot', 'refresh_catalog'].includes(body.action)) {
+    if (typeof body.sourceId !== 'string' || !Object.hasOwn(sources, body.sourceId)) {
+      throw new HttpError(422, 'INVALID_SOURCE', 'Select a registered buyer source.');
+    }
+    if (body.action === 'refresh_catalog') return { result: await refreshSource(body.sourceId, valuationRpc) };
+    if (body.action === 'catalog_history') return { changes: await readRecoveryRows(
+      `buyer_public_catalog_changes?source_id=eq.${body.sourceId}&select=observed_at,status,old_hash,new_hash,added,changed,removed&order=observed_at.desc&limit=45`) };
+    if (typeof body.revision !== 'string' || !/^[a-f0-9]{64}$/.test(body.revision)) {
+      throw new HttpError(422, 'INVALID_REVISION', 'Choose an observed catalog revision.');
+    }
+    const [snapshot] = await readRecoveryRows(`buyer_public_catalog_snapshots?source_id=eq.${body.sourceId}&content_hash=eq.${body.revision}&select=effective_on,first_observed_at,facility,source_url,rows&limit=1`);
+    if (!snapshot) throw new HttpError(404, 'CATALOG_NOT_FOUND', 'Catalog revision is unavailable.');
+    return { snapshot };
+  }
+  if (body.action === 'list') {
+    const filter = 'status=eq.accepted&evidence_status=eq.attached&estimated_value_high=is.null&scan_collections.status=in.(DRAFT,READY_TO_STAGE)';
+    const items = await readRecoveryRows(`scan_collection_items?${filter}&select=id,summary,scan_collections!inner(status)&order=created_at.desc,id&limit=50`);
+    return { items };
+  }
+  if (body.action === 'preview_quote_import' || body.action === 'record_quote_import') {
+    const batch = prepareBuyerRateImport(body.batch);
+    if (!batch.fingerprint) {
+      throw new HttpError(422, 'INVALID_BUYER_RATE_IMPORT', batch.error || 'Review the rejected rows before recording this batch.', batch.errors);
+    }
+    if (body.action === 'preview_quote_import') return { batch };
+    if (body.fingerprint !== batch.fingerprint) {
+      throw new HttpError(409, 'IMPORT_PREVIEW_REQUIRED', 'Review the current batch before recording it.');
+    }
+    const recorded = await valuationRpc('operator_record_buyer_rate_import', {
+      p_operator_id: user.id, p_fingerprint: batch.fingerprint, p_source_kind: batch.sourceKind,
+      p_source_reference: batch.sourceReference, p_authorization_reference: batch.authorizationReference,
+      p_candidates: batch.candidates,
+    });
+    return { recorded };
+  }
+
+  const manual = ['preview_manual_revaluation','record_manual_revaluation'].includes(body.action);
+  const apply = ['apply_revaluation','record_manual_revaluation'].includes(body.action);
+  if ((!apply && !manual && body.action !== 'preview_revaluation') || typeof body.itemId !== 'string' || !uuid.test(body.itemId)) {
+    throw new HttpError(400, 'INVALID_VALUATION_REQUEST', 'Choose saved inventory to value.');
+  }
+  if ((manual || apply) && (typeof body.requestId !== 'string' || !uuid.test(body.requestId))) {
+    throw new HttpError(422, 'INVALID_VALUATION_REQUEST', 'A valuation request identifier is required.');
+  }
+  if (apply && ((!manual && (typeof body.approvalId !== 'string' || !uuid.test(body.approvalId)))
+    || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0
+    || typeof body.reason !== 'string' || !body.reason.trim() || body.reason.length > 1000)) {
+    throw new HttpError(422, 'INVALID_VALUATION_REQUEST', 'Review an approved valuation and provide a reason.');
+  }
+  const context = await valuationRpc('operator_saved_asset_valuation_context', { p_operator_id: user.id, p_item_id: body.itemId });
+  if (!context) throw new HttpError(404, 'SAVED_ASSET_NOT_FOUND', 'Saved inventory was not found.');
+  if (manual) {
+    const review = reviewedQuote(body.quote || {}, user.id, body.requestId);
+    const retry = apply && context.recorded?.request_id === body.requestId.toLowerCase();
+    const estimate = review && context.available ? approvedValuation(context.identification, review) : null;
+    if (!review || (!retry && (!estimate || (apply && context.version !== body.expectedVersion)))) {
+      throw new HttpError(422, 'INVALID_QUOTE_EVIDENCE', 'Review the material, measurements, current quotation and recovery costs before recording.');
+    }
+    if (!apply) return { offer: estimate, expectedVersion: context.version };
+    const recorded = await valuationRpc('operator_record_saved_asset_quote', {
+      p_operator_id: user.id, p_item_id: body.itemId, p_request_id: body.requestId,
+      p_expected_version: body.expectedVersion, p_reason: body.reason.trim(),
+      p_gross: retry ? context.recorded.estimated_gross_usd : estimate.grossHighUsd,
+      p_rate: review.buyer_rate, p_measurement: review.measurement, p_costs: review.recovery_costs,
+    });
+    return { recorded };
+  }
+  const offer = context.available ? approvedValuation(context.identification, context.approval) : null;
+  if (!apply) {
+    const [photo, additionalPhoto] = await Promise.all([
+      evidencePreview(context.evidencePath, context.evidencePrefix),
+      evidencePreview(context.additionalEvidencePath, context.evidencePrefix),
+    ]);
+    return { summary: context.summary, expectedVersion: context.version, offer, photo, additionalPhoto,
+      available: context.available, allowedMaterials: matchingMaterials(context.identification) };
+  }
+
+  const retry = context.recorded?.request_id === body.requestId.toLowerCase();
+  if (!retry && (!offer || offer.approvalId !== body.approvalId.toLowerCase() || context.version !== body.expectedVersion)) {
+    throw new HttpError(409, 'VALUATION_CONFLICT', 'The saved asset needs a current approved quote and a fresh preview.');
+  }
+  // A replay returns the original audit receipt even after expiration or collection lock.
+  const gross = retry ? context.recorded.estimated_gross_usd : offer.grossHighUsd;
+  const recorded = await valuationRpc('operator_apply_saved_asset_valuation', {
+    p_operator_id: user.id, p_item_id: body.itemId, p_approval_id: body.approvalId,
+    p_expected_version: body.expectedVersion, p_request_id: body.requestId,
+    p_expected_gross_usd: gross, p_reason: body.reason.trim(),
+  });
+  return { recorded };
 }
 
 module.exports = async function handler(req, res) {
@@ -391,11 +581,11 @@ module.exports = async function handler(req, res) {
   try {
     const body = parseBody(req);
     const bearer = typeof req.headers?.authorization === 'string' && req.headers.authorization.match(/^Bearer\s+(\S+)$/i)?.[1];
-    const user = await requireOperator(bearer || (resource !== 'recovery' ? body.access_token : null));
-    if (resource === 'recovery') {
-      res.setHeader('Cache-Control', 'no-store');
-      return res.status(200).json(await handleRecovery(body, user));
-    }
+    const privateResource = resource === 'recovery' || resource === 'valuation';
+    if (privateResource) res.setHeader('Cache-Control', 'no-store');
+    const user = await requireOperator(bearer || (privateResource ? null : body.access_token));
+    if (resource === 'recovery') return res.status(200).json(await handleRecovery(body, user));
+    if (resource === 'valuation') return res.status(200).json(await handleValuation(body, user));
 
     let payload;
     if (resource === 'buyers') payload = await handleBuyers(body);

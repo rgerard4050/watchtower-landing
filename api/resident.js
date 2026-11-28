@@ -1,9 +1,14 @@
 const { auth, cors, evidenceBytes, evidenceHash, fail, projectPreviews, rpc, serviceRpc, uploadEvidence, verifyAnalysis } = require('../server/resident');
 const { getBrowserSupabaseConfig } = require('../server/supabase-config');
+const { lookupApprovedValuation, residentValuationView } = require('../server/resident-valuation');
+const { residentAsset, residentLabel } = require('../server/resident-presentation');
+const secondary = require('../server/secondary-review');
+const staging = require('../server/staging-verification');
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MINIMUM_RESIDENT_OFFER_USD = 40;
 const COLLECTION_STATUSES = new Set(['open', 'staged', 'DRAFT', 'READY_TO_STAGE', 'STAGED_LOCKED']);
+const LOCKED_STATUSES = new Set(['staged', 'STAGED_LOCKED']);
 
 function requireCollectionProjection(projection) {
   if (!projection || typeof projection !== 'object' || Array.isArray(projection)
@@ -19,15 +24,48 @@ function requireCollectionProjection(projection) {
       code: 'invalid_collection_contract',
     });
   }
+  const now = Date.now();
+  const locked = LOCKED_STATUSES.has(projection.status);
+  const approvedAssetCount = projection.items.filter((item) => item.valuationStatus === 'approved'
+    && (!item.identification?.approvedValuationExpiresAt || locked || Date.parse(item.identification.approvedValuationExpiresAt) > now)).length;
+  const awaitingValuationCount = Math.max(0, projection.itemCount - approvedAssetCount);
+  const unapprovedAmount = projection.items.some((item) => item.valuationStatus !== 'approved' && item.estimatedResidentDollars > 0);
+  const estimatedResidentDollars = locked || !projection.itemCount || (approvedAssetCount && !unapprovedAmount)
+    ? projection.estimatedResidentDollars : null;
+  const meetsMinimumOffer = estimatedResidentDollars !== null && estimatedResidentDollars >= MINIMUM_RESIDENT_OFFER_USD;
+  const currentReferences = projection.items.map((item) => item.identification?.indicativeValuation)
+    .filter((quote) => quote?.kind === 'indicative_market' && Date.parse(quote.expiresAt) > now
+      && Number.isFinite(quote.residentLowUsd) && Number.isFinite(quote.residentHighUsd)
+      && quote.residentLowUsd >= 0 && quote.residentHighUsd >= quote.residentLowUsd);
+  const indicativeResidentEstimate = currentReferences.length ? {
+    lowUsd: currentReferences.reduce((total, quote) => total + Math.round(quote.residentLowUsd * 100), 0) / 100,
+    highUsd: currentReferences.reduce((total, quote) => total + Math.round(quote.residentHighUsd * 100), 0) / 100,
+    assetCount: currentReferences.length,
+  } : null;
+  const { estimatedHighRecoverableUsd, advisoryEstimateHighUsd, estimatePolicy, stagedSnapshot, routing, items, ...safe } = projection;
   return {
-    ...projection,
-    meetsMinimumOffer: projection.estimatedResidentDollars !== null
-      && projection.estimatedResidentDollars >= MINIMUM_RESIDENT_OFFER_USD,
+    ...safe,
+    ...(routing ? { routing: { status: routing.status, action: routing.action } } : {}),
+    items: items.map(({ advisoryEstimateLowUsd, advisoryEstimateHighUsd, estimatedValueLow, estimatedValueHigh, identification, ...item }) => {
+      item.summary = residentLabel(item.summary, 'Recorded material');
+      if (Array.isArray(item.materials)) item.materials = item.materials.map((label) => residentLabel(label)).filter(Boolean);
+      if (!identification) return item;
+      const { indicativeValuation } = identification;
+      return { ...item, identification: { ...residentAsset(identification),
+        ...(indicativeValuation ? { indicativeValuation: residentValuationView(indicativeValuation) } : {}) } };
+    }),
+    // READY_TO_STAGE is an evidence checkpoint in the database.
+    status: locked ? projection.status : 'open',
+    estimatedResidentDollars, meetsMinimumOffer,
+    approvedAssetCount, awaitingValuationCount, indicativeResidentEstimate,
+    stagingEligibility: locked ? 'locked' : !projection.itemCount ? 'empty'
+      : meetsMinimumOffer ? 'eligible' : awaitingValuationCount ? 'awaiting_valuation' : 'below_minimum',
   };
 }
 
 async function collectionResponse(projection) {
-  return requireCollectionProjection(await projectPreviews(projection));
+  const collection = requireCollectionProjection(await projectPreviews(projection));
+  return staging.enabled() ? { ...collection, stagingVerificationEnabled: true } : collection;
 }
 
 async function openOrRecoverCollection(token) {
@@ -63,6 +101,7 @@ function config(req, res) {
 
 async function collection(req, res) {
   if (cors(req, res)) return;
+  res.setHeader('Cache-Control', 'no-store');
   if (!['GET', 'POST', 'DELETE'].includes(req.method)) {
     res.setHeader('Allow', 'GET, POST, DELETE, OPTIONS');
     return fail(res, 405, 'method_not_allowed', 'Method not allowed.');
@@ -80,23 +119,43 @@ async function collection(req, res) {
       return res.status(200).json(await collectionResponse(await rpc(token, 'resident_collection_open_release', { p_start_new: true })));
     }
     if (body.action === 'stage') {
+      const automatic = staging.enabled();
       if (!UUID_PATTERN.test(String(body.collectionId || ''))
         || !UUID_PATTERN.test(String(body.idempotencyKey || ''))
         || !UUID_PATTERN.test(String(body.finalStagingCaptureId || ''))
-        || !body.imageBase64
+        || (automatic ? !Array.isArray(body.stageEvidence) : !body.imageBase64)
         || !Number.isInteger(body.expectedVersion) || body.expectedVersion < 0
         || body.confirmStage !== true) {
         return fail(res, 422, 'validation_error', 'Collection version, fresh staging photo and explicit confirmation are required.');
       }
-      const path = `${user.id}/${body.collectionId}/staging/${body.finalStagingCaptureId}.jpg`;
-      await uploadEvidence(path, body.imageBase64);
-      const result = await rpc(token, 'resident_collection_lock_release', {
+      const current = requireCollectionProjection(await rpc(token, 'resident_collection_release_projection', {
+        p_collection_id: body.collectionId,
+      }));
+      let verification;
+      if (!LOCKED_STATUSES.has(current.status)) {
+        if (!current.meetsMinimumOffer) return fail(res, 422, 'validation_error', 'Estimated Resident offer must reach $40.00.');
+        if (current.version !== body.expectedVersion) return fail(res, 409, 'version_conflict', 'Collection version conflict.');
+        if (automatic) {
+          verification = staging.residentStatus(await staging.runStagingVerification(user.id, body));
+          if (!verification.visuallyMatched) {
+            return res.status(200).json({
+              ...await collectionResponse(await rpc(token, 'resident_collection_release_projection', { p_collection_id: body.collectionId })),
+              stageVerification: verification,
+            });
+          }
+        } else {
+          const path = `${user.id}/${body.collectionId}/staging/${body.finalStagingCaptureId}.jpg`;
+          await uploadEvidence(path, body.imageBase64);
+        }
+      }
+      const result = await rpc(token, automatic ? 'resident_lock_verified_staging' : 'resident_collection_lock_release', {
         p_collection_id: body.collectionId,
         p_expected_version: body.expectedVersion,
         p_idempotency_key: body.idempotencyKey,
         p_capture_id: body.finalStagingCaptureId,
       });
-      return res.status(200).json(await collectionResponse(result));
+      const projected = await collectionResponse(result);
+      return res.status(200).json(verification ? { ...projected, stageVerification: verification } : projected);
     }
     if (body.action !== 'add_item'
       || !UUID_PATTERN.test(String(body.collectionId || ''))
@@ -112,6 +171,11 @@ async function collection(req, res) {
     const analysis = verifyAnalysis(body.analysisToken);
     const itemId = body.clientItemId;
     if (analysis.captureId !== itemId) return fail(res, 422, 'validation_error', 'Analysis does not match this capture.');
+    if (analysis.kind !== 'resident_asset_analysis_v1' || analysis.captureProtocol !== 'resident_camera_v1'
+      || analysis.collectionId !== body.collectionId || analysis.identification?.evidenceOrigin !== 'camera_scene'
+      || analysis.identification?.acquisition?.inventoryAllowed !== true) {
+      return fail(res, 422, 'capture_proof_required', 'A verified camera analysis for this collection is required. Retake the photo.');
+    }
     if (analysis.residentUserId !== user.id || analysis.mediaType !== 'image/jpeg'
       || analysis.imageSha256 !== evidenceHash(evidenceBytes(body.imageBase64))) {
       return fail(res, 422, 'analysis_evidence_mismatch', 'Analysis does not match this Resident and photo.');
@@ -128,6 +192,13 @@ async function collection(req, res) {
       || !Array.isArray(analysis.itemsSeen) || analysis.itemsSeen.length === 0
       || !Number.isFinite(analysis.estimatedValueHigh) || analysis.estimatedValueHigh <= 0)) {
       return fail(res, 409, 'valuation_unavailable', 'This capture has neither a recoverable asset identification nor an approved valuation.');
+    }
+    if (!unvalued) {
+      const offer = await lookupApprovedValuation(analysis);
+      if (!offer || offer.approvalId !== analysis.approvedAcquisition?.approvalId
+        || offer.grossLowUsd !== analysis.estimatedValueLow || offer.grossHighUsd !== analysis.estimatedValueHigh) {
+        return fail(res, 409, 'approved_offer_unavailable', 'The approved offer is unavailable or has changed. Review the capture again.');
+      }
     }
     if (!UUID_PATTERN.test(String(analysis.analysisId || ''))) {
       return fail(res, 422, 'validation_error', 'Invalid analysis reference.');
@@ -165,6 +236,82 @@ async function collection(req, res) {
     return res.status(200).json(await collectionResponse(result));
   } catch (error) {
     return fail(res, error.status || 500, error.code || 'server_failure', error.status ? error.message : 'Resident operation failed.');
+  }
+}
+
+async function reviewActivity(req, res) {
+  if (cors(req, res, 'GET,POST,OPTIONS')) return;
+  res.setHeader('Cache-Control', 'no-store');
+  if (!['GET','POST'].includes(req.method)) return fail(res, 405, 'method_not_allowed', 'Method not allowed.');
+  try {
+    const { user } = await auth(req);
+    if (!user?.id || user.is_anonymous) return fail(res, 401, 'unauthorized', 'Resident sign-in is required.');
+    if (!secondary.enabled()) return res.status(200).json({ enabled: false, activity: [] });
+    if (req.method === 'GET') {
+      const id = req.query?.collectionId;
+      if (id != null && !UUID_PATTERN.test(id)) return fail(res, 422, 'validation_error', 'Select a collection.');
+      const activity = await serviceRpc('resident_review_activity', { p_resident: user.id, p_collection: id ?? null });
+      return res.status(200).json({ enabled: true, activity });
+    }
+    const { id, kind, revision } = req.body || {};
+    if (!UUID_PATTERN.test(id || '') || !['secondary','collection_support','handling_review'].includes(kind)
+      || typeof revision !== 'string' || revision.length > 100) {
+      return fail(res, 422, 'validation_error', 'Choose an activity update.');
+    }
+    const seen = await serviceRpc('resident_ack_review_activity', {
+      p_resident: user.id, p_id: id, p_kind: kind, p_revision: revision,
+    });
+    return res.status(200).json({ seen });
+  } catch (error) {
+    const status = error.status === 401 ? 401 : 503;
+    return fail(res, status, status === 401 ? 'unauthorized' : 'activity_unavailable',
+      status === 401 ? 'Resident sign-in is required.' : 'Review updates are temporarily unavailable.');
+  }
+}
+
+async function residentRequests(req, res) {
+  if (cors(req, res, 'GET,POST,OPTIONS')) return;
+  res.setHeader('Cache-Control', 'no-store');
+  if (!['GET','POST'].includes(req.method)) return fail(res, 405, 'method_not_allowed', 'Method not allowed.');
+  try {
+    const { token, user } = await auth(req);
+    const body = req.body || {};
+    const collectionId = req.method === 'GET' ? req.query?.collectionId : body.collectionId;
+    if (!UUID_PATTERN.test(collectionId || '')) return fail(res, 422, 'validation_error', 'Select a collection.');
+    const scope = { p_resident_id: user.id, p_collection_id: collectionId };
+    const requests = await serviceRpc('resident_operator_request_status', scope);
+    if (req.method === 'GET') return res.status(200).json({ requests });
+    const handling = body.kind === 'handling_review';
+    if (!UUID_PATTERN.test(body.requestId || '') || (!handling && body.kind !== 'collection_support')
+      || (!handling && !['missing','damaged','withdrawn','unsafe','other'].includes(body.reason))
+      || (body.itemId != null && !UUID_PATTERN.test(body.itemId))) {
+      return fail(res, 422, 'validation_error', 'Choose a valid request reason.');
+    }
+    let review = null;
+    if (handling) {
+      const receipt = verifyAnalysis(body.handlingToken);
+      if (receipt.kind !== 'resident_handling_review_v1' || receipt.captureProtocol !== 'resident_camera_v1'
+        || receipt.residentUserId !== user.id || receipt.collectionId !== collectionId || receipt.identification?.safetyHold !== true
+        || receipt.identification?.acquisition?.inventoryAllowed !== false || receipt.mediaType !== 'image/jpeg'
+        || evidenceHash(evidenceBytes(body.imageBase64)) !== receipt.imageSha256
+        || (body.additionalImageBase64 ? evidenceHash(evidenceBytes(body.additionalImageBase64)) : null) !== (receipt.additionalImageSha256 ?? null)) {
+        return fail(res, 422, 'analysis_evidence_mismatch', 'These photos do not match the handling review.');
+      }
+      await rpc(token, 'resident_collection_release_projection', { p_collection_id: collectionId });
+      const prefix = `${user.id}/${collectionId}/review/`;
+      await uploadEvidence(`${prefix}${receipt.imageSha256}.jpg`, body.imageBase64);
+      if (receipt.additionalImageSha256) await uploadEvidence(`${prefix}${receipt.additionalImageSha256}.jpg`, body.additionalImageBase64);
+      review = { captureId: receipt.captureId, analysisId: receipt.analysisId, imageSha256: receipt.imageSha256,
+        additionalImageSha256: receipt.additionalImageSha256 ?? null, summary: receipt.summary };
+    }
+    const recorded = await serviceRpc('resident_submit_operator_request', {
+      ...scope, p_request_id: body.requestId, p_kind: body.kind, p_reason: handling ? 'handling_hold' : body.reason,
+      p_item_id: body.itemId || null, p_review: review,
+    });
+    return res.status(200).json({ request: recorded });
+  } catch (error) {
+    if (error.databaseCode === 'PGRST202') return fail(res, 503, 'requests_unavailable', 'Internal requests are not available on this Preview yet.');
+    return fail(res, error.status || 500, error.code || 'server_failure', error.status ? error.message : 'Could not submit this request.');
   }
 }
 
@@ -249,6 +396,8 @@ module.exports = async function handler(req, res) {
   const resource = String(req.query?.resource || '').toLowerCase();
   if (resource === 'config') return config(req, res);
   if (resource === 'collection') return collection(req, res);
+  if (resource === 'requests') return residentRequests(req, res);
+  if (resource === 'activity') return reviewActivity(req, res);
   if (resource === 'pickup') return pickup(req, res);
   if (resource === 'progression') return progression(req, res);
   return fail(res, 404, 'not_found', 'Resident resource not found.');

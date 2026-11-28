@@ -1,0 +1,136 @@
+'use strict';
+
+const { getMaterial } = require('./material-catalog');
+const { calculateRecovery, recoveryAmounts } = require('./recovery-economics');
+const { serviceRpc } = require('./resident');
+
+function matchingMaterials(asset) {
+  if (!asset?.acquisition?.inventoryAllowed || asset.safetyHold) return [];
+  if (/\b(?:crt|televisions?|monitors?|keyboards?|ammunition|propane|refrigerants?|asbestos|mercury|radioactive|explosives?)\b/i.test(asset.objectName || '')) return [];
+  const subject = getMaterial(asset.pricingMaterialId);
+  if (asset.acquisitionCategory === 'circuit_board') {
+    return subject?.family === 'electronics' ? [subject.id] : ['circuit_board'];
+  }
+  if (asset.acquisitionCategory === 'raw_metal') {
+    if (Object.hasOwn(asset, 'pricingMaterialId') && !subject) return [];
+    if (subject?.family === 'metal') return [subject.id];
+    return (asset.materialCatalogIds || []).filter((id) => getMaterial(id)?.family === 'metal');
+  }
+  if (asset.acquisitionCategory === 'electronics' && subject?.family === 'electronics'
+    && (asset.assemblyState !== 'complete_product' || ['electronics_device', 'hard_drive'].includes(subject.id))) return [subject.id];
+  if (asset.acquisitionCategory === 'industrial_component' && ['electric_motor', 'radiator'].includes(subject?.id)) return [subject.id];
+  return [];
+}
+
+function isCurrent(rate, now) {
+  return now >= Date.parse(rate.publishedOn + 'T00:00:00Z') && now < Date.parse(rate.expiresAt);
+}
+
+function currentGrades(asset, rates, now) {
+  const materials = matchingMaterials(asset);
+  const grades = new Map();
+  for (const rate of rates) {
+    if (rate.sourceType !== 'published_reference' || !materials.includes(rate.materialId) || !isCurrent(rate, now)) continue;
+    const key = `${rate.materialId}:${rate.grade.toLowerCase()}`;
+    const previous = grades.get(key);
+    if (!previous || rate.pricePerLb < previous.pricePerLb || (rate.pricePerLb === previous.pricePerLb && rate.id < previous.id)) {
+      grades.set(key, rate);
+    }
+  }
+  return [...grades.values()].sort((a, b) => a.grade.localeCompare(b.grade));
+}
+
+function referenceOptions(asset, now = Date.now(), rates = []) {
+  const materials = matchingMaterials(asset);
+  return {
+    materialLabel: materials.map((id) => getMaterial(id)?.name).filter(Boolean).join(' / ') || null,
+    estimateAvailable: currentGrades(asset, rates, now).length === 1,
+  };
+}
+
+function indicativeValuation(asset, input, now = Date.now(), rates = []) {
+  const ratesForAsset = currentGrades(asset, rates, now);
+  if (ratesForAsset.length !== 1) return { error: 'Valuation is pending for this material.' };
+  const [rate] = ratesForAsset;
+  const { weightLowLb, weightHighLb, weightBasis, nonPayablePercent, recoveryCostUsd, weightEvidence } = input;
+  if (!['resident_scale', 'resident_estimate'].includes(weightBasis)
+    || !Number.isFinite(weightLowLb) || !Number.isFinite(weightHighLb) || weightLowLb <= 0
+    || weightHighLb < weightLowLb || weightHighLb > 10000
+    || (weightBasis === 'resident_scale' && weightLowLb !== weightHighLb)
+    || (weightEvidence != null && (typeof weightEvidence !== 'string' || weightEvidence.length > 160))
+    || !Number.isFinite(nonPayablePercent) || nonPayablePercent < 0 || nonPayablePercent >= 100
+    || (recoveryCostUsd != null && (!Number.isFinite(recoveryCostUsd) || recoveryCostUsd < 0 || recoveryCostUsd > 100000))) {
+    return { error: 'Enter valid weight and non-payable material assumptions. Enter a recovery cost only when you have an estimate.' };
+  }
+  const costCents = recoveryCostUsd == null ? null : Math.round(recoveryCostUsd * 100);
+  const amounts = recoveryAmounts({ pricePerLb: rate.pricePerLb, weightLowLb, weightHighLb, nonPayablePercent, operatingCostCents: costCents });
+  if (!amounts) return { error: 'The estimate could not be calculated for these assumptions.' };
+  return {
+    kind: 'indicative_market',
+    expiresAt: rate.expiresAt,
+    materialId: rate.materialId, grade: rate.grade, pricePerLb: rate.pricePerLb,
+    weightLowLb, weightHighLb, weightBasis, weightEvidence: weightEvidence?.trim() || null,
+    nonPayablePercent,
+    confidence: weightBasis === 'resident_scale' ? 'limited' : 'low',
+    residentLowUsd: amounts.low.resident / 100, residentHighUsd: amounts.high.resident / 100,
+    grossLowUsd: amounts.low.gross / 100, grossHighUsd: amounts.high.gross / 100,
+    recoveryCostUsd: costCents === null ? null : costCents / 100,
+    companyContributionLowUsd: amounts.low.contribution === null ? null : amounts.low.contribution / 100,
+    countsTowardThreshold: false,
+  };
+}
+
+function residentValuationView(value) {
+  if (!value || !['indicative_market', 'approved_acquisition'].includes(value.kind)) return null;
+  return { kind: value.kind, residentLowUsd: value.residentLowUsd, residentHighUsd: value.residentHighUsd,
+    expiresAt: value.expiresAt, countsTowardThreshold: value.kind === 'approved_acquisition' };
+}
+
+function approvedValuation(asset, record, now = Date.now()) {
+  const { buyer_rate: rate, measurement, recovery_costs: costs } = record || {};
+  if (!record?.id || !record.approved_by || record.revoked_at || !rate || rate.sourceType !== 'confirmed_buyer_quote'
+    || !matchingMaterials(asset).includes(rate.materialId) || !measurement?.evidenceReference
+    || !['verified_scale', 'verified_buyer_scale'].includes(measurement.weightBasis)
+    || !measurement.verifiedBy || !Number.isFinite(measurement.nonPayablePercent)
+    || !costs?.evidenceReference || !rate.buyerName
+    || record.expires_at == null || Date.parse(record.expires_at) !== Date.parse(rate.expiresAt)) return null;
+  const result = calculateRecovery({
+    buyerRate: rate, tradeGrade: measurement.tradeGrade, weightLowLb: measurement.weightLb, weightHighLb: measurement.weightLb,
+    nonPayablePercent: measurement.nonPayablePercent,
+    materialAssessment: { material: rate.materialId, confidence: 1, safetyConfirmed: measurement.safetyConfirmed,
+      hazardDetected: measurement.hazardDetected, preparationRequired: measurement.preparationRequired,
+      specialistConfirmed: measurement.specialistConfirmed, purchasingEnabled: true },
+    processingCostCents: costs.processingCostCents, transportCostCents: costs.transportCostCents,
+    additionalCostCents: costs.additionalCostCents, minimumContributionCents: costs.minimumContributionCents,
+  }, now);
+  if (!result.eligible) return null;
+  return {
+    kind: 'approved_acquisition', approvalId: record.id, sourceName: rate.buyerName,
+    materialId: rate.materialId,
+    grade: rate.tradeGrade, materialName: getMaterial(rate.materialId).name,
+    pricePerLb: rate.pricePerLb, expiresAt: rate.expiresAt, confidence: 'verified',
+    weightLowLb: measurement.weightLb, weightHighLb: measurement.weightLb, weightBasis: measurement.weightBasis,
+    nonPayablePercent: measurement.nonPayablePercent, recoveryCostUsd: result.operatingCostCents / 100,
+    grossLowUsd: result.estimatedGrossCents / 100, grossHighUsd: result.estimatedGrossCents / 100,
+    residentLowUsd: result.estimatedResidentCents / 100, residentHighUsd: result.estimatedResidentCents / 100,
+    countsTowardThreshold: true,
+  };
+}
+
+async function lookupApprovedValuation(analysis) {
+  try {
+    const input = await serviceRpc('resident_capture_approved_valuation', {
+      p_resident_user_id: analysis.residentUserId,
+      p_collection_id: analysis.collectionId,
+      p_capture_id: analysis.captureId,
+      p_image_hash: analysis.imageSha256,
+      p_additional_hash: analysis.additionalImageSha256 ?? null,
+    });
+    return approvedValuation(analysis.identification, input);
+  } catch (error) {
+    if (error.databaseCode === 'PGRST202') return null;
+    throw error;
+  }
+}
+
+module.exports = { referenceOptions, indicativeValuation, approvedValuation, lookupApprovedValuation, residentValuationView, matchingMaterials };
