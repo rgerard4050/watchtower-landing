@@ -46,6 +46,7 @@
   let sessionVersion = 0;
   let reviewTarget;
   let collectionActivityRevision = 0;
+  let refreshingCollection = false;
   const leaveReview = $('leave-review-btn');
 
   const historyButton = $('collection-history-btn');
@@ -393,6 +394,7 @@
     leaveReview.hidden = true;
     $('collection-activity').replaceChildren();
     $('collection-activity').hidden = true;
+    $('collection-activity-unread').textContent = '';
     clearPendingCapture();
     if (historyPanel) {
       historyPanel.hidden = true;
@@ -454,8 +456,9 @@
 
   function renderAnalysis(data) {
     $('summary').textContent = publicDescription(data.summary);
-    $('estimate').textContent = data.resident_offer == null ? 'Valuation pending' : `$${data.resident_offer.toFixed(2)}`;
-    $('estimate-notice').textContent = data.can_add_unvalued ? 'Watchtower will confirm your offer after review.' : '';
+    $('estimate').textContent = data.resident_offer != null ? `$${data.resident_offer.toFixed(2)}`
+      : data.can_add_unvalued || data.reviewId ? 'Valuation pending' : 'No Resident offer available';
+    $('estimate-notice').textContent = data.can_add_unvalued ? 'You can save private inventory while Watchtower reviews valuation.' : '';
     const items = $('items');
     items.replaceChildren();
     for (const label of data.items_seen) {
@@ -468,17 +471,18 @@
     $('safety-text').textContent = data.safety_warning;
     $('safety').hidden = !data.safety_warning;
     const asset = data.identification;
-    const label = (value) => value.replaceAll('_', ' ');
     const observed = asset ? [asset.manufacturer, asset.modelNumber, asset.visibleCondition, asset.completeness].filter(Boolean) : [];
     $('asset-details').textContent = asset ? [
       observed.length && `Observed: ${observed.join(' · ')}`,
       data.items_seen.length && 'Material composition inferred from photos.',
     ].filter(Boolean).join(' ') : '';
-    $('asset-evidence').textContent = asset?.evidenceRequired?.length ? `Additional information needed: ${asset.evidenceRequired.map(label).join(', ')}.` : '';
+    const guidance = window.WatchtowerResidentActivity.instructions;
+    $('asset-evidence').textContent = (asset?.evidenceRequired || [])
+      .filter((code) => Object.hasOwn(guidance, code)).map((code) => guidance[code]).join(' ');
     $('acquisition-status').textContent = handlingToken
       ? 'This item requires specialist handling. Watchtower will review it.' : data.acquisition?.message || '';
     $('acquisition-review-link').hidden = !handlingToken || Boolean(data.reviewId);
-    if (data.reviewId) $('handling-review-status').textContent = 'Review started. Follow updates from your Resident dashboard.';
+    if (data.reviewId) $('handling-review-status').textContent = 'Review queued. Follow updates from your Resident dashboard.';
     else if (data.reviewUnavailable) $('handling-review-status').textContent = 'Automatic review is temporarily unavailable.';
     $('check-approved-offer').hidden = data.can_add_unvalued !== true;
     renderValuationOptions(data.valuationOptions);
@@ -510,7 +514,7 @@
       target.append(element);
     };
     const indicative = valuation.kind === 'indicative_market';
-    line(`${indicative ? 'Your estimated offer' : 'Your confirmed offer'} ${dollarRange(valuation.residentLowUsd, valuation.residentHighUsd)}`);
+    line(`${indicative ? 'Indicative Resident estimate' : 'Approved Resident offer'} ${dollarRange(valuation.residentLowUsd, valuation.residentHighUsd)}`);
     line(`Valid until ${new Date(valuation.expiresAt).toLocaleString()}`);
     if (indicative) line('Reference only. Excluded from the $40 threshold.');
   }
@@ -575,8 +579,10 @@
       : 'OPEN · private collection inventory';
     const amount = collection.estimatedResidentDollars == null ? 'Unavailable' : `$${Number(collection.estimatedResidentDollars).toFixed(2)}`;
     const approved = collection.approvedAssetCount ?? collection.items?.filter((item) => item.valuationStatus === 'approved').length ?? 0;
-    const awaiting = collection.awaitingValuationCount ?? Math.max(0, collection.itemCount - approved);
-    $('collection-counts').textContent = `${collection.itemCount} total · ${awaiting} awaiting valuation · ${approved} approved`;
+    const historical = collection.historicalEstimateCount ?? collection.items?.filter((item) => item.valuationStatus === 'historical_estimate').length ?? 0;
+    const awaiting = collection.awaitingValuationCount ?? Math.max(0, collection.itemCount - approved - historical);
+    $('collection-counts').textContent = `${collection.itemCount} total · ${awaiting} awaiting valuation · ${approved} approved`
+      + (historical ? ` · ${historical} historical` : '');
     const market = collection.indicativeResidentEstimate;
     $('collection-indicative').textContent = market
       ? `Indicative Resident estimate: ${dollarRange(market.lowUsd, market.highUsd)} across ${market.assetCount} priced asset(s)`
@@ -595,7 +601,8 @@
     for (const entry of collection.items || []) {
       const row = document.createElement('p');
       const title = publicDescription(entry.summary);
-      row.textContent = entry.valuationStatus === 'unavailable' ? `${title} · valuation pending` : title;
+      row.textContent = entry.valuationStatus === 'unavailable' ? `${title} · valuation pending`
+        : entry.valuationStatus === 'historical_estimate' ? `${title} · historical estimate` : title;
       items.append(row);
       if (entry.id) supportItem.add(new Option(title, entry.id));
     }
@@ -616,6 +623,26 @@
 
   const requestStatus = { submitted: 'Submitted', in_review: 'In review', resolved: 'Resolved' };
 
+  async function refreshActiveCollection() {
+    const idle = () => accessToken && collection && !busy && !pendingCapture && !activeAnalysis && !activeValuation
+      && !imageBase64 && !takingStagingPhoto && !reviewTarget && document.visibilityState !== 'hidden';
+    if (refreshingCollection || !idle()) return;
+    const before = collection;
+    const session = sessionVersion;
+    refreshingCollection = true;
+    try {
+      const next = await api(`resident?resource=collection&collectionId=${encodeURIComponent(before.collectionId)}`, null, 'GET');
+      if (!idle() || session !== sessionVersion || collection !== before || next?.collectionId !== before.collectionId
+        || !Number.isInteger(next.version) || next.version < before.version || !Array.isArray(next.items)) return;
+      collection = next;
+      renderCollection();
+      if (!isLocked() && before.meetsMinimumOffer !== true && next.meetsMinimumOffer === true) {
+        setStatus('Your approved Resident offer meets the $40 minimum. You can stage the collection for private review.');
+      }
+    } catch { /* The next idle refresh can restore the collection view. */ }
+    finally { refreshingCollection = false; }
+  }
+
   async function loadReviewActivity(id, root, historical = false) {
     const version = sessionVersion;
     const request = historical ? null : ++collectionActivityRevision;
@@ -624,9 +651,11 @@
       && (historical || (request === collectionActivityRevision && collection?.collectionId === id));
     try {
       const data = await view.request(accessToken, `&collectionId=${encodeURIComponent(id)}`);
-      if (!current() || !data.enabled) return;
-      root.hidden = !data.activity.length;
-      view.render(root, data.activity, accessToken, () => loadReviewActivity(id, root, historical));
+      if (!current()) return;
+      const rows = data.enabled ? data.activity : [];
+      root.hidden = !rows.length;
+      if (!historical) $('collection-activity-unread').textContent = view.unreadNotice(rows);
+      view.render(root, rows, accessToken, () => loadReviewActivity(id, root, historical));
     } catch { /* Keep the active camera available while the separate activity read is retried. */ }
   }
 
@@ -778,7 +807,8 @@
       saveItem.textContent = saveWithoutValuation ? 'Save to collection' : 'Accept offer and add item';
       addPhoto.hidden = additionalImageBase64 != null;
       correctId.hidden = false;
-      if (saveWithoutValuation) setStatus('Identification complete. You can save this asset while valuation is unavailable.');
+      if (saveWithoutValuation) setStatus('Identification complete. Save this asset to private inventory while valuation is pending.');
+      else if (saveItem.hidden && body.reviewId) setStatus('Review queued. You can continue scanning other items.');
       else if (saveItem.hidden) setStatus(body.acquisition?.message || 'Identification complete. Inventory recording is currently unavailable.');
       else setStatus(`Offer: $${body.resident_offer.toFixed(2)}. Accept it to add this asset to your collection.`);
     } catch (error) {
@@ -1205,11 +1235,14 @@
         }
       }
       void loadReviewActivity(collection.collectionId, $('collection-activity'));
-      setInterval(() => {
+      const refreshUpdates = () => {
         if (document.visibilityState !== 'hidden' && accessToken && collection) {
           void loadReviewActivity(collection.collectionId, $('collection-activity'));
+          void refreshActiveCollection();
         }
-      }, 30_000);
+      };
+      setInterval(refreshUpdates, 30_000);
+      document.addEventListener('visibilitychange', refreshUpdates);
       if (window.location.hash === '#collections') historyButton.click();
       const { data: driver, error: driverError } = await client.from('drivers')
         .select('verification_status').eq('user_id', user.id).maybeSingle();

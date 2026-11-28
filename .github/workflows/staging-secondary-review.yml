@@ -2,8 +2,14 @@ name: Staging secondary acquisition review
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '*/10 * * * *'
+    inputs:
+      capture_id:
+        description: Staging capture UUID for the single authorized review
+        required: true
+        type: string
+  push:
+    tags:
+      - 'watchtower-staging-review-*'
 
 permissions:
   contents: read
@@ -14,7 +20,15 @@ concurrency:
 
 jobs:
   review:
-    if: vars.WATCHTOWER_STAGING_SECONDARY_REVIEW_ENABLED == 'true'
+    if: >-
+      github.repository == 'rgerard4050/watchtower-landing'
+      && github.run_attempt == 1
+      && vars.WATCHTOWER_STAGING_SECONDARY_REVIEW_ENABLED == 'true'
+      && (
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/integration/resident-pilot-commercial-foundation')
+        || (github.event_name == 'push' && github.event.created && github.ref_type == 'tag'
+            && github.ref_name == vars.WATCHTOWER_STAGING_SECONDARY_REVIEW_TAG)
+      )
     runs-on: ubuntu-latest
     environment: watchtower-secondary-review-staging
     timeout-minutes: 6
@@ -27,11 +41,44 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - run: npm ci --omit=dev --ignore-scripts --no-audit
-      - run: node scripts/run-staging-secondary-review.js
+      - name: Verify staging configuration and review one capture
+        shell: bash
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$WATCHTOWER_ACCEPTANCE_SHA" ]] || exit 1
+          [[ "$WATCHTOWER_CAPTURE_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || exit 1
+          node --input-type=commonjs <<'NODE'
+          const { getSupabaseConfig } = require('./server/supabase-config');
+          async function verify() {
+            const { SUPABASE_URL } = getSupabaseConfig();
+            if (SUPABASE_URL !== 'https://mxfpeayghriqoctjzqlz.supabase.co') throw new Error();
+            const key = process.env.ANTHROPIC_API_KEY;
+            if (!key) {
+              console.error('Missing STAGING_ANTHROPIC_API_KEY binding.');
+              process.exitCode = 1;
+              return;
+            }
+            const model = process.env.ANTHROPIC_VISION_MODEL;
+            const response = await fetch('https://api.anthropic.com/v1/models/' + model, {
+              headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+              redirect: 'error', signal: AbortSignal.timeout(15_000),
+            });
+            console.log(JSON.stringify({ anthropicAuthenticationHttp: response.status }));
+            if (!response.ok || (await response.json()).id !== model) process.exitCode = 1;
+          }
+          verify().catch(() => {
+            console.error('Staging worker preflight failed. Check staging Supabase bindings and provider connectivity.');
+            process.exitCode = 1;
+          });
+          NODE
+          node scripts/run-staging-secondary-review.js --once --capture-id "$WATCHTOWER_CAPTURE_ID"
         env:
+          WATCHTOWER_ACCEPTANCE_SHA: ${{ vars.WATCHTOWER_STAGING_SECONDARY_REVIEW_SHA }}
+          WATCHTOWER_CAPTURE_ID: ${{ inputs.capture_id || vars.WATCHTOWER_STAGING_SECONDARY_REVIEW_CAPTURE_ID }}
           WATCHTOWER_SECONDARY_REVIEW_ENABLED: 'true'
+          VERCEL_ENV: preview
           SUPABASE_URL: https://mxfpeayghriqoctjzqlz.supabase.co
           SUPABASE_EXPECTED_PROJECT_REF: mxfpeayghriqoctjzqlz
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
+          ANTHROPIC_VISION_MODEL: claude-haiku-4-5-20251001
           ANTHROPIC_API_KEY: ${{ secrets.STAGING_ANTHROPIC_API_KEY }}

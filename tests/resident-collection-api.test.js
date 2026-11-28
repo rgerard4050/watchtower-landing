@@ -463,6 +463,57 @@ test('two unvalued assets remain open even when indicative value exceeds $40', a
   await handler(residentRequest({ method: 'GET', headers }), mixed);
   assert.equal(mixed.body.estimatedResidentDollars, null);
   assert.equal(mixed.body.meetsMinimumOffer, false);
+  assert.equal(mixed.body.historicalEstimateCount, 1);
+  assert.equal(mixed.body.awaitingValuationCount, 0);
+
+  projection.meetsMinimumOffer = true;
+  projection.estimatedResidentDollars = 45;
+  projection.items[0].estimatedResidentDollars = 45;
+  const approved = response();
+  await handler(residentRequest({ method: 'GET', headers }), approved);
+  assert.equal(approved.body.historicalEstimateCount, 1);
+  assert.equal(approved.body.approvedAssetCount, 1);
+  assert.equal(approved.body.estimatedResidentDollars, 45);
+  assert.equal(approved.body.stagingEligibility, 'eligible');
+});
+
+test('a targeted collection refresh uses the owner-bound read and hides expired approvals', async () => {
+  const collectionId = crypto.randomUUID();
+  const headers = { authorization: 'Bearer resident-token' };
+  const reads = [];
+  global.fetch = async (url, options) => {
+    if (String(url).endsWith('/auth/v1/user')) return Response.json({ id: 'resident' });
+    assert.ok(String(url).endsWith('/rpc/resident_collection_release_projection'));
+    assert.equal(options.headers.Authorization, 'Bearer resident-token');
+    const { p_collection_id } = JSON.parse(options.body);
+    reads.push(p_collection_id);
+    if (p_collection_id !== collectionId) {
+      return Response.json({ code: '42501', message: 'Collection not authorized.' }, { status: 403 });
+    }
+    return Response.json({
+      collectionId, status: 'open', version: 3, itemCount: 1, estimatedResidentDollars: 42, meetsMinimumOffer: true,
+      items: [{ valuationStatus: 'approved', estimatedResidentDollars: 42, evidenceObjectPath: 'owner/collection/photo.jpg',
+        identification: { approvedValuationExpiresAt: '2020-01-01T00:00:00Z' } }],
+    });
+  };
+  const handler = fresh('../api/resident');
+  const request = (id) => ({ method: 'GET', query: { resource: 'collection', collectionId: id }, headers });
+  const result = response();
+  await handler(request(collectionId), result);
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.approvedAssetCount, 0);
+  assert.equal(result.body.awaitingValuationCount, 1);
+  assert.equal(result.body.items[0].valuationStatus, 'unavailable');
+  assert.equal(result.body.items[0].estimatedResidentDollars, null);
+  assert.equal(result.body.meetsMinimumOffer, false);
+  const other = crypto.randomUUID();
+  const denied = response();
+  await handler(request(other), denied);
+  assert.equal(denied.statusCode, 403);
+  const invalid = response();
+  await handler(request('invalid'), invalid);
+  assert.equal(invalid.statusCode, 422);
+  assert.deepEqual(reads, [collectionId, other]);
 });
 
 test('A locked collection below the current minimum can be preserved while starting a new one',async()=>{

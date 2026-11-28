@@ -6,6 +6,12 @@
     manufacturer_label: 'Photograph the manufacturer label so its text is readable.',
     whole_item: 'Photograph the entire item on its own.',
     material_markings: 'Photograph any material markings so they are readable.',
+    model_number: 'Take a close-up of the model number on the item.',
+    barcode: 'Take a clear photo of the barcode and its printed digits.',
+    connection_ports: 'Photograph the side with the connection ports.',
+    dimensions: 'Photograph the item beside a ruler or tape measure.',
+    better_lighting: 'Retake the photo in even light with the item in focus.',
+    closer_photo: 'Move closer and photograph the item in focus.',
   });
   const outcomes = Object.freeze({
     valuation_pending: 'Identification review is complete. Valuation is pending. You can continue scanning.',
@@ -15,10 +21,15 @@
     contact_support: 'Open your collection and use Collection support if you still need help.',
   });
   const statuses = Object.freeze({
-    queued: 'Analyzing', running: 'Analyzing', needs_photo: 'Additional information needed',
-    exception: 'Review in progress', complete: 'Decision available', submitted: 'Review requested',
+    queued: 'Review queued', running: 'Analyzing', needs_photo: 'Additional information needed',
+    exception: 'Manual review needed', complete: 'Decision available', submitted: 'Review requested',
     in_review: 'Review in progress', resolved: 'Decision available',
   });
+
+  function unreadNotice(rows) {
+    const count = rows.filter((entry) => entry.unread).length;
+    return count ? `${count} unread ${count === 1 ? 'update' : 'updates'}` : '';
+  }
 
   async function request(token, path, body) {
     const response = await fetch(`/api/resident?resource=activity${path}`, {
@@ -46,7 +57,8 @@
       const guidance = Object.hasOwn(instructions, entry.instruction) ? instructions[entry.instruction] : '';
       detail.textContent = guidance || (Object.hasOwn(outcomes, entry.outcome) ? outcomes[entry.outcome] : '')
         || (entry.status === 'resolved' ? 'Watchtower closed this request. Use collection support if the issue continues.'
-          : entry.status === 'exception' ? 'We could not confirm the result from these photos. Keep this item out of your pickup area while review continues.' : '');
+          : entry.status === 'exception' ? 'Keep this item out of your pickup area while Watchtower reviews it.'
+            : entry.status === 'queued' && entry.kind === 'secondary' ? 'Your photos are saved for review.' : '');
       const time = document.createElement('time');
       time.dateTime = entry.changed;
       time.textContent = new Date(entry.changed).toLocaleString();
@@ -85,5 +97,5 @@
     }
   }
 
-  window.WatchtowerResidentActivity = { instructions, request, render };
+  window.WatchtowerResidentActivity = { instructions, request, render, unreadNotice };
 })();

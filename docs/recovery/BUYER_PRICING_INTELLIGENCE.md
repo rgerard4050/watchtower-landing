@@ -1,6 +1,12 @@
 # Private buyer pricing intelligence
 
-Watchtower already has a material catalog, buyer-rate validation, a recovery calculator, a private approved-valuation lookup, and an Operator control plane. The Compass marketplace and learning agents recommend downstream disposition from verified asset context. The manual quote and normalized CSV and report import path remains separate from public catalogs. Its durable recording migration, `20261127181026_operator_saved_asset_revaluation`, is pending. Staging has the approved-valuation relation and the private pricing tables. Supabase recorded the pricing migration as `20261127184638` on `mxfpeayghriqoctjzqlz`. Catalog state remains empty after rollback-only checks.
+## Staging acceptance checkpoint
+
+Read-only acceptance checks on `mxfpeayghriqoctjzqlz` confirmed that quote recording, buyer-rate import and saved-asset revaluation RPCs are available to the server role. Staging has zero public catalog snapshots, recorded import batches, current approved valuations or applied revaluation audit records. The Operator Valuation path can use a documented supplier quote, verified grade and weight, and recovery costs through the existing calculator and audit. The CSV and manual import path records candidates for review. These paths require supplier authority and do not require a data subscription.
+
+Public feeds stay disabled pending source permission. No authorized eBay or completed-sale feed was verified in the Watchtower worktrees. Compass uses verified yard asset and marketplace records for downstream disposition. The `vw_verified_assets` dependency was absent on staging, so Compass does not supply a scanner valuation. Keep asking observations, verified sales, buyer quotes and indicative recovery values separate. The DVD writer stays unvalued until sufficient approved evidence is available.
+
+Watchtower already has a material catalog, buyer-rate validation, a recovery calculator, a private approved-valuation lookup, and an Operator control plane. The Compass marketplace and learning agents recommend downstream disposition from verified asset context. The manual quote and normalized CSV and report import path remains separate from public catalogs. Staging has the approved-valuation relation and the private pricing tables. Supabase recorded the pricing migration as `20261127184638` on `mxfpeayghriqoctjzqlz`.
 
 ## Sources and commercial use
 
@@ -35,7 +41,7 @@ Read `BUYER_PUBLIC_SOURCE_APPROVALS` as a JSON object keyed by source ID, with a
 
 Pricing snapshots retain the source's grade, category, price string, unit, range, source date and facility, with retrieval times and a revision hash. The database serializes updates per source, preserves old revisions and records additions, removals and revisions. Unit normalization handles USD per lb, hundredweight and labelled short or long tons. Amounts per piece and ranges remain available to the Operator. Only current, exact-grade, fixed USD/lb matches can inform an indicative Resident estimate. The eligibility window is 36 hours since retrieval and seven days from the publisher date. Unmatched grades, format changes, outages and quote-required rows remain visible in the Operator workflow without yielding estimates.
 
-The pricing migration narrows direct collection-column access and redacts old monetary metadata at the database boundary. The rollback stops imports and reads while retaining history and Resident redaction. The pending durable quote migration uses the existing `operators` authority, unvalued inventory, approved valuation inputs and the applied pricing privacy wrapper. It replaces only the internal projection and retains public redaction. Manual quotes require documented supplier authority and remain inactive until reviewed separately. A live email adapter requires an authorized sample and sender validation.
+The pricing migration narrows direct collection-column access and redacts old monetary metadata at the database boundary. The rollback stops imports and reads while retaining history and Resident redaction. The durable quote path uses the existing `operators` authority, unvalued inventory, approved valuation inputs and the pricing privacy wrapper. Manual quotes require documented supplier authority and verified inputs. A live email adapter requires an authorized sample and sender validation.
 
 ## Internal commercial analysis
 

@@ -50,7 +50,7 @@ async function rpc(token, name, body = {}) {
   return data;
 }
 
-async function serviceRpc(name, body = {}) {
+async function serviceRpc(name, body = {}, { signal } = {}) {
   const {
     SUPABASE_URL,
     SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
@@ -63,12 +63,15 @@ async function serviceRpc(name, body = {}) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
+    signal,
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const status = data.code === '40001' || data.code === '55000' ? 409 : data.code === '42501' ? 403 : data.code === '22023' || data.code === '23505' ? 422 : 500;
     const code = data.code === '55000' ? 'invalid_state_transition' : status === 409 ? 'version_conflict' : status === 403 ? 'forbidden' : status === 422 ? 'validation_error' : 'server_failure';
-    throw Object.assign(new Error(data.message || 'Resident operation failed.'), { status, code, databaseCode: data.code });
+    throw Object.assign(new Error(data.message || 'Resident operation failed.'), {
+      status, code, databaseCode: data.code, httpStatus: response.status,
+    });
   }
   return data;
 }
@@ -144,9 +147,11 @@ async function uploadEvidence(path, imageBase64) {
   });
   if (!response.ok) {
     const message = await response.text().catch(() => '');
-    if (response.status !== 409 && !/duplicate|already exists/i.test(message)) throw new Error('Evidence upload failed.');
+    if (response.status !== 409 && !/duplicate|already exists/i.test(message)) {
+      throw Object.assign(new Error('Evidence upload failed.'), { httpStatus: response.status });
+    }
     const existing = await fetch(`${SUPABASE_URL}/storage/v1/object/authenticated/collection-evidence/${path}`, { headers });
-    if (!existing.ok) throw new Error('Existing evidence could not be verified.');
+    if (!existing.ok) throw Object.assign(new Error('Existing evidence could not be verified.'), { httpStatus: existing.status });
     if (evidenceHash(Buffer.from(await existing.arrayBuffer())) !== evidenceHash(bytes)) {
       throw Object.assign(new Error('Existing evidence does not match this photo. Retake the photo.'), {
         status: 409, code: 'analysis_evidence_mismatch',
@@ -155,7 +160,7 @@ async function uploadEvidence(path, imageBase64) {
   }
 }
 
-async function signedPreview(path) {
+async function signedPreview(path, { signal } = {}) {
   if (!path) return null;
   const {
     SUPABASE_URL,
@@ -169,8 +174,12 @@ async function signedPreview(path) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ expiresIn: 300 }),
+    signal,
   });
   const data = await response.json().catch(() => ({}));
+  if (signal && !response.ok) {
+    throw Object.assign(new Error('Photographic evidence is unavailable.'), { httpStatus: response.status });
+  }
   return response.ok && data.signedURL ? `${SUPABASE_URL}/storage/v1${data.signedURL}` : null;
 }
 
@@ -190,11 +199,11 @@ async function readBoundPhoto(path, hash) {
   if (!/^[a-f0-9]{64}$/.test(hash) || !/^[a-z0-9/._-]+$/i.test(path) || path.includes('..')) {
     throw new Error('Invalid evidence reference.');
   }
-  const url = await signedPreview(path);
+  const url = await signedPreview(path, { signal: AbortSignal.timeout(8_000) });
   if (!url) throw new Error('Photographic evidence is unavailable.');
   const response = await fetch(url, { signal: AbortSignal.timeout(8_000), redirect: 'error' });
   if (!response.ok || Number(response.headers.get('content-length')) > 3 * 1024 * 1024) {
-    throw new Error('Photographic evidence is unavailable.');
+    throw Object.assign(new Error('Photographic evidence is unavailable.'), { httpStatus: response.status });
   }
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length > 3 * 1024 * 1024 || evidenceHash(bytes) !== hash) throw new Error('Photographic evidence failed integrity verification.');

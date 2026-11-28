@@ -133,4 +133,4 @@ async function lookupApprovedValuation(analysis) {
   }
 }
 
-module.exports = { referenceOptions, indicativeValuation, approvedValuation, lookupApprovedValuation, residentValuationView, matchingMaterials };
+module.exports = { referenceOptions, indicativeValuation, approvedValuation, lookupApprovedValuation, residentValuationView, matchingMaterials, currentGrades };

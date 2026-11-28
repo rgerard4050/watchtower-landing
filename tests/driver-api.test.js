@@ -25,18 +25,35 @@ function freshHandler() {
   return require('../api/driver');
 }
 
-test.beforeEach(() => {
-  process.env.SUPABASE_URL = 'https://example.supabase.co';
-  process.env.SUPABASE_ANON_KEY = 'anon-key';
-  process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-key';
-  process.env.ANTHROPIC_API_KEY = 'anthropic-key';
-});
+function driverFixture(context, overrides = {}) {
+  const config = {
+    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_ANON_KEY: 'anon-key',
+    SUPABASE_SERVICE_ROLE_KEY: 'service-key',
+    ANTHROPIC_API_KEY: 'anthropic-key',
+    SUPABASE_PUBLISHABLE_KEY: undefined,
+    SUPABASE_SECRET_KEY: undefined,
+    SUPABASE_EXPECTED_PROJECT_REF: undefined,
+    VERCEL_ENV: undefined,
+    ...overrides,
+  };
+  const previousFetch = global.fetch;
+  const setEnv = (values) => {
+    for (const [name, value] of Object.entries(values)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  };
+  const previous = Object.fromEntries(Object.keys(config).map((name) => [name, process.env[name]]));
+  setEnv(config);
+  context.after(() => {
+    global.fetch = previousFetch;
+    setEnv(previous);
+  });
+}
 
-test.afterEach(() => {
-  delete global.fetch;
-});
-
-test('Driver map rejects a missing session', async () => {
+test('Driver map rejects a missing session', async (context) => {
+  driverFixture(context);
   const res = createRes();
   await freshHandler()({ method: 'GET', query: { resource: 'map' }, headers: {} }, res);
   assert.equal(res.statusCode, 401);
@@ -45,8 +62,7 @@ test('Driver map rejects a missing session', async () => {
 
 test('Driver map returns only persisted open, located bounties and Active Load', async (context) => {
   const calls = [];
-  process.env.SUPABASE_SECRET_KEY = 'sb_secret_test-only';
-  context.after(() => { delete process.env.SUPABASE_SECRET_KEY; });
+  driverFixture(context, { SUPABASE_SECRET_KEY: 'sb_secret_test-only' });
   global.fetch = async (url, options = {}) => {
     const value = String(url); calls.push({ url: value, options });
     if (value.includes('/auth/v1/user')) return response(200, { id: 'driver-1' });
@@ -84,7 +100,8 @@ test('Driver map returns only persisted open, located bounties and Active Load',
   assert.ok(calls.some((call) => call.url.includes('/object/sign/collection-evidence/')));
 });
 
-test('Driver verification uploads immutable evidence and invokes the server-only atomic RPC', async () => {
+test('Driver verification uploads immutable evidence and invokes the server-only atomic RPC', async (context) => {
+  driverFixture(context);
   const evidenceId = '123e4567-e89b-42d3-a456-426614174000';
   const calls = [];
   global.fetch = async (url, options = {}) => {

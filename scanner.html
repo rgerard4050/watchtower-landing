@@ -129,11 +129,12 @@
     <section id="collection-panel" class="card" hidden aria-labelledby="collection-title">
       <h2 id="collection-title">YOUR PRIVATE COLLECTION</h2>
       <p id="collection-status"></p>
-      <p id="collection-counts"></p>
+      <p id="collection-counts" aria-live="polite"></p>
       <p id="collection-indicative"></p>
       <p id="collection-offer"></p>
       <p id="collection-staging" class="notice"></p>
       <div id="collection-items"></div>
+      <p id="collection-activity-unread" role="status"></p>
       <div id="collection-activity" aria-label="Collection updates" hidden></div>
       <button id="stage-btn" type="button" hidden>Stage my collection</button>
       <button id="add-staging-photo-btn" type="button" class="secondary" hidden>Add staging angle</button>

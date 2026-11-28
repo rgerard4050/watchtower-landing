@@ -75,8 +75,7 @@
       const data = await view.request(session.access_token, '');
       if (!sameSession() || !data.enabled) return;
       view.render(root, data.activity, session.access_token, () => loadActivity(current));
-      const count = data.activity.filter((entry) => entry.unread).length;
-      element('resident-activity-unread').textContent = count ? `${count} unread ${count === 1 ? 'update' : 'updates'}` : '';
+      element('resident-activity-unread').textContent = view.unreadNotice(data.activity);
       panel.hidden = false;
     } catch (error) {
       if (sameSession() && !panel.hidden) root.textContent = error.message;

@@ -19,7 +19,7 @@ function referenceRates(snapshots, now = Date.now(), permission = sourceApproval
       id: createHash('sha256').update(`${snapshot.sourceId}:${row.key}:${snapshot.effectiveOn}:${row.lowPerLb}`).digest('hex'),
       sourceType: 'published_reference', currency: 'USD', unit: 'lb',
       grade: row.grade, materialId: row.materialId, pricePerLb: row.lowPerLb,
-      publishedOn: snapshot.effectiveOn, expiresAt,
+      publishedOn: snapshot.effectiveOn, expiresAt, sourceId: snapshot.sourceId, observedAt: snapshot.observedAt,
     }));
   });
 }

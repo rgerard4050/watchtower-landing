@@ -242,7 +242,7 @@ test('indicative valuation shows only the Resident estimate and saves without ad
   await page.locator('#valuation-weight-high').fill('4');
   await page.locator('#valuation-contamination').fill('20');
   await page.locator('#calculate-valuation').click();
-  await expect(page.locator('#valuation-result')).toContainText('Your estimated offer $3.12–$6.24');
+  await expect(page.locator('#valuation-result')).toContainText('Indicative Resident estimate $3.12–$6.24');
   await expect(page.locator('#valuation-result')).not.toContainText(/\/lb|gross value|recovery costs/i);
   await expect(page.locator('#valuation-result')).toContainText('Excluded from the $40 threshold');
   await expect(page.locator('#estimate')).toHaveText('Valuation pending');
@@ -400,7 +400,14 @@ test('Resident home leads to private collections without starting the camera', a
 
 test('a camera capture queues automatic review while the Resident can keep scanning', async ({ page }) => {
   const activity = [];
-  await page.route('**/api/resident?resource=activity*', (route) => route.fulfill({ json: { enabled: true, activity } }));
+  await page.route('**/api/resident?resource=activity*', (route) => {
+    if (route.request().method() === 'POST') {
+      expect(route.request().postDataJSON()).toEqual({ id: activity[0].id, kind: 'secondary', revision: 'exception-revision' });
+      activity[0].unread = false;
+      return route.fulfill({ json: { seen: true } });
+    }
+    return route.fulfill({ json: { enabled: true, activity } });
+  });
   await page.route('**/api/scan', (route) => {
     const { captureId } = route.request().postDataJSON();
     activity.push({ id: captureId, capture_id: captureId, collection_id: 'collection-1', kind: 'secondary',
@@ -411,14 +418,69 @@ test('a camera capture queues automatic review while the Resident can keep scann
   await page.goto('/scanner.html');
   await page.locator('#start-camera-btn').click();
   await page.locator('#capture-btn').click();
-  await expect(page.locator('#handling-review-status')).toContainText('Review started');
+  await expect(page.locator('#handling-review-status')).toContainText('Review queued');
   await expect(page.getByRole('button', { name: 'Request a handling review' })).toBeHidden();
   await page.locator('#retake-btn').click();
   await expect(page.locator('#capture-btn')).toBeEnabled();
+  await expect(page.locator('#collection-activity-unread')).toHaveText('1 unread update');
   await page.goto('/resident.html');
   await expect(page.getByText('1 unread update')).toBeVisible();
   await page.reload();
-  await expect(page.getByText('Asset review · Analyzing · New')).toBeVisible();
+  await expect(page.getByText('Asset review · Review queued · New')).toBeVisible();
+  await expect(page.getByText('Your photos are saved for review.')).toBeVisible();
+  Object.assign(activity[0], { status: 'exception', revision: 'exception-revision', failure: { category: 'provider_billing' },
+    provider: { requestId: 'req_private_fixture' } });
+  await page.reload();
+  await expect(page.getByText('Asset review · Manual review needed · New')).toBeVisible();
+  await expect(page.getByText('Keep this item out of your pickup area while Watchtower reviews it.')).toBeVisible();
+  await expect(page.getByText(/provider_billing|req_private_fixture/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Mark read' }).click();
+  await expect(page.locator('#resident-activity-unread')).toBeEmpty();
+  await expect(page.getByText('Asset review · Manual review needed', { exact: true })).toBeVisible();
+});
+
+test('the scanner refreshes approved valuation and staging eligibility without creating or locking a collection', async ({ page }) => {
+  const collectionId = randomUUID();
+  const historical = { id: 'historic', summary: 'Historical item', valuationStatus: 'historical_estimate' };
+  let projection = { collectionId, status: 'open', version: 1, itemCount: 2, estimatedResidentDollars: null,
+    meetsMinimumOffer: false, indicativeResidentEstimate: { lowUsd: 42, highUsd: 45, assetCount: 1 },
+    items: [historical, { id: 'saved', summary: 'Saved circuit board', valuationStatus: 'unavailable' }] };
+  const reads = [];
+  await page.route('**/api/resident?resource=collection*', (route) => {
+    expect(route.request().method()).toBe('GET');
+    reads.push(new URL(route.request().url()).searchParams.get('collectionId'));
+    return route.fulfill({ json: projection });
+  });
+  await page.goto('/scanner.html');
+  await expect(page.locator('#collection-counts')).toHaveText('2 total · 1 awaiting valuation · 0 approved · 1 historical');
+  await expect(page.locator('#stage-btn')).toBeDisabled();
+  projection = { ...projection, version: 2, estimatedResidentDollars: 42, meetsMinimumOffer: true,
+    indicativeResidentEstimate: null, items: [historical, { id: 'saved', summary: 'Saved circuit board', valuationStatus: 'approved' }] };
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#collection-counts')).toHaveText('2 total · 0 awaiting valuation · 1 approved · 1 historical');
+  await expect(page.locator('#collection-offer')).toContainText('$42.00');
+  await expect(page.locator('#stage-btn')).toBeEnabled();
+  await expect(page.locator('#collection-status')).toContainText('OPEN');
+  expect(reads).toEqual([null, collectionId]);
+});
+
+test('an unsupported identification gives specific evidence guidance without offering inventory or payment', async ({ page }) => {
+  await page.route('**/api/scan', (route) => {
+    const { captureId } = route.request().postDataJSON();
+    return route.fulfill({ json: { captureId, summary: 'Household item', items_seen: [], resident_offer: null,
+      can_add: false, can_add_unvalued: false, analysis_token: null,
+      identification: { evidenceRequired: ['model_number', 'connection_ports'] },
+      acquisition: { status: 'outside_scope', inventoryAllowed: false, message: 'This item is outside the supported Resident acquisition categories.' },
+    } });
+  });
+  await page.goto('/scanner.html');
+  await page.locator('#start-camera-btn').click();
+  await page.locator('#capture-btn').click();
+  await expect(page.locator('#estimate')).toHaveText('No Resident offer available');
+  await expect(page.locator('#asset-evidence')).toContainText('Take a close-up of the model number on the item.');
+  await expect(page.locator('#asset-evidence')).toContainText('Photograph the side with the connection ports.');
+  await expect(page.locator('#acquisition-status')).toContainText('outside the supported Resident acquisition');
+  await expect(page.locator('#save-item-btn')).toBeHidden();
 });
 
 test('the dashboard requests a camera view bound to the original review', async ({ page }) => {

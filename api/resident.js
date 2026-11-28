@@ -26,14 +26,21 @@ function requireCollectionProjection(projection) {
   }
   const now = Date.now();
   const locked = LOCKED_STATUSES.has(projection.status);
-  const approvedAssetCount = projection.items.filter((item) => item.valuationStatus === 'approved'
-    && (!item.identification?.approvedValuationExpiresAt || locked || Date.parse(item.identification.approvedValuationExpiresAt) > now)).length;
-  const awaitingValuationCount = Math.max(0, projection.itemCount - approvedAssetCount);
+  const isCurrentApproval = (item) => item.valuationStatus === 'approved'
+    && (locked || !item.identification?.approvedValuationExpiresAt || Date.parse(item.identification.approvedValuationExpiresAt) > now);
+  const approvedAssetCount = projection.items.filter(isCurrentApproval).length;
+  const historicalEstimateCount = projection.items.filter((item) => item.valuationStatus === 'historical_estimate').length;
+  const awaitingValuationCount = Math.max(0, projection.itemCount - approvedAssetCount - historicalEstimateCount);
   const unapprovedAmount = projection.items.some((item) => item.valuationStatus !== 'approved' && item.estimatedResidentDollars > 0);
-  const estimatedResidentDollars = locked || !projection.itemCount || (approvedAssetCount && !unapprovedAmount)
+  const meetsAmount = projection.estimatedResidentDollars !== null && projection.estimatedResidentDollars >= MINIMUM_RESIDENT_OFFER_USD;
+  // Current release RPCs supply a threshold decision from their approved-only aggregate.
+  // Older projections lack that flag and can mix historical and approved values.
+  const trustedAggregate = typeof projection.meetsMinimumOffer === 'boolean'
+    ? projection.meetsMinimumOffer === meetsAmount : !unapprovedAmount;
+  const estimatedResidentDollars = locked || !projection.itemCount || (approvedAssetCount && trustedAggregate)
     ? projection.estimatedResidentDollars : null;
   const meetsMinimumOffer = estimatedResidentDollars !== null && estimatedResidentDollars >= MINIMUM_RESIDENT_OFFER_USD;
-  const currentReferences = projection.items.map((item) => item.identification?.indicativeValuation)
+  const currentReferences = projection.items.filter((item) => !isCurrentApproval(item)).map((item) => item.identification?.indicativeValuation)
     .filter((quote) => quote?.kind === 'indicative_market' && Date.parse(quote.expiresAt) > now
       && Number.isFinite(quote.residentLowUsd) && Number.isFinite(quote.residentHighUsd)
       && quote.residentLowUsd >= 0 && quote.residentHighUsd >= quote.residentLowUsd);
@@ -47,6 +54,10 @@ function requireCollectionProjection(projection) {
     ...safe,
     ...(routing ? { routing: { status: routing.status, action: routing.action } } : {}),
     items: items.map(({ advisoryEstimateLowUsd, advisoryEstimateHighUsd, estimatedValueLow, estimatedValueHigh, identification, ...item }) => {
+      if (item.valuationStatus === 'approved' && !isCurrentApproval({ ...item, identification })) {
+        item.valuationStatus = 'unavailable';
+        item.estimatedResidentDollars = null;
+      }
       item.summary = residentLabel(item.summary, 'Recorded material');
       if (Array.isArray(item.materials)) item.materials = item.materials.map((label) => residentLabel(label)).filter(Boolean);
       if (!identification) return item;
@@ -57,14 +68,14 @@ function requireCollectionProjection(projection) {
     // READY_TO_STAGE is an evidence checkpoint in the database.
     status: locked ? projection.status : 'open',
     estimatedResidentDollars, meetsMinimumOffer,
-    approvedAssetCount, awaitingValuationCount, indicativeResidentEstimate,
+    approvedAssetCount, awaitingValuationCount, historicalEstimateCount, indicativeResidentEstimate,
     stagingEligibility: locked ? 'locked' : !projection.itemCount ? 'empty'
       : meetsMinimumOffer ? 'eligible' : awaitingValuationCount ? 'awaiting_valuation' : 'below_minimum',
   };
 }
 
-async function collectionResponse(projection) {
-  const collection = requireCollectionProjection(await projectPreviews(projection));
+async function collectionResponse(projection, { signPhotos = true } = {}) {
+  const collection = requireCollectionProjection(signPhotos ? await projectPreviews(projection) : projection);
   return staging.enabled() ? { ...collection, stagingVerificationEnabled: true } : collection;
 }
 
@@ -108,7 +119,13 @@ async function collection(req, res) {
   }
   try {
     const { token, user } = await auth(req);
-    if (req.method === 'GET') return res.status(200).json(await openOrRecoverCollection(token));
+    if (req.method === 'GET') {
+      const collectionId = req.query?.collectionId;
+      if (collectionId == null) return res.status(200).json(await openOrRecoverCollection(token));
+      if (typeof collectionId !== 'string' || !UUID_PATTERN.test(collectionId)) return fail(res, 422, 'validation_error', 'Select a collection.');
+      const projection = await rpc(token, 'resident_collection_release_projection', { p_collection_id: collectionId });
+      return res.status(200).json(await collectionResponse(projection, { signPhotos: false }));
+    }
     const body = req.body || {};
     if (req.method === 'DELETE') {
       const result = await rpc(token, 'resident_collection_remove_item', { p_collection_id: body.collectionId, p_item_id: body.itemId, p_expected_version: body.expectedVersion });
