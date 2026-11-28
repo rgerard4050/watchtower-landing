@@ -52,13 +52,17 @@ a.back{display:block;margin-top:18px;text-align:center;font-size:11px;color:var(
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/api/resident?resource=config&amp;format=script"></script>
+  <script src="/supabase-browser.js"></script>
   <script>
-    const { SUPABASE_URL, SUPABASE_ANON_KEY: SUPABASE_ANON } = window.WatchtowerRuntimeConfig;
-    const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
-
     const params = new URLSearchParams(window.location.search);
-    const next = params.get('next') || 'operations/manifest.html';
+    let next = '/terminal.html';
+    try {
+      const target = new URL(params.get('next') || next, location.origin);
+      if (target.origin === location.origin
+        && (/^\/operations\//.test(target.pathname) || /^\/(?:terminal|operator|operator-scanner)(?:\.html)?$/.test(target.pathname))) {
+        next = target.pathname + target.search + target.hash;
+      }
+    } catch { /* Use the Operator Terminal when the return URL is invalid. */ }
 
     const msgEl = document.getElementById('msg');
     function setMsg(text, tone) {
@@ -66,9 +70,13 @@ a.back{display:block;margin-top:18px;text-align:center;font-size:11px;color:var(
       msgEl.className = 'msg' + (tone ? ' ' + tone : '');
     }
 
-    async function afterSignIn(userId) {
-      const { data, error } = await client.from('operators').select('id').eq('id', userId).maybeSingle();
-      if (error || !data) {
+    async function afterSignIn(client, session) {
+      const response = await fetch('/api/marketplace?resource=recovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+        body: JSON.stringify({ action: 'authorize' }),
+      });
+      if (!response.ok) {
         setMsg('Signed in, but this account is not an approved operator yet. Ask the project owner to grant access.', 'error');
         await client.auth.signOut();
         return;
@@ -81,9 +89,12 @@ a.back{display:block;margin-top:18px;text-align:center;font-size:11px;color:var(
       const password = document.getElementById('password').value;
       if (!email || !password) { setMsg('Email and password are required.', 'error'); return; }
       setMsg('Signing in…');
-      const { data, error } = await client.auth.signInWithPassword({ email, password });
-      if (error) { setMsg(error.message, 'error'); return; }
-      await afterSignIn(data.user.id);
+      try {
+        const client = await window.WatchtowerSupabase.getClient();
+        const { data, error } = await client.auth.signInWithPassword({ email, password });
+        if (error || !data?.session) { setMsg('Could not sign in with those credentials.', 'error'); return; }
+        await afterSignIn(client, data.session);
+      } catch { setMsg('Operator sign-in is unavailable.', 'error'); }
     });
 
     document.getElementById('signUpBtn').addEventListener('click', async () => {
@@ -92,9 +103,12 @@ a.back{display:block;margin-top:18px;text-align:center;font-size:11px;color:var(
       if (!email || !password) { setMsg('Email and password are required.', 'error'); return; }
       if (password.length < 6) { setMsg('Password must be at least 6 characters.', 'error'); return; }
       setMsg('Creating account…');
-      const { data, error } = await client.auth.signUp({ email, password });
-      if (error) { setMsg(error.message, 'error'); return; }
-      setMsg('Account created. This login has no operator access until the project owner approves it in the operators table.', 'ok');
+      try {
+        const client = await window.WatchtowerSupabase.getClient();
+        const { error } = await client.auth.signUp({ email, password });
+        if (error) { setMsg(error.message, 'error'); return; }
+        setMsg('Account created. This login has no operator access until the project owner approves it in the operators table.', 'ok');
+      } catch { setMsg('Account creation is unavailable.', 'error'); }
     });
   </script>
 </body>

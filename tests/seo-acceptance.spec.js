@@ -103,10 +103,23 @@ test('each public page has unique metadata and the homepage identifies the Organ
 
 test('production private pages are noindex and the Resident API requires sign-in', async ({ request }) => {
   test.skip(!production, 'Requires canonical production to verify deployed headers.');
+  const redirects = new Map([
+    ['/app', '/scanner'], ['/driver-board', '/job'], ['/operator-scanner', '/terminal?view=scanner'],
+    ['/operations/control', '/operations/command#missionProgress'],
+  ]);
   await Promise.all(privatePaths.map(async (path) => {
     const response = await request.get(canonicalOrigin + path, { maxRedirects: 0 });
-    expect(response.status(), path).toBe(200);
-    expect(response.headers()['x-robots-tag'], path).toMatch(noindex);
+    const target = redirects.get(path);
+    if (target) {
+      expect([307, 308], path).toContain(response.status());
+      expect(new URL(response.headers().location, canonicalOrigin).href, path).toBe(canonicalOrigin + target);
+      const destination = await request.get(canonicalOrigin + target, { maxRedirects: 0 });
+      expect(destination.status(), target).toBe(200);
+      expect(destination.headers()['x-robots-tag'], target).toMatch(noindex);
+    } else {
+      expect(response.status(), path).toBe(200);
+      expect(response.headers()['x-robots-tag'], path).toMatch(noindex);
+    }
   }));
   const api = await request.get(`${canonicalOrigin}/api/resident-collection`, { maxRedirects: 0 });
   expect(api.status()).toBe(401);

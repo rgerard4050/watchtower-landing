@@ -4,7 +4,7 @@
 // opens (rather than showing the browser's offline error) when the network is
 // down, and so the install criteria for Chrome/TWA are satisfied.
 
-const VERSION = 'wt-v2';
+const VERSION = 'wt-v3';
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 
@@ -38,6 +38,7 @@ self.addEventListener('activate', (event) => {
 // RLS-scoped data per user, and /api routes have side effects.
 function isLiveData(url) {
   return url.pathname.startsWith('/api/')
+    || /^\/(?:app|scanner|resident|job|operator(?:-login|-scanner)?|terminal|operations|pickup-photo)(?:[/.]|$)/.test(url.pathname)
     || url.hostname.endsWith('.supabase.co')
     || url.hostname.endsWith('.supabase.in');
 }

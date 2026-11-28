@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { readFileSync } = require('node:fs');
 
 const operationsSurfaces = [
   { path: '/intake.html', heading: /Intake/i },
@@ -54,6 +55,8 @@ async function installOperatorSandbox(page) {
       contentType: 'text/javascript',
       body: `window.WatchtowerRuntimeConfig=Object.freeze({SUPABASE_URL:'https://stagingref.supabase.co',SUPABASE_ANON_KEY:'anon'});`,
     }));
+  await page.route('**/api/resident?resource=config', (route) =>
+    route.fulfill({ json: { SUPABASE_URL: 'https://stagingref.supabase.co', SUPABASE_ANON_KEY: 'anon' } }));
   await page.route('**/api/marketplace**', (route) => {
     const { action } = route.request().postDataJSON() || {};
     if (action === 'authorize') return route.fulfill({ json: { operator: { id: 'operator-test', email: 'verified@example.test' } } });
@@ -98,6 +101,57 @@ test('Operator Terminal loads a locked review with one auth client and an honest
   expect(await page.evaluate(() => window.operatorClientCount)).toBe(1);
 });
 
+test('Operator Evidence Scanner uses the assigned job lineage and stops its camera on navigation', async ({ page }) => {
+  await installOperatorSandbox(page);
+  await page.addInitScript(() => {
+    window.inspectionStops = 0;
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      getUserMedia: async () => {
+        const stream = new MediaStream();
+        const track = { readyState: 'live', enabled: true, muted: false, stop() { window.inspectionStops += 1; } };
+        stream.getTracks = stream.getVideoTracks = () => [track];
+        return stream;
+      },
+    } });
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { get: () => 640 });
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', { get: () => 480 });
+    Object.defineProperty(HTMLMediaElement.prototype, 'paused', { get: () => false });
+    Object.defineProperty(HTMLMediaElement.prototype, 'readyState', { get: () => 4 });
+    Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', {
+      get() { return this.fixtureStream ?? null; },
+      set(value) { this.fixtureStream = value; },
+    });
+    HTMLMediaElement.prototype.play = async () => {};
+    HTMLVideoElement.prototype.requestVideoFrameCallback = (done) => setTimeout(done, 0);
+    HTMLVideoElement.prototype.cancelVideoFrameCallback = (id) => clearTimeout(id);
+  });
+  const photo = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+  const actions = [];
+  await page.route('**/api/marketplace?resource=recovery', async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'authorize') return route.fallback();
+    actions.push(body);
+    if (body.action === 'jobs') return route.fulfill({ json: { jobs: [{ id: 11, status: 'PICKUP_VERIFIED', created_at: '2026-11-28T00:00:00Z' }] } });
+    if (body.action === 'job_evidence') return route.fulfill({ json: {
+      jobId: 11, scanId: 'canonical-scan', status: 'PICKUP_VERIFIED',
+      collection: { collectionId: 'same-collection', stagingPhoto: photo, items: [{ assetId: 'same-asset', summary: 'Recorded copper pipe', photos: [photo] }] },
+      pickup: { id: 'driver-evidence', photo }, intake: null,
+    } });
+    return route.fallback();
+  });
+  await page.goto('/terminal.html?view=scanner');
+  await page.getByRole('button', { name: 'Open job evidence' }).click();
+  await expect(page.getByText('Collection same-collection')).toBeVisible();
+  await expect(page.getByText('Asset same-asset')).toBeVisible();
+  await expect(page.getByAltText('Independent Driver pickup evidence')).toBeVisible();
+  await page.getByRole('button', { name: 'Enable inspection camera' }).click();
+  await expect(page.getByRole('button', { name: 'Capture inspection preview' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Cashier' }).click();
+  await expect(page.getByText(/Money movement is disabled/)).toBeVisible();
+  expect(await page.evaluate(() => window.inspectionStops)).toBe(1);
+  expect(actions).toEqual([{ action: 'jobs' }, { action: 'job_evidence', jobId: 11 }]);
+});
+
 test('Operator Valuation previews the approved amount and retries with the same request ID', async ({ page }) => {
   await installOperatorSandbox(page);
   const apply = [];
@@ -106,6 +160,10 @@ test('Operator Valuation previews the approved amount and retries with the same 
     if (body.action === 'list') return route.fulfill({ json: { items: [{ id: 'asset-1', summary: 'Copper pipe fixture' }] } });
     if (body.action === 'preview_revaluation') return route.fulfill({ json: {
       summary: 'Copper pipe fixture', expectedVersion: 2,
+      photo: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/jXcAAAAASUVORK5CYII=',
+      assessment: { summary: 'Copper pipe fixture', identification: { visibleCondition: 'Exterior wear is visible.' },
+        recommendation: 'Verify material grade before recycling.', pricing: { basis: 'Verified supplier quotation and scale measurement',
+          grade: 'Copper pipe', weightLb: 100, expiresAt: '2026-11-28T00:00:00Z', estimatedResidentUsd: 45 } },
       offer: { approvalId: 'approved-1', pricePerLb: 2, nonPayablePercent: 25, grade: 'Copper pipe', weightHighLb: 100,
         sourceName: 'Test Buyer', recoveryCostUsd: 10, residentHighUsd: 45, expiresAt: '2026-11-28T00:00:00Z' },
     } });
@@ -117,6 +175,16 @@ test('Operator Valuation previews the approved amount and retries with the same 
   await page.getByRole('button', { name: 'Valuation', exact: true }).click();
   await page.getByRole('button', { name: 'Copper pipe fixture' }).click();
   await expect(page.getByText(/Estimated Resident offer \$45.00/)).toBeVisible();
+  const file = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download asset assessment' }).click();
+  const exported = await file;
+  const html = readFileSync(await exported.path(), 'utf8');
+  expect(exported.suggestedFilename()).toBe('watchtower-asset-assessment.html');
+  expect(html).toContain('src="data:image/png;base64,');
+  expect(html).toContain('Exterior wear is visible.');
+  expect(html).toContain('Verified supplier quotation and scale measurement');
+  expect(html).toContain('Verify material grade before recycling.');
+  expect(html).not.toMatch(/Test Buyer|pricePerLb|Recovery cost|<script/);
   await page.getByLabel('Review reason').fill('Verified catalog grade and scale ticket.');
   const save = page.getByRole('button', { name: 'Apply reviewed valuation' });
   await save.click();

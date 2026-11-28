@@ -357,7 +357,7 @@ test('stale offer rejection remains 409 with a string error', async () => {
   assert.equal(res.body.code, 'OFFER_NOT_PENDING');
 });
 
-test('Preview 001 packages exactly seven non-financial Asset Recovery handlers', () => {
+test('the recovery release packages seven handlers including private commercial inquiry intake', () => {
   const ignored = new Set(
     fs.readFileSync(path.join(repositoryRoot, '.vercelignore'), 'utf8')
       .split(/\r?\n/)
@@ -366,6 +366,7 @@ test('Preview 001 packages exactly seven non-financial Asset Recovery handlers',
   const requiredExclusions = [
     'api/create-checkout/route.js',
     'api/scan-operator.js',
+    'api/grade.js',
     'api/buyers.js',
     'api/listings.js',
     'api/offers.js',
@@ -396,8 +397,8 @@ test('Preview 001 packages exactly seven non-financial Asset Recovery handlers',
     .filter((file) => !ignored.has(file));
 
   assert.deepEqual(deployable.sort(), [
+    'api/business-inquiry.js',
     'api/driver.js',
-    'api/grade.js',
     'api/marketplace.js',
     'api/resident.js',
     'api/scan.js',

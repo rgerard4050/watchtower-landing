@@ -220,7 +220,7 @@
     <p class="hero-sub">Watchtower helps Ocala residents document <strong>recoverable tools, equipment, components, and materials</strong>. Photograph each asset and keep a private collection for recovery review.</p>
     <div class="hero-actions">
       <a class="secondary-btn" id="my-dashboard" href="resident.html" hidden>MY DASHBOARD</a>
-      <a class="primary-btn" href="scanner.html">OPEN RESIDENT SCANNER &#8594;</a>
+      <a class="primary-btn" href="scanner.html" data-watchtower-metrics="scanner_open">OPEN RESIDENT SCANNER &#8594;</a>
       <a class="secondary-btn" href="business.html">EXPLORE BUSINESS NODES</a>
       <a class="secondary-btn" href="journal.html">READ JOURNAL #000</a>
     </div>
@@ -458,6 +458,7 @@ async function sendMagicLink(){
   if(!email){alert('Type your email in the login box first, then tap "Get a link instead".');return;}
   const redirect = new URL('/index.html', location.origin);
   if (residentReturn()) redirect.searchParams.set('return', residentReturn());
+  for (const [key, value] of Object.entries(window.WatchtowerMetrics?.attribution || {})) redirect.searchParams.set(key, value);
   const {error}=await sb.auth.signInWithOtp({
     email,
     options:{ shouldCreateUser:false, emailRedirectTo:redirect.href }
@@ -475,11 +476,12 @@ async function sendMagicLink(){
 }
 function residentReturn(){
   const value=new URLSearchParams(location.search).get('return');
-  return ['scanner','collections'].includes(value) ? value : null;
+  return ['scanner','collections','driver'].includes(value) ? value : null;
 }
 function residentDestination(){
   const target=residentReturn();
   if(target==='collections') return '/scanner.html#collections';
+  if(target==='driver') return '/job.html';
   return target==='scanner' ? '/scanner.html' : '/resident.html';
 }
 function showLoggedIn(){

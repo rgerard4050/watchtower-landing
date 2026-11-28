@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { createHash, randomUUID } = require('node:crypto');
 
 function response(status, body) {
   return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
@@ -102,33 +103,120 @@ test('Driver map returns only persisted open, located bounties and Active Load',
 
 test('Driver verification uploads immutable evidence and invokes the server-only atomic RPC', async (context) => {
   driverFixture(context);
-  const evidenceId = '123e4567-e89b-42d3-a456-426614174000';
+  const [evidenceId, resident, collection, scan, item, capture, analysis, driver, operator] = Array.from({ length: 9 }, () => randomUUID());
+  const jpeg = (fill) => Buffer.from([255,216,255,...Array(33).fill(fill),255,217]);
+  const [original, staged, pickup] = [1,2,3].map(jpeg);
+  const hash = (value) => createHash('sha256').update(value).digest('hex');
+  const prefix = resident + '/' + collection + '/';
   const calls = [];
+  let verified = false;
   global.fetch = async (url, options = {}) => {
     const value = String(url); calls.push({ url: value, options });
-    if (value.includes('/auth/v1/user')) return response(200, { id: 'driver-1' });
-    if (value.includes('/drivers?')) return response(200, [{ user_id: 'driver-1' }]);
-    if (value.includes('/jobs?id=eq.22')) return response(200, [{ id: 22, scan_id: 'scan-22' }]);
-    if (value.includes('api.anthropic.com')) return response(200, { content: [{ type: 'text', text: '{"looks_like_staged_material":true,"note":"Material is visible."}' }] });
+    if (value.includes('/auth/v1/user')) return response(200, { id: options.headers.Authorization === 'Bearer operator-token' ? operator : driver });
+    if (value.includes('/drivers?')) return response(200, [{ user_id: driver }]);
+    if (value.includes('/operators?')) return response(200, value.includes(operator) ? [{ id: operator }] : []);
+    if (value.includes('/jobs?id=eq.99')) return response(200, []);
+    if (value.includes('/jobs?id=eq.22')) return response(200, [{
+      id: 22, scan_id: scan, driver_id: driver, status: verified ? 'PICKUP_VERIFIED' : 'ARRIVED',
+    }]);
+    if (value.includes('/scan_collections?staged_scan_id=eq.' + scan)) return response(200, [{
+      id: collection, resident_user_id: resident, item_count: 1, final_staging_photo_path: prefix + 'staging/final.jpg',
+    }]);
+    if (value.includes('/scan_collection_items?collection_id=eq.' + collection)) return response(200, [{
+      id: item, summary: 'Copper pipe', client_item_id: capture, analysis_id: analysis,
+      evidence_object_path: prefix + 'original.jpg', evidence_status: 'attached',
+    }]);
+    if (value.includes('/scan_capture_analyses?resident_user_id=eq.' + resident)) return response(200, [{
+      capture_id: capture, analysis: { analysisId: analysis, residentUserId: resident,
+        collectionId: collection, captureId: capture, imageSha256: hash(original) },
+    }]);
+    if (value.includes('/storage/v1/object/sign/collection-evidence/')) {
+      return response(200, { signedURL: '/object/sign/fixture/' + (value.endsWith('final.jpg') ? 'staged.jpg' : 'original.jpg') });
+    }
+    if (value.endsWith('/object/sign/fixture/staged.jpg')) return new Response(staged);
+    if (value.endsWith('/object/sign/fixture/original.jpg')) return new Response(original);
+    if (value.includes('/object/sign/driver-pickup-evidence/')) {
+      return response(200, { signedURL: '/object/sign/fixture/pickup.jpg' });
+    }
+    if (value.includes('api.anthropic.com')) {
+      const content = JSON.parse(options.body).messages[0].content;
+      assert.deepEqual(content.filter((part) => part.type === 'image').map((part) => part.source.data),
+        [staged,original,pickup].map((photo) => photo.toString('base64')));
+      return response(200, { content: [{ type: 'text', text: JSON.stringify({
+        items: [{ assetId: item, photoIds: [evidenceId], outcome: 'matched', confidence: 0.98,
+          apparentQuantity: 1, distinguishable: true, materialConsistency: 'consistent' }],
+        allVisibleMaterialsAccountedFor: true, findings: [],
+      }) }] });
+    }
     if (value.includes('/object/driver-pickup-evidence/')) return response(200, {});
-    if (value.endsWith('/rest/v1/rpc/job_verify_pickup')) return response(200, { id: 22, status: 'PICKUP_VERIFIED' });
-    if (value.includes('/jobs?driver_id=eq.driver-1')) return response(200, [{ id: 22, scan_id: 'scan-22', status: 'PICKUP_VERIFIED' }]);
-    if (value.includes('/rest/v1/scans?id=in.(scan-22)')) return response(200, [{ id: 'scan-22', bounty_status: 'claimed' }]);
-    if (value.includes('/scan_offer_estimates_private?scan_id=in.(scan-22)')) return response(200, [{ scan_id: 'scan-22', driver_offer_usd: 3 }]);
+    if (value.endsWith('/rest/v1/rpc/job_verify_pickup')) {
+      verified = true;
+      return response(200, { id: 22, status: 'PICKUP_VERIFIED' });
+    }
+    if (value.includes('/job_pickup_evidence?id=eq.' + evidenceId)) return response(200, [{
+      id: evidenceId, ai_verification: { pickupImageSha256: hash(pickup) },
+    }]);
+    if (value.includes('/job_pickup_evidence?job_id=eq.22')) return response(200, [{
+      id: evidenceId, object_path: driver + '/22/' + evidenceId + '.jpg',
+    }]);
+    if (value.includes('/jobs?driver_id=eq.' + driver)) return response(200, [{ id: 22, scan_id: scan, status: 'PICKUP_VERIFIED' }]);
+    if (value.includes('/rest/v1/scans?id=in.(' + scan + ')')) return response(200, [{ id: scan, bounty_status: 'claimed' }]);
+    if (value.includes('/scan_offer_estimates_private?scan_id=in.(' + scan + ')')) return response(200, [{ scan_id: scan, driver_offer_usd: 3 }]);
     throw new Error(`Unexpected fetch ${value}`);
   };
+  const handler = freshHandler();
+  const headers = { authorization: 'Bearer driver-token' };
+  const denied = createRes();
+  await handler({ method: 'GET', query: { resource: 'evidence', jobId: '99' }, headers }, denied);
+  assert.equal(denied.statusCode, 404);
+  assert.ok(!calls.some(({ url }) => url.includes('/scan_collections')));
+  const detail = createRes();
+  await handler({ method: 'GET', query: { resource: 'evidence', jobId: '22' }, headers }, detail);
+  assert.equal(detail.statusCode, 200);
+  assert.equal(detail.body.collectionId, collection);
+  assert.equal(detail.body.items[0].assetId, item);
+  assert.equal(detail.body.ready, true);
+  assert.equal(Object.hasOwn(detail.body.items[0], 'estimatedGrossHigh'), false);
+
+  const body = { jobId: 22, idempotencyKey: evidenceId,
+    latitude: 29.1, longitude: -82.1, gpsAccuracyM: 8, imageBase64: pickup.toString('base64') };
+  const copied = createRes();
+  await handler({ method: 'POST', query: { resource: 'verify' }, headers,
+    body: { ...body, imageBase64: original.toString('base64') } }, copied);
+  assert.equal(copied.statusCode, 422);
+  assert.ok(!calls.some(({ url }) => url.includes('api.anthropic.com')));
   const res = createRes();
-  await freshHandler()({
-    method: 'POST', query: { resource: 'verify' }, headers: { authorization: 'Bearer driver-token' },
-    body: { jobId: 22, idempotencyKey: evidenceId, imageBase64: 'YWJj', latitude: 29.1, longitude: -82.1, gpsAccuracyM: 8 },
-  }, res);
+  await handler({ method: 'POST', query: { resource: 'verify' }, headers, body }, res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.job.status, 'PICKUP_VERIFIED');
   const upload = calls.find((call) => call.url.includes('/object/driver-pickup-evidence/'));
   assert.equal(upload.options.headers['x-upsert'], 'false');
   const rpc = calls.find((call) => call.url.endsWith('/rest/v1/rpc/job_verify_pickup'));
   const rpcBody = JSON.parse(rpc.options.body);
-  assert.equal(rpcBody.p_driver_user_id, 'driver-1');
-  assert.equal(rpcBody.p_object_path, `driver-1/22/${evidenceId}.jpg`);
+  assert.equal(rpcBody.p_driver_user_id, driver);
+  assert.equal(rpcBody.p_object_path, `${driver}/22/${evidenceId}.jpg`);
   assert.equal(rpcBody.p_ai_verification.looks_like_staged_material, true);
+  assert.equal(rpcBody.p_ai_verification.collectionId, collection);
+  assert.equal(rpcBody.p_ai_verification.report.items[0].assetId, item);
+  assert.equal(rpcBody.p_ai_verification.pickupImageSha256, hash(pickup));
+  const replay = createRes();
+  await handler({ method: 'POST', query: { resource: 'verify' }, headers, body }, replay);
+  assert.equal(replay.statusCode, 200);
+  assert.equal(replay.body.evidence.id, evidenceId);
+  assert.equal(calls.filter(({ url }) => url.includes('api.anthropic.com')).length, 1);
+  assert.equal(calls.filter(({ url }) => url.endsWith('/rest/v1/rpc/job_verify_pickup')).length, 1);
+  const operatorHandler = require('../api/marketplace');
+  const query = { resource: 'recovery' };
+  const action = { action: 'job_evidence', jobId: 22 };
+  const forbidden = createRes();
+  await operatorHandler({ method: 'POST', query, headers, body: action }, forbidden);
+  assert.equal(forbidden.statusCode, 403);
+  const custody = createRes();
+  await operatorHandler({ method: 'POST', query, headers: { authorization: 'Bearer operator-token' }, body: action }, custody);
+  assert.equal(custody.statusCode, 200);
+  assert.equal(custody.body.scanId, scan);
+  assert.equal(custody.body.collection.collectionId, collection);
+  assert.equal(custody.body.collection.items[0].assetId, item);
+  assert.equal(custody.body.pickup.id, evidenceId);
+  assert.match(custody.body.pickup.photo, /pickup\.jpg$/);
 });

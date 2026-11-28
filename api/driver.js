@@ -1,7 +1,6 @@
-const crypto = require('node:crypto');
-const { verifyPickupImage } = require('../server/pickup-verification');
 const { getSupabaseConfig } = require('../server/supabase-config');
 const { auth, signedPreview } = require('../server/resident');
+const { collectionForScan, loadCollectionEvidence, presentCollectionEvidence, pickupPhoto, comparePickup } = require('../server/custody-evidence');
 
 function fail(res, status, code, message) {
   return res.status(status).json({ error: { code, message } });
@@ -85,10 +84,8 @@ async function mapPayload(user) {
   return { bounties, activeLoad: load };
 }
 
-async function uploadEvidence(path, imageBase64) {
+async function uploadEvidence(path, bytes) {
   const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: key } = getSupabaseConfig();
-  const bytes = Buffer.from(imageBase64, 'base64');
-  if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw Object.assign(new Error('Driver evidence is invalid or too large.'), { status: 422 });
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/driver-pickup-evidence/${path}`, {
     method: 'POST',
     headers: {
@@ -101,33 +98,74 @@ async function uploadEvidence(path, imageBase64) {
   if (!response.ok) {
     const message = await response.text().catch(() => '');
     if (response.status !== 409 && !/duplicate|already exists/i.test(message)) throw Object.assign(new Error('Driver evidence upload failed.'), { status: 502 });
+    const existing = await fetch(`${SUPABASE_URL}/storage/v1/object/authenticated/driver-pickup-evidence/${path}`, {
+      headers: serviceHeaders(key), redirect: 'error', signal: AbortSignal.timeout(8000),
+    });
+    if (!existing.ok || !Buffer.from(await existing.arrayBuffer()).equals(bytes)) {
+      throw Object.assign(new Error('This pickup photo was already submitted with different evidence.'), { status: 409 });
+    }
   }
+}
+
+const recoveryRows = (path) => request('/rest/v1/' + path);
+const validJob = (id) => Number.isSafeInteger(id) && id > 0;
+
+async function ownedJob(user, jobId) {
+  const [job] = await recoveryRows(`jobs?id=eq.${jobId}&driver_id=eq.${encodeURIComponent(user.id)}`
+    + '&select=id,scan_id,status&limit=1');
+  return job;
+}
+
+async function jobEvidence(req, res, user) {
+  const jobId = Number(req.query?.jobId);
+  if (!validJob(jobId)) return fail(res, 422, 'validation_error', 'Choose a claimed job.');
+  const job = await ownedJob(user, jobId);
+  if (!job || !['CLAIMED', 'EN_ROUTE', 'ARRIVED', 'PICKUP_VERIFIED'].includes(job.status)) {
+    return fail(res, 404, 'job_unavailable', 'Assigned job not found.');
+  }
+  const collection = await collectionForScan(recoveryRows, job.scan_id);
+  if (!collection) return fail(res, 409, 'collection_evidence_unavailable', 'This job has no verified collection reference.');
+  const context = await loadCollectionEvidence(recoveryRows, collection);
+  return res.status(200).json({ jobId: job.id, scanId: job.scan_id, ...await presentCollectionEvidence(context) });
 }
 
 async function verify(req, res, user) {
   const body = req.body || {};
   const jobId = Number(body.jobId);
   const evidenceId = String(body.idempotencyKey || '');
-  const latitude = Number(body.latitude);
-  const longitude = Number(body.longitude);
-  const gpsAccuracyM = Number(body.gpsAccuracyM);
-  if (!Number.isInteger(jobId) || !crypto.randomUUID || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(evidenceId)
+  const { latitude, longitude, gpsAccuracyM } = body;
+  if (!validJob(jobId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(evidenceId)
       || !body.imageBase64 || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
       || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
       || !Number.isFinite(gpsAccuracyM) || gpsAccuracyM <= 0 || gpsAccuracyM > 100) {
     return fail(res, 422, 'validation_error', 'Complete Driver evidence, GPS, and idempotency are required.');
   }
 
-  const owned = await request(`/rest/v1/jobs?id=eq.${jobId}&driver_id=eq.${encodeURIComponent(user.id)}&status=eq.ARRIVED&select=id,scan_id`);
-  if (!owned.length) return fail(res, 409, 'job_not_arrived', 'The claimed job must be ARRIVED before verification.');
-
-  const aiVerification = await verifyPickupImage(body.imageBase64, 'image/jpeg');
-  if (!aiVerification.looks_like_staged_material) {
-    return fail(res, 422, 'evidence_not_verified', aiVerification.note || 'Pickup evidence could not be verified.');
+  const jobContext = await ownedJob(user, jobId);
+  if (!jobContext || !['ARRIVED', 'PICKUP_VERIFIED'].includes(jobContext.status)) {
+    return fail(res, 409, 'job_not_arrived', 'The claimed job must be ARRIVED before verification.');
+  }
+  const pickup = pickupPhoto(body.imageBase64);
+  if (jobContext.status === 'PICKUP_VERIFIED') {
+    const [receipt] = await recoveryRows(`job_pickup_evidence?id=eq.${evidenceId}&job_id=eq.${jobId}`
+      + `&driver_user_id=eq.${encodeURIComponent(user.id)}&verification_status=eq.VERIFIED&select=id,captured_at,ai_verification`);
+    if (!receipt || receipt.ai_verification?.pickupImageSha256 !== pickup.hash) {
+      return fail(res, 409, 'job_already_verified', 'This pickup is already verified. Check Active Load.');
+    }
+    return res.status(200).json({ job: jobContext, evidence: {
+      id: receipt.id, capturedAt: receipt.captured_at, verificationStatus: 'VERIFIED',
+    }, activeLoad: await activeLoad(user.id) });
+  }
+  const collection = await collectionForScan(recoveryRows, jobContext.scan_id);
+  if (!collection) return fail(res, 409, 'collection_evidence_unavailable', 'This job has no verified collection reference.');
+  const context = await loadCollectionEvidence(recoveryRows, collection);
+  const { report, stagingHash } = await comparePickup(context, pickup, evidenceId);
+  if (!report.visuallyMatched) {
+    return fail(res, 422, 'evidence_not_verified', 'The pickup photo could not be matched to each staged asset. Capture a clearer view or contact Watchtower.');
   }
 
   const objectPath = `${user.id}/${jobId}/${evidenceId}.jpg`;
-  await uploadEvidence(objectPath, body.imageBase64);
+  await uploadEvidence(objectPath, pickup.bytes);
   const capturedAt = new Date().toISOString();
   const job = await request('/rest/v1/rpc/job_verify_pickup', {
     method: 'POST',
@@ -140,7 +178,9 @@ async function verify(req, res, user) {
       p_latitude: latitude,
       p_longitude: longitude,
       p_gps_accuracy_m: gpsAccuracyM,
-      p_ai_verification: aiVerification,
+      p_ai_verification: {
+        looks_like_staged_material: true, collectionId: collection.id, pickupImageSha256: pickup.hash, stagingHash, report,
+      },
     }),
   });
   return res.status(200).json({ job, evidence: { id: evidenceId, capturedAt, verificationStatus: 'VERIFIED' }, activeLoad: await activeLoad(user.id) });
@@ -151,6 +191,7 @@ module.exports = async function handler(req, res) {
   try {
     const user = await authenticate(req);
     if (req.method === 'GET' && String(req.query?.resource || '') === 'map') return res.status(200).json(await mapPayload(user));
+    if (req.method === 'GET' && String(req.query?.resource || '') === 'evidence') return await jobEvidence(req, res, user);
     if (req.method === 'POST' && String(req.query?.resource || '') === 'verify') return await verify(req, res, user);
     res.setHeader('Allow', 'GET, POST');
     return fail(res, 405, 'method_not_allowed', 'Unsupported Driver operation.');

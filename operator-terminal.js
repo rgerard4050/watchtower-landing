@@ -3,6 +3,7 @@
   const panel = document.getElementById('operator-panel');
   const status = document.getElementById('operator-status');
   let revision = 0;
+  let inspectionCamera;
   const reviewDecisions = {
     approve: 'Approve evidence',
     reject: 'Reject',
@@ -25,6 +26,16 @@
     node.textContent = value;
     root.append(node);
     return node;
+  }
+
+  function closeInspection() {
+    inspectionCamera?.close();
+    inspectionCamera = null;
+  }
+
+  function clearPanel() {
+    closeInspection();
+    panel.replaceChildren();
   }
 
   async function request(action, params = {}, resource = 'recovery') {
@@ -173,7 +184,7 @@
 
   async function showDetail(collectionId) {
     const active = ++revision;
-    panel.replaceChildren();
+    clearPanel();
     status.textContent = 'Loading private collection...';
     try {
       const detail = await request('detail', { collectionId });
@@ -222,7 +233,7 @@
 
   async function showValuation(itemId) {
     const active = ++revision;
-    panel.replaceChildren();
+    clearPanel();
     status.textContent = 'Loading asset evidence...';
     try {
       const detail = await request('preview_revaluation', { itemId }, 'valuation');
@@ -231,6 +242,16 @@
       label(panel, 'h2', detail.summary);
       appendPhoto(panel, detail.photo, 'Saved material evidence');
       appendPhoto(panel, detail.additionalPhoto, 'Additional material evidence');
+      if (detail.assessment) {
+        const download = label(panel, 'button', 'Download asset assessment');
+        download.type = 'button';
+        download.addEventListener('click', async () => {
+          download.disabled = true;
+          try { await window.WatchtowerAssessment.download(detail, () => active === revision && download.isConnected); }
+          catch { if (active === revision) status.textContent = 'The assessment could not be exported.'; }
+          finally { download.disabled = false; }
+        });
+      }
       const offer = detail.offer;
       if (!offer) {
         label(panel, 'p', 'This asset needs documented quotation, grade, weight and recovery costs.');
@@ -279,7 +300,7 @@
     try {
       const response = await request('catalog_history', { sourceId: source.id }, 'valuation');
       if (active !== revision) return;
-      panel.replaceChildren();
+      clearPanel();
       label(panel, 'h2', source.facility);
       const back = label(panel, 'button', 'Back to purchasing sources');
       back.addEventListener('click', () => void show('purchasing'));
@@ -306,9 +327,98 @@
     }
   }
 
+  function inspectionPreview(root, active) {
+    const video = label(root, 'video', '');
+    video.autoplay = video.playsInline = video.muted = true;
+    video.setAttribute('aria-label', 'Operator inspection camera');
+    video.hidden = true;
+    const photo = label(root, 'img', '');
+    photo.alt = 'Current Operator inspection preview';
+    photo.hidden = true;
+    const open = label(root, 'button', 'Enable inspection camera');
+    const capture = label(root, 'button', 'Capture inspection preview');
+    const feedback = label(root, 'p', '');
+    feedback.setAttribute('role', 'status');
+    open.type = capture.type = 'button';
+    capture.disabled = true;
+    open.addEventListener('click', async () => {
+      closeInspection();
+      photo.hidden = true;
+      photo.removeAttribute('src');
+      video.hidden = false;
+      capture.disabled = open.disabled = true;
+      const camera = window.WatchtowerScannerCamera.createSession(video);
+      inspectionCamera = camera;
+      try {
+        const ready = await camera.open();
+        if (revision !== active || inspectionCamera !== camera) return;
+        if (!ready) throw new Error('No usable inspection camera frame.');
+        feedback.textContent = 'Camera ready for job evidence comparison.';
+        capture.disabled = false;
+        open.textContent = 'Restart inspection camera';
+      } catch (error) {
+        if (revision !== active || inspectionCamera !== camera) return;
+        closeInspection();
+        video.hidden = true;
+        feedback.textContent = error.message;
+      } finally {
+        if (revision === active) open.disabled = false;
+      }
+    });
+    capture.addEventListener('click', () => {
+      if (revision !== active || !inspectionCamera) return;
+      try {
+        photo.src = 'data:image/jpeg;base64,' + inspectionCamera.capture();
+        closeInspection();
+        video.hidden = true;
+        photo.hidden = false;
+        capture.disabled = true;
+        open.textContent = 'Retake inspection preview';
+        feedback.textContent = 'Preview captured for comparison. Intake and settlement require separate verified records.';
+      } catch (error) {
+        feedback.textContent = error.message;
+      }
+    });
+  }
+
+  async function showJobEvidence(jobId) {
+    const active = ++revision;
+    clearPanel();
+    status.textContent = 'Loading job custody evidence...';
+    try {
+      const detail = await request('job_evidence', { jobId });
+      if (active !== revision) return;
+      status.textContent = '';
+      const card = label(panel, 'section', '');
+      label(card, 'h2', 'Job #' + detail.jobId + ' evidence');
+      label(card, 'p', 'Status: ' + String(detail.status).replaceAll('_', ' '));
+      const collection = detail.collection;
+      if (collection) {
+        label(card, 'p', 'Collection ' + collection.collectionId);
+        appendPhoto(card, collection.stagingPhoto, 'Resident staging evidence');
+        for (const item of collection.items) {
+          const itemSection = label(card, 'article', '');
+          label(itemSection, 'h3', item.summary);
+          label(itemSection, 'p', 'Asset ' + item.assetId);
+          item.photos.forEach((url) => appendPhoto(itemSection, url, 'Original Resident evidence'));
+        }
+      } else label(card, 'p', 'No canonical Resident collection is linked to this job.');
+      if (detail.pickup) {
+        label(card, 'h3', 'Verified Driver pickup evidence');
+        appendPhoto(card, detail.pickup.photo, 'Independent Driver pickup evidence');
+      }
+      if (detail.intake) label(card, 'p', `Recorded intake ${detail.intake.intake_number} · ${detail.intake.weight_lb} lb`);
+      if (detail.passportId) label(card, 'p', 'Passport ' + detail.passportId);
+      if (collection && detail.pickup) inspectionPreview(card, active);
+      label(card, 'button', 'Back to job evidence').addEventListener('click', () => void show('scanner'));
+    } catch (error) {
+      if (active === revision) status.textContent = error.message;
+    }
+  }
+
   async function show(view) {
     const active = ++revision;
-    panel.replaceChildren();
+    clearPanel();
     for (const button of tabs.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.view === view));
     if (unavailable[view]) {
       status.textContent = unavailable[view];
@@ -361,14 +471,18 @@
       }
       const records = view === 'queue' ? data.collections : data.jobs;
       status.textContent = records.length ? '' : 'No records returned.';
-      label(panel, 'h2', view === 'queue' ? 'Private collections awaiting review' : 'Recovery jobs');
+      label(panel, 'h2', view === 'queue' ? 'Private collections awaiting review'
+        : view === 'scanner' ? 'Scan and compare authorized job evidence' : 'Recovery jobs');
       for (const record of records) {
         const row = label(panel, 'article', '');
         label(row, 'p', record.id + ' | ' + new Date(record.created_at).toLocaleString());
         if (view === 'queue') {
           const button = label(row, 'button', 'Review ' + record.item_count + ' materials');
           button.addEventListener('click', () => void showDetail(record.id));
-        } else label(row, 'p', record.status);
+        } else {
+          label(row, 'p', record.status);
+          label(row, 'button', 'Open job evidence').addEventListener('click', () => void showJobEvidence(record.id));
+        }
       }
       if (view === 'queue') {
         const section = label(panel,'section','');
@@ -449,16 +563,18 @@
     document.getElementById('operator-identity').textContent = window.watchtowerOperatorIdentity.email || 'Verified Operator';
     document.getElementById('sign-out').addEventListener('click', window.watchtowerSignOut);
     const operatorId = window.watchtowerOperatorIdentity.id;
-    window.watchtowerAuth.auth.onAuthStateChange((_event, session) => {
+    window.watchtowerAuth.auth.onAuthStateChange?.((_event, session) => {
       if (session?.user?.id === operatorId) return;
       revision += 1;
-      panel.replaceChildren();
+      clearPanel();
       tabs.hidden = true;
       status.textContent = 'Sign in again to access Operator data.';
     });
     tabs.addEventListener('click', (event) => {
       if (event.target.dataset.view) void show(event.target.dataset.view);
     });
-    void show(new URLSearchParams(location.search).get('view') === 'bounties' ? 'bounties' : 'queue');
+    const view = new URLSearchParams(location.search).get('view');
+    void show(['bounties', 'scanner'].includes(view) ? view : 'queue');
   });
+  window.addEventListener('pagehide', closeInspection);
 })();

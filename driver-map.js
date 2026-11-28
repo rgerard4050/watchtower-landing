@@ -13,7 +13,9 @@
   let userId;
   let map;
   let markers = [];
-  let mediaStream;
+  let camera;
+  let jobRevision = 0;
+  let pickupSubmission;
 
   const bountyIcon = L.divIcon({
     className: '',
@@ -28,6 +30,9 @@
   }
 
   function showBlocked(html) {
+    jobRevision += 1;
+    stopCamera();
+    pickupSubmission = null;
     residentContextLink.setAttribute('aria-current', 'page');
     driverContextLink.removeAttribute('aria-current');
     mapView.style.display = 'none';
@@ -46,8 +51,8 @@
     return `$${Number(value || 0).toFixed(2)}`;
   }
 
-  async function driverApi(resource, options = {}) {
-    const response = await fetch(`/api/driver?resource=${encodeURIComponent(resource)}`, {
+  async function driverApi(resource, options = {}, fields = {}) {
+    const response = await fetch(`/api/driver?${new URLSearchParams({ resource, ...fields })}`, {
       ...options,
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -56,7 +61,7 @@
       },
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error?.message || 'Driver service failed.');
+    if (!response.ok) throw Object.assign(new Error(data.error?.message || 'Driver service failed.'), { status: response.status });
     return data;
   }
 
@@ -115,7 +120,9 @@
   }
 
   async function showMap() {
+    const revision = ++jobRevision;
     stopCamera();
+    pickupSubmission = null;
     stateScreen.style.display = 'none';
     jobView.style.display = 'none';
     mapView.style.display = 'block';
@@ -126,6 +133,7 @@
     document.getElementById('targetSheet').className = 'target-sheet';
 
     const [payload, position] = await Promise.all([driverApi('map'), getPosition(false)]);
+    if (revision !== jobRevision || !accessToken) return;
     renderActiveLoad(payload.activeLoad);
     (payload.bounties || []).forEach((bounty) => {
       bounty.distanceMiles = position
@@ -155,17 +163,27 @@
   }
 
   function stopCamera() {
-    if (mediaStream) mediaStream.getTracks().forEach((track) => track.stop());
-    mediaStream = null;
+    camera?.close();
+    camera = null;
   }
 
-  async function startCamera() {
+  async function startCamera(button) {
     const video = document.getElementById('webcam');
+    if (!video?.isConnected) return;
+    stopCamera();
+    const current = window.WatchtowerScannerCamera.createSession(video);
+    camera = current;
+    button.disabled = true;
     try {
-      mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
-      video.srcObject = mediaStream;
-    } catch {
-      showToast('Camera access is required to verify pickup.', true);
+      const ready = await current.open();
+      if (camera !== current) return;
+      if (!ready) throw new Error('No usable pickup camera frame.');
+      button.disabled = false;
+    } catch (error) {
+      if (camera !== current) return;
+      button.disabled = false;
+      button.textContent = 'RESTART PICKUP CAMERA';
+      showToast(error.message, true);
     }
   }
 
@@ -178,47 +196,87 @@
   }
 
   async function captureAndVerify(job, button) {
-    const video = document.getElementById('webcam');
-    if (!video?.videoWidth) {
-      showToast('Camera is not ready yet.', true);
+    if (button.disabled) return;
+    if (button.textContent === 'RESTART PICKUP CAMERA') {
+      button.textContent = 'DRIVER CAPTURE & VERIFY PICKUP';
+      await startCamera(button);
       return;
     }
+    const revision = jobRevision;
     button.disabled = true;
     try {
-      button.disabled = true;
-      const imageBase64 = window.WatchtowerScannerCamera.toJpeg(video, 0.82);
-      stopCamera();
-      showToast('Getting fresh GPS and verifying pickup…');
-      const position = await getPosition(true);
+      if (!pickupSubmission) {
+        const imageBase64 = camera.capture();
+        stopCamera();
+        showToast('Getting fresh GPS and verifying pickup…');
+        const position = await getPosition(true);
+        if (jobRevision !== revision) return;
+        pickupSubmission = {
+          jobId: job.id, idempotencyKey: crypto.randomUUID(), imageBase64,
+          latitude: position.coords.latitude, longitude: position.coords.longitude, gpsAccuracyM: position.coords.accuracy,
+        };
+      }
       const result = await driverApi('verify', {
         method: 'POST',
-        body: JSON.stringify({
-          jobId: job.id,
-          idempotencyKey: crypto.randomUUID(),
-          imageBase64,
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          gpsAccuracyM: position.coords.accuracy,
-        }),
+        body: JSON.stringify(pickupSubmission),
       });
+      if (jobRevision !== revision) return;
       renderActiveLoad(result.activeLoad);
       history.replaceState(null, '', location.pathname);
       showToast('Pickup verified and added to Active Load ✓');
       await showMap();
     } catch (error) {
+      if (jobRevision !== revision) return;
       showToast(error.message, true);
       button.disabled = false;
-      await startCamera();
+      if (error.status === 401 || error.status === 403) {
+        showBlocked('Your Driver session ended or access changed. <a href="/resident.html">Return to Resident Home</a>.');
+        return;
+      }
+      if ([409, 422].includes(error.status)) pickupSubmission = null;
+      if (pickupSubmission) button.textContent = 'RETRY SAME PICKUP EVIDENCE';
+      else {
+        button.textContent = 'DRIVER CAPTURE & VERIFY PICKUP';
+        await startCamera(button);
+      }
+    }
+  }
+
+  function renderEvidence(root, result) {
+    const title = document.createElement('h3');
+    title.textContent = 'Resident collection evidence';
+    root.replaceChildren(title);
+    const details = document.createElement('p');
+    details.textContent = `${result.itemCount} recorded items · Collection ${result.collectionId}`;
+    root.append(details);
+    const photo = (src, alt) => {
+      if (!src) return;
+      const img = document.createElement('img');
+      img.className = 'resident-photo';
+      img.alt = alt;
+      img.src = src;
+      img.referrerPolicy = 'no-referrer';
+      root.append(img);
+    };
+    photo(result.stagingPhoto, 'Resident staging photo');
+    for (const item of result.items) {
+      const label = document.createElement('p');
+      label.textContent = item.summary;
+      root.append(label);
+      item.photos.forEach((url) => photo(url, 'Original evidence: ' + item.summary));
     }
   }
 
   async function showCurrentJob(requestedJobId) {
+    const revision = ++jobRevision;
     stopCamera();
+    pickupSubmission = null;
     let query = sb.from('jobs').select('id,scan_id,driver_id,status,claimed_at,en_route_at,arrived_at,pickup_verified_at');
     query = requestedJobId
       ? query.eq('id', requestedJobId)
       : query.eq('driver_id', userId).in('status', ['CLAIMED', 'EN_ROUTE', 'ARRIVED']).order('created_at', { ascending: false }).limit(1);
     const { data: rows, error } = await query;
+    if (jobRevision !== revision) return;
     const job = Array.isArray(rows) ? rows[0] : rows;
     if (error || !job || job.driver_id !== userId || job.status === 'PICKUP_VERIFIED') return showMap();
 
@@ -229,26 +287,44 @@
       ? '<button class="btn" id="jobAction">I\'M ON MY WAY</button>'
       : job.status === 'EN_ROUTE'
         ? '<button class="btn" id="jobAction">I\'VE ARRIVED</button>'
-        : '<div id="videoWrap"><video id="webcam" autoplay playsinline muted></video></div><button class="btn" id="jobAction">DRIVER CAPTURE &amp; VERIFY PICKUP</button>';
-    jobCard.innerHTML = `<div class="card active"><span class="status-pill">${labels[job.status]}</span><div class="card-title">Job #${job.id}</div>${action}<button class="btn secondary" id="backToMapBtn">VIEW MAP</button></div>`;
+        : '<div id="videoWrap"><video id="webcam" autoplay playsinline muted></video></div><button class="btn" id="jobAction" disabled>DRIVER CAPTURE &amp; VERIFY PICKUP</button>';
+    jobCard.innerHTML = `<div class="card active"><span class="status-pill">${labels[job.status]}</span><div class="card-title">Job #${escapeHtml(job.id)}</div><section id="jobEvidence" aria-live="polite"></section>${action}<button class="btn secondary" id="backToMapBtn">VIEW MAP</button></div>`;
     document.getElementById('backToMapBtn').onclick = () => {
       history.replaceState(null, '', location.pathname);
       showMap().catch((mapError) => showToast(mapError.message, true));
     };
-    document.getElementById('jobAction').onclick = (event) => job.status === 'ARRIVED'
+    const button = document.getElementById('jobAction');
+    button.onclick = (event) => job.status === 'ARRIVED'
       ? captureAndVerify(job, event.currentTarget)
       : advance(job, event.currentTarget);
-    if (job.status === 'ARRIVED') await startCamera();
+    const evidence = document.getElementById('jobEvidence');
+    evidence.textContent = 'Loading the assigned collection evidence...';
+    try {
+      const result = await driverApi('evidence', {}, { jobId: job.id });
+      if (revision !== jobRevision || !evidence.isConnected) return;
+      renderEvidence(evidence, result);
+      if (job.status === 'ARRIVED' && result.ready) await startCamera(button);
+      else if (job.status === 'ARRIVED') button.textContent = 'COLLECTION EVIDENCE NEEDS REVIEW';
+    } catch (failure) {
+      if (revision !== jobRevision || !evidence.isConnected) return;
+      evidence.textContent = failure.message;
+    }
   }
 
   async function init() {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) {
-      const next = encodeURIComponent(location.href);
-      return showBlocked(`Sign in before entering Driver mode. <a href="index.html?next=${next}">Sign in</a>.`);
+      return showBlocked('Sign in before entering Driver mode. <a href="/?return=driver#resident-sign-in">Sign in</a>.');
     }
     accessToken = session.access_token;
     userId = session.user.id;
+    sb.auth.onAuthStateChange?.((_event, updated) => {
+      if (updated?.user?.id === userId) accessToken = updated.access_token;
+      else {
+        accessToken = null;
+        showBlocked('Sign in again before entering Driver mode. <a href="/resident.html">Resident Home</a>.');
+      }
+    });
     const { data: driver } = await sb.from('drivers').select('verification_status').eq('user_id', userId).maybeSingle();
     if (!driver || driver.verification_status !== 'verified') {
       return showBlocked('Driver mode requires verified Driver privilege. <a href="resident.html">Return to Resident Home</a>.');
@@ -262,6 +338,7 @@
     }, 20000);
   }
 
+  window.addEventListener('pagehide', stopCamera);
   init().catch((error) => showBlocked(escapeHtml(error.message || 'Driver mode failed to load.')));
 })().catch((error) => {
   console.error('Driver configuration failed:', error);

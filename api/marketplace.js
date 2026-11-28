@@ -4,6 +4,7 @@
 
 const { getSupabaseConfig } = require('../server/supabase-config');
 const { signedPreview } = require('../server/resident');
+const { evidencePath, collectionForScan, loadCollectionEvidence, presentCollectionEvidence } = require('../server/custody-evidence');
 const { prepareBuyerRateImport } = require('../server/buyer-rate-import');
 const { approvedValuation, matchingMaterials } = require('../server/resident-valuation');
 const { reviewedQuote } = require('../server/operator-quote');
@@ -11,6 +12,7 @@ const { catalogFresh, sourceApproval, sources } = require('../server/buyer-publi
 const { refreshSource } = require('../server/buyer-catalog-service');
 const { enabled: secondaryEnabled } = require('../server/secondary-review');
 const { enabled: stagingEnabled } = require('../server/staging-verification');
+const { residentAsset, residentLabel } = require('../server/resident-presentation');
 const RESOURCES = new Set(['buyers', 'listings', 'offers', 'transactions', 'recovery', 'valuation']);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
@@ -306,8 +308,31 @@ async function readRecoveryRows(path) {
 }
 
 function evidencePreview(path, prefix) {
-  return typeof prefix === 'string' && typeof path === 'string' && path.startsWith(prefix)
-    && /^[a-z0-9/._-]+$/i.test(path) && !path.includes('..') ? signedPreview(path) : null;
+  return evidencePath(path, prefix) ? signedPreview(path) : null;
+}
+
+async function operatorJobEvidence(jobId) {
+  if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new HttpError(422, 'INVALID_JOB', 'Choose a recovery job.');
+  const [job] = await readRecoveryRows(`jobs?id=eq.${jobId}&select=id,scan_id,driver_id,status,intake_id,passport_id&limit=1`);
+  if (!job) throw new HttpError(404, 'JOB_NOT_FOUND', 'Recovery job not found.');
+  const collection = await collectionForScan(readRecoveryRows, job.scan_id);
+  const [context, pickupRows, intakeRows] = await Promise.all([
+    collection ? loadCollectionEvidence(readRecoveryRows, collection) : null,
+    uuid.test(job.driver_id || '') && uuid.test(job.scan_id || '')
+      ? readRecoveryRows(`job_pickup_evidence?job_id=eq.${jobId}&scan_id=eq.${job.scan_id}&driver_user_id=eq.${job.driver_id}`
+        + '&verification_status=eq.VERIFIED&select=id,object_path,captured_at&limit=1') : [],
+    Number.isSafeInteger(job.intake_id) && job.intake_id > 0
+      ? readRecoveryRows(`intakes?id=eq.${job.intake_id}&select=id,intake_number,weight_lb&limit=1`) : [],
+  ]);
+  const [pickup] = pickupRows;
+  const pickupPhoto = pickup && evidencePath(pickup.object_path, `${job.driver_id}/${jobId}/`)
+    ? await signedPreview(pickup.object_path, { bucket: 'driver-pickup-evidence' }) : null;
+  return {
+    jobId: job.id, scanId: job.scan_id, status: job.status,
+    collection: context ? await presentCollectionEvidence(context) : null,
+    pickup: pickup ? { id: pickup.id, capturedAt: pickup.captured_at, photo: pickupPhoto } : null,
+    intake: intakeRows[0] ?? null, passportId: job.passport_id ?? null,
+  };
 }
 
 async function handleRecovery(body, user) {
@@ -366,6 +391,7 @@ async function handleRecovery(body, user) {
     }) };
   }
   if (body.action === 'jobs') return { jobs: await readRecoveryRows('jobs?select=id,status,created_at&order=created_at.desc&limit=50') };
+  if (body.action === 'job_evidence') return operatorJobEvidence(body.jobId);
   const fields = 'id,resident_id,resident_user_id,created_at,staged_scan_id,item_count,final_staging_photo_path';
   if (body.action === 'list') {
     const collections = await readRecoveryRows(`scan_collections?status=eq.STAGED_LOCKED&select=id,created_at,item_count&order=created_at.desc&limit=50`);
@@ -544,7 +570,16 @@ async function handleValuation(body, user) {
       evidencePreview(context.evidencePath, context.evidencePrefix),
       evidencePreview(context.additionalEvidencePath, context.evidencePrefix),
     ]);
-    return { summary: context.summary, expectedVersion: context.version, offer, photo, additionalPhoto,
+    const identification = context.identification;
+    const assessment = {
+      summary: residentLabel(context.summary, 'Recorded asset'),
+      identification: residentAsset(identification),
+      recommendation: residentLabel(identification?.recoveryReason, 'Verify the item and recovery route during physical inspection.'),
+      pricing: offer ? { basis: 'Verified supplier quotation and scale measurement',
+        grade: residentLabel(offer.grade), weightLb: offer.weightHighLb,
+        expiresAt: offer.expiresAt, estimatedResidentUsd: offer.residentHighUsd } : null,
+    };
+    return { summary: context.summary, expectedVersion: context.version, offer, photo, additionalPhoto, assessment,
       available: context.available, allowedMaterials: matchingMaterials(context.identification) };
   }
 

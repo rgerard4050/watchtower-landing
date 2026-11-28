@@ -299,9 +299,7 @@
   }
 
   function hasPlayableFrame() {
-    const track = stream?.getVideoTracks()[0];
-    return track?.readyState === 'live' && track.enabled && !track.muted && video.srcObject === stream
-      && !video.paused && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+    return window.WatchtowerScannerCamera.hasLiveFrame(video, stream);
   }
 
   function syncCamera() {
@@ -323,8 +321,7 @@
     cancelPreviewCheck();
     const previous = stream;
     stream = null;
-    video.srcObject = null;
-    previous?.getTracks().forEach((track) => track.stop());
+    window.WatchtowerScannerCamera.stopStream(video, previous);
   }
 
   async function showLiveCamera(message = 'Capture the next asset.') {
@@ -1024,11 +1021,9 @@
     setStatus('Requesting camera permission...');
     const version = sessionVersion;
     try {
-      const grantedStream = await navigator.mediaDevices.getUserMedia({ video: {
-        facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 },
-      }, audio: false });
+      const grantedStream = await window.WatchtowerScannerCamera.openStream();
       if (version !== sessionVersion || attempt !== cameraAttempt) {
-        grantedStream.getTracks().forEach((track) => track.stop());
+        window.WatchtowerScannerCamera.stopStream(video, grantedStream);
         return;
       }
       stream = grantedStream;

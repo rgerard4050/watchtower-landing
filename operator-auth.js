@@ -20,13 +20,13 @@
     return false;
   }
 
-  if (!window.supabase || !config?.SUPABASE_URL || !config?.SUPABASE_ANON_KEY) {
-    window.watchtowerOperatorReady = Promise.resolve(unavailable('Operator sign-in configuration is unavailable.'));
-    return;
-  }
-  const client = window.watchtowerAuth || window.supabase.createClient(config.SUPABASE_URL, config.SUPABASE_ANON_KEY);
-  window.watchtowerAuth = client;
+  let client;
   window.watchtowerOperatorReady = (async () => {
+    if (window.WatchtowerSupabase) client = await window.WatchtowerSupabase.getClient();
+    else if (window.supabase && config?.SUPABASE_URL && config.SUPABASE_ANON_KEY) {
+      client = window.watchtowerAuth || window.supabase.createClient(config.SUPABASE_URL, config.SUPABASE_ANON_KEY);
+    } else return unavailable('Operator sign-in configuration is unavailable.');
+    window.watchtowerAuth = client;
     const { data, error } = await client.auth.getSession();
     if (error || !data?.session) {
       location.replace(loginUrl.href);
@@ -45,12 +45,15 @@
     const result = await response.json();
     if (!result.operator?.id) return unavailable('Operator authorization is unavailable.');
     window.watchtowerOperatorIdentity = Object.freeze(result.operator);
+    client.auth.onAuthStateChange?.((_event, updated) => {
+      if (updated?.user?.id !== result.operator.id) location.replace(loginUrl.href);
+    });
     document.documentElement.style.visibility = 'visible';
     return true;
   })().catch(() => unavailable('Operator authorization is unavailable.'));
 
   window.watchtowerSignOut = async () => {
-    await client.auth.signOut();
+    await client?.auth.signOut();
     location.replace('/');
   };
 })();

@@ -1,4 +1,22 @@
 (() => {
+  function openStream() {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera access is not available in this browser.');
+    return navigator.mediaDevices.getUserMedia({ video: {
+      facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 },
+    }, audio: false });
+  }
+
+  function stopStream(video, stream) {
+    if (video.srcObject === stream) video.srcObject = null;
+    stream?.getTracks().forEach((track) => track.stop());
+  }
+
+  function hasLiveFrame(video, stream) {
+    const track = stream?.getVideoTracks()[0];
+    return track?.readyState === 'live' && track.enabled && !track.muted && video.srcObject === stream
+      && !video.paused && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+  }
+
   function toJpeg(source, width, height, maxEdge = 1600, quality = 0.82) {
     const canvas = document.createElement('canvas');
     const scale = Math.min(1, maxEdge / Math.max(width, height));
@@ -15,8 +33,7 @@
     return base64;
   }
 
-  window.WatchtowerScannerCamera = Object.freeze({
-    waitForFrame(video, isPlayable, signal) {
+  function waitForFrame(video, isPlayable, signal) {
       return new Promise((resolve, reject) => {
         let frame;
         let finished = false;
@@ -48,12 +65,60 @@
           }
         }, finish);
       });
-    },
-    toJpeg(source, quality) {
+  }
+
+  function encodePhoto(source, quality) {
       const width = source.videoWidth || source.naturalWidth || source.width;
       const height = source.videoHeight || source.naturalHeight || source.height;
       if (!width || !height) throw new Error('The camera or image is not ready.');
       return toJpeg(source, width, height, 1600, quality);
-    },
+  }
+
+  function createSession(video) {
+    let stream;
+    let pending;
+    let ready = false;
+    function close() {
+      pending?.abort();
+      pending = null;
+      ready = false;
+      stopStream(video, stream);
+      stream = null;
+    }
+    return {
+      async open() {
+        close();
+        const operation = new AbortController();
+        pending = operation;
+        try {
+          const granted = await openStream();
+          if (operation.signal.aborted) {
+            stopStream(video, granted);
+            return false;
+          }
+          stream = granted;
+          video.srcObject = granted;
+          await waitForFrame(video, () => hasLiveFrame(video, granted), operation.signal);
+          if (pending !== operation || operation.signal.aborted) return false;
+          ready = hasLiveFrame(video, granted);
+          return ready;
+        } catch (error) {
+          if (operation.signal.aborted) return false;
+          close();
+          throw error;
+        } finally {
+          if (pending === operation) pending = null;
+        }
+      },
+      capture() {
+        if (!ready || !hasLiveFrame(video, stream)) throw new Error('Wait for a usable live camera frame.');
+        return encodePhoto(video, 0.82);
+      },
+      close,
+    };
+  }
+
+  window.WatchtowerScannerCamera = Object.freeze({
+    openStream, stopStream, hasLiveFrame, waitForFrame, toJpeg: encodePhoto, createSession,
   });
 })();

@@ -160,13 +160,13 @@ async function uploadEvidence(path, imageBase64) {
   }
 }
 
-async function signedPreview(path, { signal } = {}) {
+async function signedPreview(path, { signal, bucket = 'collection-evidence' } = {}) {
   if (!path) return null;
   const {
     SUPABASE_URL,
     SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
   } = getSupabaseConfig();
-  const response = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/collection-evidence/${path}`, {
+  const response = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/${bucket}/${path}`, {
     method: 'POST',
     headers: {
       apikey: SERVICE_KEY,
@@ -195,8 +195,9 @@ async function projectPreviews(projection) {
   return projection;
 }
 
-async function readBoundPhoto(path, hash) {
-  if (!/^[a-f0-9]{64}$/.test(hash) || !/^[a-z0-9/._-]+$/i.test(path) || path.includes('..')) {
+async function readStoredPhoto(path, expectedHash) {
+  if ((expectedHash !== undefined && !/^[a-f0-9]{64}$/.test(expectedHash))
+    || !/^[a-z0-9/._-]+$/i.test(path) || path.includes('..')) {
     throw new Error('Invalid evidence reference.');
   }
   const url = await signedPreview(path, { signal: AbortSignal.timeout(8_000) });
@@ -206,8 +207,16 @@ async function readBoundPhoto(path, hash) {
     throw Object.assign(new Error('Photographic evidence is unavailable.'), { httpStatus: response.status });
   }
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length > 3 * 1024 * 1024 || evidenceHash(bytes) !== hash) throw new Error('Photographic evidence failed integrity verification.');
-  return bytes.toString('base64');
+  const hash = evidenceHash(bytes);
+  if (!bytes.length || bytes.length > 3 * 1024 * 1024 || (expectedHash !== undefined && hash !== expectedHash)) {
+    throw new Error('Photographic evidence failed integrity verification.');
+  }
+  return { hash, imageBase64: bytes.toString('base64') };
 }
 
-module.exports = { auth, cors, evidenceBytes, evidenceHash, fail, projectPreviews, readBoundPhoto, rpc, serviceRpc, signAnalysis, signedPreview, uploadEvidence, verifyAnalysis };
+async function readBoundPhoto(path, hash) {
+  if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error('Invalid evidence reference.');
+  return (await readStoredPhoto(path, hash)).imageBase64;
+}
+
+module.exports = { auth, cors, evidenceBytes, evidenceHash, fail, projectPreviews, readBoundPhoto, readStoredPhoto, rpc, serviceRpc, signAnalysis, signedPreview, uploadEvidence, verifyAnalysis };

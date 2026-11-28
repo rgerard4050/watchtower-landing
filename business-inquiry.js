@@ -31,6 +31,7 @@
       }
       form.reset();
       previous = undefined;
+      window.WatchtowerMetrics?.track('generate_lead');
       status.className = 'msg ok';
       status.textContent = 'Your inquiry was received. We’ll reply to your business email.';
     } catch (error) {

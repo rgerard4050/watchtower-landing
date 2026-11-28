@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Watchtower / Operator Terminal</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="/api/resident?resource=config&amp;format=script"></script>
+<script src="/supabase-browser.js"></script>
 <script src="/operator-auth.js"></script>
 <style>
   :root{color-scheme:dark;--bg:#060a0d;--panel:#101d25;--border:#2b424e;--text:#eff7f9;--muted:#abc0c9;--accent:#55eaa6}
@@ -16,7 +16,8 @@
   h1,h2,h3{line-height:1.15}button{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px 12px;cursor:pointer}
   button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}section,article{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px}
-  small,#operator-identity{color:var(--muted)}img{display:block;width:min(100%,520px);height:auto;border-radius:8px;margin:14px 0}p{overflow-wrap:anywhere}
+  small,#operator-identity{color:var(--muted)}img,video{display:block;width:min(100%,520px);height:auto;border-radius:8px;margin:14px 0}
+  [hidden]{display:none!important}p{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -28,7 +29,8 @@
 <h1>Operator Terminal</h1>
 <p id="operator-identity" role="status">Verifying Operator access...</p>
 <nav class="tabs" id="operator-tabs" aria-label="Terminal sections">
-<button type="button" data-view="intake">Intake</button><button type="button" data-view="queue" aria-pressed="true">Queue</button>
+<button type="button" data-view="scanner">Evidence Scanner</button><button type="button" data-view="queue" aria-pressed="true">Queue</button>
+<button type="button" data-view="intake">Intake</button>
 <button type="button" data-view="nodes">Nodes</button><button type="button" data-view="dispatch">Dispatch</button>
 <button type="button" data-view="bounties">Bounties</button><button type="button" data-view="cashier">Cashier</button>
 <button type="button" data-view="ledger">Ledger</button><button type="button" data-view="valuation">Valuation</button>
@@ -37,6 +39,8 @@
 <p id="operator-status" role="status"></p>
 <div id="operator-panel"></div>
 </main>
+<script src="/scanner-camera.js"></script>
+<script src="/operator-assessment.js"></script>
 <script src="/operator-terminal.js"></script>
 </body>
 </html>

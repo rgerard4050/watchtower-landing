@@ -7,7 +7,9 @@
         { "source": "/operations/index", "destination": "/operations/command", "permanent": false },
         { "source": "/terminal-v2", "destination": "/terminal", "permanent": false },
         { "source": "/operator", "destination": "/terminal", "permanent": false },
-        { "source": "/operator-scanner", "destination": "/terminal", "permanent": false },
+        { "source": "/operator-scanner", "destination": "/terminal?view=scanner", "permanent": false },
+        { "source": "/app/:legacy*", "destination": "/scanner", "permanent": false },
+        { "source": "/pickup-photo", "destination": "/job", "permanent": false },
         { "source": "/console", "destination": "/terminal", "permanent": false },
         { "source": "/intake", "destination": "/operations/command#missionProgress", "permanent": false },
         { "source": "/dispatch", "destination": "/operations/command#missionProgress", "permanent": false },
@@ -27,14 +29,6 @@
         }
     ],
     "rewrites":  [
-                     {
-                         "source":  "/app",
-                         "destination":  "/app/index.html"
-                     },
-                     {
-                         "source":  "/app/",
-                         "destination":  "/app/index.html"
-                     },
                      {
                          "source":  "/api/buyers",
                          "destination":  "/api/marketplace?resource=buyers"
