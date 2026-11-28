@@ -78,25 +78,20 @@ nav button{background:transparent;border:1px solid var(--border);color:var(--mut
 
     <div class="stat-row">
       <div class="stat"><div class="v" id="walletId">&mdash;</div><div class="l">Wallet ID</div></div>
-      <div class="stat"><div class="v" id="wtwrBalance">0.00</div><div class="l">WTWR Balance</div></div>
+      <div class="stat"><div class="v" id="wtwrBalance">0.00</div><div class="l">Recorded WTWR Balance</div></div>
     </div>
 
-    <div class="qr-card">
-      <h3>Redeem WTWR In-Store</h3>
-      <div class="qr-canvas-wrap"><canvas id="walletQr"></canvas></div>
-      <div class="qr-refresh-note">Show this to a partner business at checkout. Refreshes automatically every 90 seconds — a screenshot won't work.</div>
-      <div class="qr-error" id="qrError">Could not load your redemption code. Try refreshing the page.</div>
-    </div>
+    <div class="info-note"><strong>Redemption is not currently available.</strong> Historical balances remain recorded. No cash value or redemption eligibility is confirmed here.</div>
 
     <a class="action-card" href="scanner.html">
       <div class="action-icon">&#128248;</div>
-      <div><div class="action-title">Snap a Photo</div><div class="action-desc">Get an honest read on what you've got &mdash; and how to earn more.</div></div>
+      <div><div class="action-title">Snap a Photo</div><div class="action-desc">Identify your materials. Estimates are not guaranteed offers.</div></div>
       <div class="action-arrow">&#8594;</div>
     </a>
 
-    <div class="action-card" onclick="requestPickup()" style="cursor:pointer">
+    <div class="action-card" aria-disabled="true" style="opacity:.65">
       <div class="action-icon">&#127968;</div>
-      <div><div class="action-title">Request a Pickup</div><div class="action-desc">Ready to send it in? Tell us what you've got.</div></div>
+      <div><div class="action-title">Request a Pickup</div><div class="action-desc">Pickup requests are temporarily unavailable.</div></div>
       <div class="action-arrow">&#8594;</div>
     </div>
 
@@ -107,7 +102,7 @@ nav button{background:transparent;border:1px solid var(--border);color:var(--mut
     </a>
 
     <div class="info-note">
-      <strong>Credits appear after your first verified pickup.</strong> Once material is picked up and confirmed, your WTWR balance updates here automatically.
+      <strong>Recovery services are in pilot preparation.</strong> No pickup, payout or redemption is guaranteed.
     </div>
   </div>
 </div>
@@ -184,26 +179,7 @@ function signOut(){
 // auth.uid() itself -- this page never sees or sends a resident id).
 // Regenerated on load and on a 90s interval so a screenshot goes stale
 // before it's useful.
-async function refreshWalletQr(){
-  const canvas = document.getElementById('walletQr');
-  const errEl = document.getElementById('qrError');
-  if (!canvas) return;
-
-  const { data: token, error } = await sb.rpc('mint_wallet_token');
-  if (error || !token) {
-    console.error('mint_wallet_token failed:', error);
-    errEl.style.display = 'block';
-    return;
-  }
-  errEl.style.display = 'none';
-
-  QRCode.toCanvas(canvas, token, { width: 220, margin: 1 }, (qrErr) => {
-    if (qrErr) {
-      console.error('QR render failed:', qrErr);
-      errEl.style.display = 'block';
-    }
-  });
-}
+async function refreshWalletQr() { return; }
 
 let currentResidentId = null;
 
