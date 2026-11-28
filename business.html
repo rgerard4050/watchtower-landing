@@ -54,7 +54,7 @@ h2{font-family:var(--mono);font-size:13px;color:var(--green);letter-spacing:.1em
 @media (max-width:700px){.pricing-grid{grid-template-columns:1fr;}}
 .tier-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px;display:flex;flex-direction:column;}
 .tier-card.featured{border-color:var(--green);box-shadow:0 0 0 1px var(--green),0 0 24px var(--green-glow);position:relative;}
-.tier-card.featured::before{content:"MOST POPULAR";position:absolute;top:-11px;left:16px;background:var(--green);color:#000;font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.08em;padding:3px 8px;border-radius:5px;}
+.tier-card.featured::before{content:"INVENTORY PILOT";position:absolute;top:-11px;left:16px;background:var(--green);color:#000;font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.08em;padding:3px 8px;border-radius:5px;}
 .tier-name{font-family:var(--mono);font-size:14px;color:#fff;letter-spacing:.05em;text-transform:uppercase;margin-bottom:8px;}
 .tier-price{font-size:26px;font-weight:800;color:var(--green);}
 .tier-price small{font-size:13px;color:var(--muted);font-weight:500;}
@@ -165,61 +165,75 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
 
     <div id="checkoutBanner"></div>
 
+
     <section>
-      <h1>You're paying to throw away <span>money.</span></h1>
-      <p class="lede">A business is a bigger node: cleaner recurring streams, more equipment, more people, and more moments when useful value can disappear.</p>
-      <p class="sub">Start with a profile and scanner demo. Add paid service when Watchtower is ready to actively support your material flow.</p>
+      <h1>Discover value <span>before disposal.</span></h1>
+      <p class="lede">Watchtower Commercial Asset Intelligence</p>
+      <p class="sub">Ocala Asset Security helps businesses identify,
+      document and evaluate surplus equipment before it becomes waste.</p>
 
       <div class="angle-grid">
-        <div class="angle-card"><div class="t">AP &rarr; AR flip</div><div class="d">The removal fee you already pay becomes material value on your ledger instead.</div></div>
-        <div class="angle-card"><div class="t">Foot traffic, no ad spend</div><div class="d">Residents holding WTWR credits need somewhere to spend them. That's your register.</div></div>
-        <div class="angle-card"><div class="t">Backroom reclaimed</div><div class="d">A weekly service rep clears staging space that was storing material waiting for pickup.</div></div>
-        <div class="angle-card"><div class="t">Dead stock moves</div><div class="d">Product headed for return or write-off can be discounted against WTWR credits instead of eaten as a loss.</div></div>
-        <div class="angle-card"><div class="t">Carbon / ESG reporting</div><div class="d">Documented diversion tonnage you can show your own customers.</div></div>
-        <div class="angle-card"><div class="t">Referral network</div><div class="d">Partners who bring in other partners earn credit.</div></div>
-        <div class="angle-card"><div class="t">Employee education</div><div class="d">Staff training on sorting, included with every tier.</div></div>
-        <div class="angle-card"><div class="t">Smart node placement</div><div class="d">A discreet, out-of-the-way collection point — not an eyesore at the front of your store.</div></div>
+        <div class="angle-card">
+          <div class="t">Asset Identification</div>
+          <div class="d">Photo-based equipment identification and visible condition observations.</div>
+        </div>
+        <div class="angle-card">
+          <div class="t">Market Intelligence</div>
+          <div class="d">Documented pricing evidence where available, with uncertainty clearly identified.</div>
+        </div>
+        <div class="angle-card">
+          <div class="t">Recovery Planning</div>
+          <div class="d">Practical options for reuse, resale and recycling.</div>
+        </div>
+        <div class="angle-card">
+          <div class="t">Commercial Inventory</div>
+          <div class="d">Structured asset records and photographic documentation.</div>
+        </div>
       </div>
-
-      <div class="model-box"><span class="model-tag">START WITH WHAT IS REAL</span><p>Map the streams leaving your property, try the material lifecycle, and show us where cost, space, or recoverable equipment is being overlooked. Savings and returns are measured only after a real pilot begins.</p></div>
     </section>
 
     <section>
-      <h2>Pricing</h2>
+      <h2>Commercial Services</h2>
       <div class="pricing-grid">
+
         <div class="tier-card">
-          <div class="tier-name">Scout</div>
-          <div class="tier-price">$0<small>/free</small></div>
-          <div class="tier-annual">Business node profile + scanner lifecycle demo</div>
-          <a class="tier-pick" href="scanner.html?demo=1&amp;entity=business" style="display:block;text-align:center;text-decoration:none;">Try Business Demo</a>
+          <div class="tier-name">Photo Assessment</div>
+          <div class="tier-price">$149</div>
+          <div class="tier-annual">Up to 3 assets or lots</div>
+          <p>Identification, visible condition and recovery recommendations. Two business days.</p>
+          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Commercial%20Photo%20Assessment" style="display:block;text-align:center;text-decoration:none;">Request Assessment</a>
         </div>
+
         <div class="tier-card">
-          <div class="tier-name">Signal</div>
-          <div class="tier-price">$49.99<small>/pilot</small></div>
-          <div class="tier-annual">Tier 1 &middot; Cash App pilot billing</div>
-          <a class="tier-pick" href="https://cash.app/pay/link/5jk2j81l" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;text-decoration:none;">Pay $49.99 for Signal Pilot</a>
+          <div class="tier-name">Asset Intelligence</div>
+          <div class="tier-price">$350</div>
+          <div class="tier-annual">Up to 10 lots</div>
+          <p>Identification, market research and pricing evidence. Three business days.</p>
+          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Surplus%20Asset%20Intelligence" style="display:block;text-align:center;text-decoration:none;">Request Report</a>
         </div>
+
         <div class="tier-card featured">
-          <div class="tier-name">Enforcer</div>
-          <div class="tier-price">$99<small>/mo</small></div>
-          <div class="tier-annual">or $990/yr</div>
-          <button class="tier-pick" data-tier="Enforcer" onclick="pickTier(this)">Choose Enforcer</button>
+          <div class="tier-name">Inventory Pilot</div>
+          <div class="tier-price">$500</div>
+          <div class="tier-annual">Up to 25 asset records</div>
+          <p>Structured inventory, image references and disposition questions. Four business days.</p>
+          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Commercial%20Inventory%20Pilot" style="display:block;text-align:center;text-decoration:none;">Request Pilot</a>
         </div>
-        <div class="tier-card">
-          <div class="tier-name">Sentinel</div>
-          <div class="tier-price">$199<small>/mo</small></div>
-          <div class="tier-annual">or $1,990/yr</div>
-          <button class="tier-pick" data-tier="Sentinel" onclick="pickTier(this)">Choose Sentinel</button>
-        </div>
+
       </div>
-      <p class="sub" style="margin-top:14px;">Signal uses one-time manual pilot activation through Cash App. It is not automatic recurring billing. Higher tiers remain pre-launch until their checkout and service workflows are verified.</p>
-      <div class="addon-row">
-        <div class="addon-chip"><b>Ad — Boost</b> +$25/mo, on top of any tier</div>
-        <div class="addon-chip"><b>Ad — Featured</b> +$75/mo, on top of any tier</div>
+
+      <div class="model-box">
+        <span class="model-tag">CLEAR SCOPE. VERIFIED EVIDENCE.</span>
+        <p>All services are one-time remote engagements.
+        Scope is confirmed before payment. Delivery begins after payment
+        and receipt of complete customer inputs.</p>
+        <p>No certified appraisal, guaranteed resale value or physical
+        pickup is included. No subscription required.</p>
+        <p>Contact: <a href="mailto:contact.watchtowerer@gmail.com">contact.watchtowerer@gmail.com</a></p>
       </div>
     </section>
 
-    <section id="signupSection">
+    <section id="signupSection" style="display:none;" inert>
       <h2>Initialize Node</h2>
       <div class="form-card">
         <div class="input-group">
@@ -290,7 +304,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
 
       <div class="tab-bar" id="tabBar">
         <button class="tab-btn active" data-tab="overview">Overview</button>
-        <button class="tab-btn" data-tab="redemptions">Redemptions</button>
+        <button class="tab-btn" data-tab="redemptions" disabled hidden>Redemptions</button>
         <button class="tab-btn" data-tab="pickups">Pickups</button>
         <button class="tab-btn" data-tab="streams">My Streams</button>
         <button class="tab-btn" data-tab="marketing">Marketing</button>
@@ -304,14 +318,14 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
           <div class="stat"><div class="v" id="statOffset">&mdash;</div><div class="l">AP&rarr;AR Flip Value</div></div>
         </div>
         <div id="overviewEmpty" class="empty-state" style="display:none;">
-          <strong>Your first redemption will activate this dashboard.</strong> No business has redeemed WTWR credit here yet — these numbers update automatically the moment it happens.
+          <strong>Historical account records are preserved.</strong> New redemption activity is currently unavailable — these numbers update automatically the moment it happens.
         </div>
         <div class="empty-state">
           <strong>Material diverted:</strong> not shown yet. Sharing intake/diversion data with business accounts needs an operator sign-off on data access before this can be wired up honestly.
         </div>
       </div>
 
-      <div class="tab-panel" data-panel="redemptions">
+      <div class="tab-panel" data-panel="redemptions" inert>
         <div class="stat-row" style="grid-template-columns:1fr;">
           <div class="stat"><div class="v" id="rdmAllTimeTotal">&mdash;</div><div class="l">All-Time WTWR Redeemed</div></div>
         </div>
@@ -423,6 +437,8 @@ function pickTier(btn){
 }
 
 async function handleSubmit(){
+  return; // Legacy operation disabled pending release approval.
+
   const bizName = document.getElementById('biz').value.trim();
   const contactName = document.getElementById('contact').value.trim();
   const email = document.getElementById('email').value.trim();
@@ -542,6 +558,8 @@ function signOut(){
 // ===== Redemptions tab =====
 
 function toggleScanner(){
+  return; // Legacy operation disabled pending release approval.
+
   const btn = document.getElementById('rdmScanToggle');
   if (scannerRunning) {
     html5QrCode.stop().then(() => {
@@ -576,6 +594,8 @@ function toggleScanner(){
 }
 
 async function submitRedemption(){
+  return; // Legacy operation disabled pending release approval.
+
   const code = document.getElementById('rdmManualCode').value.trim();
   const amount = parseFloat(document.getElementById('rdmAmount').value);
   const msg = document.getElementById('rdmMsg');
@@ -627,6 +647,8 @@ function renderAcceptingToggle(){
 }
 
 async function toggleAccepting(){
+  return; // Legacy operation disabled pending release approval.
+
   currentAccepting = !currentAccepting;
   renderAcceptingToggle();
 
@@ -654,6 +676,8 @@ function adjustMultiplier(delta){
 }
 
 async function saveRedemptionSettings(){
+  return; // Legacy operation disabled pending release approval.
+
   const capRaw = document.getElementById('capInput').value.trim();
   const cap = capRaw === '' ? null : parseFloat(capRaw);
   const msg = document.getElementById('settingsMsg');
@@ -741,7 +765,7 @@ async function showWorkspace(business){
 
 async function initPage(){
   const params = new URLSearchParams(window.location.search);
-  if (params.get('checkout')) showCheckoutBanner(params.get('checkout'));
+  // Legacy checkout status banner disabled.
 
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return;
