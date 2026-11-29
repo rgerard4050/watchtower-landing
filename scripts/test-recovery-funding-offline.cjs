@@ -1,0 +1,2 @@
+const fs=require('node:fs');const {PGlite}=require(process.env.WATCHTOWER_PGLITE);
+(async()=>{const db=new PGlite();try{for(const p of ['tests/recovery-funding-db.fixture.sql','docs/recovery/FUNDING_RESERVATION_CANDIDATE.sql','tests/recovery-funding-db.test.sql']){await db.exec(fs.readFileSync(p,'utf8'));console.log('PASS: '+p)}}finally{await db.close()}})().catch(e=>{console.error(e.message,e.code,e.where);process.exitCode=1});
