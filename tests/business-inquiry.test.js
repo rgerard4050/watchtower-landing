@@ -8,7 +8,7 @@ const body = {
   location: 'Ocala', details: 'Needs a material recovery review.',
 };
 
-test.beforeEach((t) => {
+function inquiryFixture(t) {
   const previous = process.env;
   process.env = {
     SUPABASE_URL: 'https://fixture.supabase.co',
@@ -16,7 +16,7 @@ test.beforeEach((t) => {
     SUPABASE_SECRET_KEY: 'sb_secret_fixture',
   };
   t.after(() => { process.env = previous; });
-});
+}
 
 async function send(overrides = {}) {
   const result = { headers: {} };
@@ -31,6 +31,7 @@ async function send(overrides = {}) {
 }
 
 test('rejects invalid or cross-origin submissions before storage', async (t) => {
+  inquiryFixture(t);
   const storage = t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected storage request'); });
   assert.equal((await send({ method: 'GET' })).status, 405);
   assert.equal((await send({ headers: { origin: 'https://other.test', host: 'example.test' } })).status, 403);
@@ -40,6 +41,7 @@ test('rejects invalid or cross-origin submissions before storage', async (t) => 
 });
 
 test('acknowledges storage success and uses a stable idempotency key', async (t) => {
+  inquiryFixture(t);
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     requests.push({ url, options });
@@ -55,6 +57,7 @@ test('acknowledges storage success and uses a stable idempotency key', async (t)
 });
 
 test('returns unavailable when the database rejects persistence', async (t) => {
+  inquiryFixture(t);
   t.mock.method(globalThis, 'fetch', async () => ({ ok: false }));
   const result = await send({ body: { ...body, details: 'A valid question.' } });
   assert.equal(result.status, 503);
@@ -62,6 +65,7 @@ test('returns unavailable when the database rejects persistence', async (t) => {
 });
 
 test('only advertises form availability when the private store responds', async (t) => {
+  inquiryFixture(t);
   t.mock.method(globalThis, 'fetch', async (_url, options) => ({ ok: options.method === 'HEAD' }));
   assert.equal((await send({ method: 'HEAD' })).status, 204);
   globalThis.fetch.mock.mockImplementation(async () => ({ ok: false }));

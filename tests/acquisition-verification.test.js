@@ -3,7 +3,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash, randomUUID } = require('node:crypto');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { commercialEvidence, decideReview, reviewReasons, runOneReview, validateEvidenceScope } = require('../server/secondary-review');
+const { selectReviewProvider, verifyReviewProvider } = require('../server/secondary-review-provider');
+const { schema } = require('../server/asset-identification');
 const { evaluateComparison } = require('../server/evidence-comparison');
 const { beginPhoto, checkedPhotos } = require('../server/staging-verification');
 
@@ -37,12 +41,21 @@ test('worker refuses another Resident or a noncanonical supplemental object path
     additionalEvidenceObjectPath: 'other/collection/review/photo.jpg' } }), /canonical capture/);
 });
 
-function reviewWorkerFixture(t, { attempts = 1, claimReply, downloadReply, providerReply, finishReply } = {}) {
+const anthropicModel = 'claude-haiku-4-5-20251001';
+const geminiModel = 'gemini-3.5-flash-lite';
+const geminiModelUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}`;
+const syntheticCapture = 'd5fbe004-30aa-41ae-9df8-73c1c8a9421b';
+const syntheticImage = readFileSync(join(__dirname, 'fixtures', 'secondary-review-synthetic.jpg'));
+
+function reviewWorkerFixture(t, { attempts = 1, claimReply, downloadReply, providerReply, finishReply,
+  provider, receiptOverrides, envOverrides } = {}) {
   const config = {
     WATCHTOWER_SECONDARY_REVIEW_ENABLED: 'true', SUPABASE_URL: 'https://mxfpeayghriqoctjzqlz.supabase.co',
     SUPABASE_EXPECTED_PROJECT_REF: 'mxfpeayghriqoctjzqlz', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture',
     SUPABASE_SECRET_KEY: 'sb_secret_fixture', ANTHROPIC_API_KEY: 'fixture', VERCEL_ENV: 'preview',
-    BUYER_PUBLIC_SOURCE_APPROVALS: '{}', ANTHROPIC_VISION_MODEL: 'claude-haiku-4-5-20251001',
+    BUYER_PUBLIC_SOURCE_APPROVALS: '{}', ANTHROPIC_VISION_MODEL: anthropicModel,
+    WATCHTOWER_SECONDARY_REVIEW_PROVIDER: provider ?? '', WATCHTOWER_GEMINI_FREE_TIER_CONFIRMED: 'true',
+    GEMINI_API_KEY: 'gemini-fixture-secret', ...envOverrides,
   };
   const previous = Object.fromEntries(Object.keys(config).map((key) => [key, process.env[key]]));
   Object.assign(process.env, config);
@@ -52,8 +65,10 @@ function reviewWorkerFixture(t, { attempts = 1, claimReply, downloadReply, provi
       else process.env[key] = value;
     }
   });
-  const [resident, collection, capture, analysis, revision, lease] = Array.from({ length: 6 }, () => randomUUID());
-  const photos = [Buffer.from('primary camera frame'), Buffer.from('supplemental label frame')];
+  const [resident, collection, analysis, revision, lease] = Array.from({ length: 5 }, () => randomUUID());
+  const capture = provider === 'gemini' ? syntheticCapture : randomUUID();
+  const photos = provider === 'gemini' ? [syntheticImage]
+    : [Buffer.from('primary camera frame'), Buffer.from('supplemental label frame')];
   const hashes = photos.map((bytes) => createHash('sha256').update(bytes).digest('hex'));
   const supplemental = `${resident}/${collection}/${capture}/${analysis}-additional.jpg`;
   const work = { resident_id: resident, collection_id: collection, capture_id: capture, attempts, lease_id: lease,
@@ -61,19 +76,39 @@ function reviewWorkerFixture(t, { attempts = 1, claimReply, downloadReply, provi
     evidence_revision: revision, primary_receipt: {
       residentUserId: resident, collectionId: collection, captureId: capture, analysisId: analysis,
       captureProtocol: 'resident_camera_v1', mediaType: 'image/jpeg', imageSha256: hashes[0], additionalImageSha256: hashes[1],
-      additionalEvidenceObjectPath: supplemental, identification: { acquisitionCategory: 'electronics', objectName: 'Optical drive' },
+      additionalEvidenceObjectPath: hashes[1] ? supplemental : undefined,
+      identification: { acquisitionCategory: 'electronics', objectName: 'Component' }, ...receiptOverrides,
     } };
   let finish;
   const calls = t.mock.method(global, 'fetch', async (url, options) => {
     if (url.endsWith('/rpc/resident_claim_secondary_review_target')) {
       assert.deepEqual(JSON.parse(options.body), { p_capture: capture });
-      return claimReply ? claimReply() : Response.json(work);
+      return claimReply ? claimReply(work) : Response.json(work);
     }
     if (url.includes('/object/sign/collection-evidence/')) {
       const index = Number(url.endsWith(supplemental));
       return Response.json({ signedURL: `/object/sign/fixture/${index}` });
     }
     if (url.includes('/object/sign/fixture/')) return downloadReply ? downloadReply() : new Response(photos[Number(url.at(-1))]);
+    if (url === `${geminiModelUrl}:generateContent`) {
+      assert.equal(options.method, 'POST');
+      assert.equal(options.headers['x-goog-api-key'], 'gemini-fixture-secret');
+      assert.equal(Object.hasOwn(options.headers, 'x-api-key'), false);
+      const body = JSON.parse(options.body);
+      assert.deepEqual(Object.keys(body).sort(), ['contents', 'generationConfig', 'systemInstruction']);
+      assert.deepEqual(body.generationConfig, {
+        candidateCount: 1, maxOutputTokens: 1400, responseMimeType: 'application/json', responseJsonSchema: schema,
+      });
+      assert.equal(body.contents.length, 1);
+      const [image, request, ...rest] = body.contents[0].parts;
+      assert.deepEqual(image, { inlineData: { mimeType: 'image/jpeg', data: syntheticImage.toString('base64') } });
+      assert.deepEqual(request, { text: 'Review the original asset evidence and any requested follow-up.' });
+      assert.equal(rest.length, 0);
+      for (const privateValue of [resident, collection, capture, analysis, revision, lease, hashes[0]]) {
+        assert.ok(!options.body.includes(privateValue));
+      }
+      return providerReply ? providerReply() : geminiReply();
+    }
     if (url === 'https://api.anthropic.com/v1/messages') {
       const sent = JSON.parse(options.body).messages[0].content.filter((item) => item.type === 'image');
       assert.deepEqual(sent.map((item) => item.source.data), photos.map((bytes) => bytes.toString('base64')));
@@ -100,7 +135,7 @@ test('one controlled worker run claims its target, reads both bound photos and r
   assert.deepEqual(await runOneReview({ captureId: capture }), {
     claimed: true, captureId: capture, attempt: 1, applied: true,
     providerDecision: 'complete', commercialState: 'insufficient_evidence',
-    provider: { httpStatus: 200, requestId: 'req_success' },
+    provider: { name: 'anthropic', model: anthropicModel, httpStatus: 200, requestId: 'req_success' },
     usage: { inputTokens: 2500, outputTokens: 650 }, estimatedCostUsd: 0.00575,
   });
   const { finish } = worker;
@@ -135,7 +170,7 @@ for (const [status, error, category, retryable] of providerErrors) {
     assert.equal(review.applied, true);
     assert.equal(review.providerDecision, retryable ? 'retry_requested' : 'exception');
     assert.deepEqual(review.failure, { category, phase: 'provider_response', retryable, httpStatus: status });
-    assert.deepEqual(review.provider, { httpStatus: status, requestId: 'req_fixture' });
+    assert.deepEqual(review.provider, { name: 'anthropic', model: anthropicModel, httpStatus: status, requestId: 'req_fixture' });
     assert.equal(worker.finish.p_lease, worker.lease);
     assert.equal(worker.finish.p_retry, retryable);
     assert.deepEqual(worker.finish.p_result.failure, review.failure);
@@ -168,7 +203,7 @@ test('invalid model output keeps billable usage without requeuing or logging the
   }, { headers: { 'request-id': 'req_invalid' } }) });
   const review = await runOneReview({ captureId: worker.capture });
   assert.deepEqual(review.failure, { category: 'response_parsing', phase: 'provider_response', retryable: false, httpStatus: 200 });
-  assert.deepEqual(review.provider, { httpStatus: 200, requestId: 'req_invalid' });
+  assert.deepEqual(review.provider, { name: 'anthropic', model: anthropicModel, httpStatus: 200, requestId: 'req_invalid' });
   assert.deepEqual(review.usage, { inputTokens: 400, outputTokens: 100, cacheReadInputTokens: 100 });
   assert.equal(review.estimatedCostUsd, 0.00091);
   assert.equal(worker.finish.p_retry, false);
@@ -211,6 +246,158 @@ test('a claim error reports persistence failure without reading evidence or call
   assert.equal(review.providerDecision, 'not_run');
   assert.deepEqual(review.failure, { category: 'database_persistence', phase: 'claim', retryable: true, httpStatus: 503 });
   assert.equal(worker.calls.mock.callCount(), 1);
+});
+
+function geminiReply({ finishReason = 'STOP', fields = {}, evidenceOrigin = 'camera_scene' } = {}) {
+  return Response.json({
+    responseId: 'gemini_fixture-01', usageMetadata: { promptTokenCount: 701, candidatesTokenCount: 179, thoughtsTokenCount: 20, totalTokenCount: 900 },
+    candidates: [{ finishReason, content: { parts: [{ thought: true, text: 'Unpublished reasoning' }, { text: JSON.stringify({
+      recoverable_object: true, evidence_origin: evidenceOrigin, acquisition_category: 'electronics', object_name: 'Heat sink',
+      manufacturer: null, model_number: 'WT-SYNTH-001', product_category: 'Cooling component', assembly_state: 'component',
+      primary_material: 'Aluminum', secondary_materials: [], visible_condition: 'uncertain', completeness: 'uncertain',
+      confidence: 0.95, handling_observation: 'none_visible', additional_evidence: [],
+      recovery_pathway: 'reuse', recovery_alternatives: ['material_recycling'], ...fields,
+    }) }] } }],
+  });
+}
+
+test('Gemini sends one approved synthetic JPEG and records the review under the existing revision and lease', async (t) => {
+  let claims = 0;
+  const worker = reviewWorkerFixture(t, { provider: 'gemini',
+    claimReply: (work) => Response.json(++claims === 1 ? work : null),
+  });
+  const review = await runOneReview({ captureId: worker.capture });
+  assert.deepEqual(review, {
+    claimed: true, captureId: syntheticCapture, attempt: 1, applied: true,
+    providerDecision: 'complete', commercialState: 'insufficient_evidence',
+    provider: { name: 'gemini', model: geminiModel, httpStatus: 200, requestId: 'gemini_fixture-01' },
+    usage: { inputTokens: 701, outputTokens: 179, thoughtTokens: 20, totalTokens: 900 },
+  });
+  assert.equal(worker.finish.p_lease, worker.lease);
+  assert.equal(worker.finish.p_result.evidenceRevision, worker.revision);
+  assert.equal(worker.finish.p_result.residentOutcome, 'valuation_pending');
+  assert.equal(worker.finish.p_result.identification.modelNumber, 'WT-SYNTH-001');
+  assert.deepEqual(worker.finish.p_result.provider, review.provider);
+  assert.deepEqual(worker.finish.p_result.usage, review.usage);
+  assert.deepEqual(worker.finish.p_result.commercial.buyerQuotes, []);
+  assert.equal(await runOneReview({ captureId: worker.capture }), null);
+  assert.equal(worker.calls.mock.calls.filter(({ arguments: [url] }) => url === `${geminiModelUrl}:generateContent`).length, 1);
+  assert.equal(worker.calls.mock.callCount(), 6);
+  assert.doesNotMatch(JSON.stringify(worker.finish), /Unpublished reasoning|gemini-fixture-secret/);
+});
+
+test('Gemini requires an explicit synthetic target and Free Tier confirmation before any claim', async (t) => {
+  const worker = reviewWorkerFixture(t, { provider: 'gemini' });
+  const policy = { category: 'provider_data_policy', phase: 'configuration', retryable: false };
+  const rejectsPolicy = (error) => {
+    assert.deepEqual(error.diagnostic, policy);
+    return true;
+  };
+  await assert.rejects(runOneReview(), rejectsPolicy);
+  await assert.rejects(runOneReview({ captureId: randomUUID() }), rejectsPolicy);
+  assert.throws(() => selectReviewProvider(worker.capture, { ...process.env, VERCEL_ENV: 'production' }), rejectsPolicy);
+  assert.throws(() => selectReviewProvider(worker.capture, { ...process.env, SUPABASE_EXPECTED_PROJECT_REF: 'wrong-project' }), rejectsPolicy);
+  process.env.WATCHTOWER_GEMINI_FREE_TIER_CONFIRMED = '';
+  await assert.rejects(runOneReview({ captureId: worker.capture }), rejectsPolicy);
+  assert.equal(worker.calls.mock.callCount(), 0);
+});
+
+test('Gemini preflight authenticates the exact model without generation', async (t) => {
+  reviewWorkerFixture(t, { provider: 'gemini' });
+  const provider = selectReviewProvider(syntheticCapture);
+  const call = t.mock.method(global, 'fetch', (url, options) => {
+    assert.equal(url, geminiModelUrl);
+    assert.equal(options.method ?? 'GET', 'GET');
+    assert.equal(options.headers['x-goog-api-key'], 'gemini-fixture-secret');
+    return Response.json({ name: `models/${geminiModel}`, supportedGenerationMethods: ['generateContent'] });
+  });
+  assert.deepEqual(await verifyReviewProvider(provider), {
+    provider: 'gemini', model: geminiModel, authenticationHttp: 200, modelAvailable: true,
+  });
+  assert.equal(call.mock.callCount(), 1);
+});
+
+for (const [description, receiptOverrides] of [
+  ['a different receipt hash', { imageSha256: 'b'.repeat(64) }],
+  ['supplemental evidence', { additionalImageSha256: 'b'.repeat(64) }],
+  ['a mismatched Resident', { residentUserId: randomUUID() }],
+]) {
+  test(`Gemini refuses ${description} before reading Storage`, async (t) => {
+    const worker = reviewWorkerFixture(t, { provider: 'gemini', receiptOverrides });
+    const review = await runOneReview({ captureId: worker.capture });
+    assert.equal(review.providerDecision, 'exception');
+    assert.equal(review.failure.phase, 'evidence_read');
+    assert.equal(worker.finish.p_retry, false);
+    assert.equal(worker.calls.mock.callCount(), 2);
+  });
+}
+
+test('Gemini refuses corrupted bytes even when the receipt contains the approved hash', async (t) => {
+  const worker = reviewWorkerFixture(t, { provider: 'gemini', downloadReply: () => new Response('wrong bytes') });
+  const review = await runOneReview({ captureId: worker.capture });
+  assert.equal(review.failure.category, 'image_processing');
+  assert.equal(review.provider.requestId, null);
+  assert.ok(!worker.calls.mock.calls.some(({ arguments: [url] }) => url.startsWith(geminiModelUrl)));
+});
+
+test('Gemini quota exhaustion is a terminal exception without another provider call', async (t) => {
+  const worker = reviewWorkerFixture(t, { provider: 'gemini', providerReply: () => Response.json({
+    error: { status: 'RESOURCE_EXHAUSTED', message: 'Check your plan and billing details. Private provider diagnostic.' },
+  }, { status: 429, headers: { 'x-goog-request-id': 'gemini_quota-01' } }) });
+  const review = await runOneReview({ captureId: worker.capture });
+  assert.deepEqual(review.failure, { category: 'rate_limit', phase: 'provider_response', retryable: false, httpStatus: 429 });
+  assert.deepEqual(review.provider, { name: 'gemini', model: geminiModel, httpStatus: 429, requestId: 'gemini_quota-01' });
+  assert.equal(review.providerDecision, 'exception');
+  assert.equal(worker.finish.p_retry, false);
+  assert.equal(worker.calls.mock.callCount(), 5);
+  assert.doesNotMatch(JSON.stringify([review, worker.finish]), /Private provider diagnostic/);
+});
+
+test('a transient Gemini error records its classification without requeuing the one authorized attempt', async (t) => {
+  const worker = reviewWorkerFixture(t, { provider: 'gemini', providerReply: () => Response.json({}, { status: 503 }) });
+  const review = await runOneReview({ captureId: worker.capture });
+  assert.deepEqual(review.failure, { category: 'provider_unavailable', phase: 'provider_response', retryable: true, httpStatus: 503 });
+  assert.equal(review.providerDecision, 'exception');
+  assert.equal(worker.finish.p_retry, false);
+  assert.equal(worker.calls.mock.callCount(), 5);
+});
+
+test('Gemini identification of synthetic evidence follows the existing exception and valuation safeguards', async (t) => {
+  const worker = reviewWorkerFixture(t, { provider: 'gemini',
+    providerReply: () => geminiReply({ evidenceOrigin: 'generated_or_manipulated' }),
+  });
+  const review = await runOneReview({ captureId: worker.capture });
+  assert.equal(review.providerDecision, 'exception');
+  assert.equal(review.provider.httpStatus, 200);
+  assert.equal(worker.finish.p_result.identification.evidenceOrigin, 'generated_or_manipulated');
+  assert.equal(Object.hasOwn(worker.finish.p_result, 'commercial'), false);
+  assert.equal(worker.calls.mock.callCount(), 5);
+});
+
+for (const reply of [
+  { fields: { confidence: '0.95' } },
+  { fields: { estimated_value: 999 } },
+  { fields: { manufacturer: undefined } },
+  { finishReason: 'MAX_TOKENS' },
+]) {
+  test(`Gemini rejects invalid structured output (${Object.keys(reply.fields ?? reply).join()})`, async (t) => {
+    const worker = reviewWorkerFixture(t, { provider: 'gemini', providerReply: () => geminiReply(reply) });
+    const review = await runOneReview({ captureId: worker.capture });
+    assert.deepEqual(review.failure, { category: 'response_parsing', phase: 'provider_response', retryable: false, httpStatus: 200 });
+    assert.equal(review.usage.totalTokens, 900);
+    assert.equal(worker.finish.p_retry, false);
+    assert.equal(Object.hasOwn(worker.finish.p_result, 'identification'), false);
+  });
+}
+
+test('a superseded Gemini result cannot replace the decision for the newer evidence revision', async (t) => {
+  const worker = reviewWorkerFixture(t, { provider: 'gemini', finishReply: () => Response.json(false) });
+  const review = await runOneReview({ captureId: worker.capture });
+  assert.equal(review.applied, false);
+  assert.equal(review.persistenceFailure.category, 'lease_rejected');
+  assert.equal(worker.finish.p_lease, worker.lease);
+  assert.equal(worker.finish.p_result.evidenceRevision, worker.revision);
+  assert.equal(worker.calls.mock.calls.filter(({ arguments: [url] }) => url.endsWith('/rpc/resident_finish_secondary_review')).length, 1);
 });
 
 test('review asks for a specific view and escalates instead of repeating the same request', () => {

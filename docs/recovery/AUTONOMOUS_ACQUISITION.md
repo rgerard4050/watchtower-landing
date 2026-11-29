@@ -45,6 +45,13 @@ The local GitHub Actions candidate checks staging identity and Anthropic authent
 
 The review records asking-price, completed-sale, buyer-quote and recycling-reference provenance separately. An unavailable market source leaves the valuation pending. Existing quote validation and recovery calculations can recognize a verified quote already bound to the capture. The review neither creates an acquisition offer nor funds a collection. Compass receives the disposition handoff after verified yard custody.
 
+### One authorized Gemini staging test
+
+1. Confirm the project that owns `STAGING_GEMINI_API_KEY` shows Free Tier with billing disabled in Google AI Studio. The model metadata preflight checks authentication and access to `gemini-3.5-flash-lite`. Verify billing separately in AI Studio. Use synthetic evidence because Google’s Free Tier terms permit use of submitted content to improve its products. [Billing](https://aistudio.google.com/docs/billing) · [Pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite) · [Terms](https://aistudio.google.com/docs/terms)
+2. Under separate live-test approval, prepare capture `d5fbe004-30aa-41ae-9df8-73c1c8a9421b` in staging `mxfpeayghriqoctjzqlz` using a designated test Resident and an open test collection. Follow the existing private evidence and queue path described by `supabase/tests/resident_secondary_review_test.sql`. Upload the exact bytes from `tests/fixtures/secondary-review-synthetic.jpg` to the hash-addressed path and queue a receipt bound to that Resident, collection, capture and image. Use one image with no supplemental or follow-up evidence. Keep the existing queued reviews outside this test.
+3. Use the existing one-shot workflow with the reviewed commit SHA, authorized tag and synthetic capture UUID. Set `WATCHTOWER_STAGING_SECONDARY_REVIEW_PROVIDER=gemini` and `WATCHTOWER_GEMINI_FREE_TIER_CONFIRMED=true` only for the approved run. The workflow binds `STAGING_GEMINI_API_KEY` to the runner as `GEMINI_API_KEY`. When the provider setting is unset, the workflow selects Anthropic.
+4. Verify one attempt, the model and request identifier, token usage when present, the active evidence revision, decision, lease release and test Resident notification. An illustration may correctly yield a review exception after a successful provider response. A quota failure ends the attempt without requeue or paid fallback. Close the execution gate and remove the temporary provider and Free Tier settings after verification.
+
 ## Changed files
 
 - App and API `scanner.html`, `resident-scanner.js`, `resident.html`, `resident-home.js`, `resident-activity.js`, `operator-terminal.js`, `api/scan.js`, `api/resident.js`, `api/marketplace.js`.
