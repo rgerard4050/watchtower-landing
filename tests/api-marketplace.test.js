@@ -411,3 +411,30 @@ test('the recovery release packages seven handlers including private commercial 
   assert.equal(fs.existsSync(path.join(repositoryRoot, 'api/compass.py')), true);
   for (const file of requiredExclusions) assert.equal(deployable.includes(file), false, file);
 });
+
+test('private recovery preparation uses authenticated actor, validates commands and maps stale versions', async () => {
+  const itemId='00000000-0000-4000-8000-000000000011';
+  const requestId='00000000-0000-4000-8000-000000000012';
+  const body={action:'record_recovery_plan',itemId,requestId,expectedVersion:3,pathway:'hold',buyerProspect:'Fixture',evidenceNeeded:'Label',commercialNotes:'Unverified',nextAction:' Obtain quote ',operatorId:'spoofed'};
+  const resource='valuation',headers={authorization:'Bearer operator-token'};
+  const calls=installOperatorFetch({request_id:requestId});
+  assert.equal((await invoke({resource,body})).statusCode,401);
+  assert.equal(calls.length,0);
+  assert.equal((await invoke({resource,headers,body:{...body,pathway:'publish'}})).statusCode,422);
+  assert.equal(calls.length,2);
+  calls.length=0;
+  const result=await invoke({resource,headers,body});
+  assert.equal(result.statusCode,200);
+  assert.equal(result.headers['cache-control'],'no-store');
+  assert.match(calls[2].url,/operator_record_asset_recovery_plan$/);
+  assert.deepEqual(JSON.parse(calls[2].options.body),{p_operator_id:'operator-1',p_item_id:itemId,p_request_id:requestId,p_expected_version:3,p_pathway:'hold',p_buyer_prospect:'Fixture',p_evidence_needed:'Label',p_commercial_notes:'Unverified',p_next_action:'Obtain quote'});
+  const reads=installOperatorFetch([{request_id:requestId}]);
+  const history=await invoke({resource,headers,body:{action:'read_recovery_plans',itemId}});
+  assert.equal(history.statusCode,200);
+  assert.equal(history.body.plans[0].request_id,requestId);
+  assert.match(reads[2].url,/operator_read_asset_recovery_plans$/);
+  installOperatorFetch({code:'40001',message:'Collection changed.'},400);
+  assert.equal((await invoke({resource,headers,body})).statusCode,409);
+  global.fetch=async url=>String(url).endsWith('/user')?response(200,{id:'resident-1'}):response(200,[]);
+  assert.equal((await invoke({resource,headers,body})).statusCode,403);
+});

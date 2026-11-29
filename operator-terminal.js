@@ -231,6 +231,90 @@
     }
   }
 
+  function recoveryPreparation(root, detail, itemId, active) {
+    const section = label(root, 'section', '');
+    label(section, 'h3', 'Private recovery preparation');
+    label(section, 'p', 'Plan the next commercial action without authorizing a valuation, collection staging, pickup or payment.');
+    const history = label(section, 'div', '');
+    const feedback = label(section, 'p', '');
+    feedback.setAttribute('role', 'status');
+    const form = label(section, 'form', '');
+    const pathway = label(label(form, 'label', 'Recovery pathway '), 'select', '');
+    const pathways = {hold:'Hold for review',whole_asset_resale:'Whole asset resale',parts_recovery:'Parts recovery',material_recycling:'Material recycling',specialist_review:'Specialist review'};
+    for (const [value,caption] of Object.entries(pathways)) pathway.add(new Option(caption,value));
+    const controls = {};
+    for (const [key,caption,max] of [
+      ['buyerProspect','Buyer prospects',500],['evidenceNeeded','Outstanding evidence',2000],
+      ['commercialNotes','Commercial assumptions (unverified)',2000],['nextAction','Next action',1000],
+    ]) {
+      const field = label(label(form,'label',caption+' '),'textarea','');
+      field.maxLength = max; field.rows = 3; field.required = key === 'nextAction'; controls[key] = field;
+    }
+    const identity = detail.assessment?.identification || {};
+    controls.evidenceNeeded.value = (identity.evidenceRequired || []).map(value=>value.replaceAll('_',' ')).join(', ').slice(0,2000);
+    if (identity.safetyHold) pathway.value = 'specialist_review';
+    const save = label(form,'button','Save private recovery plan'); save.type='submit'; save.disabled=true;
+    const refresh = label(section,'button','Reload recovery history'); refresh.type='button';
+    let pending = null, busy = false, loaded = false, generation = 0;
+    function showHistory(plans) {
+      history.replaceChildren();
+      if (!plans.length) label(history,'p','No private recovery plans recorded.');
+      for (const plan of plans) {
+        const row = label(history,'article','');
+        label(row,'h4',pathways[plan.pathway] || 'Recorded recovery plan');
+        label(row,'p',new Date(plan.created_at).toLocaleString()+' | Collection version '+plan.collection_version);
+        for (const [caption,value] of [['Buyer prospects',plan.buyer_prospect],['Outstanding evidence',plan.evidence_needed],['Commercial assumptions',plan.commercial_notes],['Next action',plan.next_action]]) {
+          if(value) label(row,'p',caption+': '+value);
+        }
+      }
+    }
+    async function load() {
+      if(busy || active!==revision)return;
+      busy=true; save.disabled=refresh.disabled=true;
+      try {
+        const data = await request('read_recovery_plans',{itemId},'valuation');
+        if(active!==revision)return;
+        if(!Array.isArray(data.plans))throw new Error('Recovery history unavailable.');
+        showHistory(data.plans); loaded=true;
+        feedback.textContent='Private history loaded.';
+      } catch(error) {
+        if(active===revision){loaded=false; feedback.textContent=error.message;}
+      } finally {
+        busy=false; refresh.disabled=false;
+        save.disabled=!loaded || !Number.isSafeInteger(detail.expectedVersion);
+      }
+    }
+    refresh.addEventListener('click',()=>void load());
+    form.addEventListener('input',()=>{generation++;pending=null;feedback.textContent='';});
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(busy || !loaded || save.disabled || active!==revision || !controls.nextAction.value.trim())return;
+      const submitted=generation;
+      pending ??= {itemId,requestId:crypto.randomUUID(),expectedVersion:detail.expectedVersion,pathway:pathway.value,
+        ...Object.fromEntries(Object.entries(controls).map(([key,field])=>[key,field.value.trim()]))};
+      busy=true; save.disabled=refresh.disabled=true;
+      for(const field of [pathway,...Object.values(controls)])field.disabled=true;
+      try {
+        const result=await request('record_recovery_plan',pending,'valuation');
+        if(active!==revision || submitted!==generation)return;
+        if(!result.plan || result.plan.request_id!==pending.requestId)throw new Error('Recovery plan storage was not confirmed.');
+        pending=null;
+        controls.nextAction.value='';
+        const data=await request('read_recovery_plans',{itemId},'valuation');
+        if(active!==revision)return;
+        if(!Array.isArray(data.plans))throw new Error('Plan recorded; reload history to verify.');
+        showHistory(data.plans);
+        feedback.textContent='Private recovery plan recorded. No offer, pickup or payment authorized.';
+      } catch(error) {
+        if(active===revision)feedback.textContent=error.message;
+      } finally {
+        busy=false; save.disabled=refresh.disabled=false;
+        for(const field of [pathway,...Object.values(controls)])field.disabled=false;
+      }
+    });
+    void load();
+  }
+
   async function showValuation(itemId) {
     const active = ++revision;
     clearPanel();
@@ -263,6 +347,7 @@
           finally { download.disabled = false; }
         });
       }
+      if (Number.isSafeInteger(detail.expectedVersion)) recoveryPreparation(panel, detail, itemId, active);
       const offer = detail.offer;
       if (!offer) {
         label(panel, 'p', 'This asset needs documented quotation, grade, weight and recovery costs.');

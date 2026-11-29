@@ -482,6 +482,29 @@ async function valuationRpc(name, args) {
 }
 
 async function handleValuation(body, user) {
+  if (['read_recovery_plans','record_recovery_plan'].includes(body.action)) {
+    if (typeof body.itemId !== 'string' || !uuid.test(body.itemId)) {
+      throw new HttpError(422, 'INVALID_RECOVERY_PLAN', 'Choose a saved asset.');
+    }
+    const params = { p_operator_id: user.id, p_item_id: body.itemId };
+    if (body.action === 'read_recovery_plans') {
+      return { plans: await valuationRpc('operator_read_asset_recovery_plans', params) };
+    }
+    const limits = { buyerProspect:500, evidenceNeeded:2000, commercialNotes:2000, nextAction:1000 };
+    if (typeof body.requestId !== 'string' || !uuid.test(body.requestId)
+      || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion < 0
+      || !['whole_asset_resale','parts_recovery','material_recycling','specialist_review','hold'].includes(body.pathway)
+      || Object.entries(limits).some(([key,max]) => typeof body[key] !== 'string' || body[key].length > max)
+      || !body.nextAction.trim()) {
+      throw new HttpError(422, 'INVALID_RECOVERY_PLAN', 'Choose a recovery pathway and next action.');
+    }
+    return { plan: await valuationRpc('operator_record_asset_recovery_plan', {
+      ...params, p_request_id: body.requestId, p_expected_version: body.expectedVersion,
+      p_pathway: body.pathway, p_buyer_prospect: body.buyerProspect.trim(),
+      p_evidence_needed: body.evidenceNeeded.trim(), p_commercial_notes: body.commercialNotes.trim(),
+      p_next_action: body.nextAction.trim(),
+    }) };
+  }
   if (body.action === 'catalog_sources') {
     const states = await readRecoveryRows('buyer_public_catalog_state?select=source_id,status,observed_at,content_hash,approval_reference,buyer_public_catalog_snapshots(effective_on)');
     return { sources: Object.entries(sources).map(([id, source]) => {

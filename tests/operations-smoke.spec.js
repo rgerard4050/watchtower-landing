@@ -167,6 +167,7 @@ test('Operator Valuation previews the approved amount and retries with the same 
       offer: { approvalId: 'approved-1', pricePerLb: 2, nonPayablePercent: 25, grade: 'Copper pipe', weightHighLb: 100,
         sourceName: 'Test Buyer', recoveryCostUsd: 10, residentHighUsd: 45, expiresAt: '2026-11-28T00:00:00Z' },
     } });
+    if (body.action === 'read_recovery_plans') return route.fulfill({json:{plans:[]}});
     apply.push(body);
     if (apply.length === 1) return route.fulfill({ status: 503, json: { error: 'Temporary network failure.' } });
     return route.fulfill({ json: { recorded: {} } });
@@ -303,4 +304,45 @@ test('Purchasing imports inactive supplier candidates with preview invalidation'
   expect(actions.map(a=>a.action)).toEqual(['preview_quote_import','preview_quote_import','record_quote_import']);
   expect(actions[2].batch).toEqual(actions[1].batch);
   expect(actions[2].fingerprint).toBe('fixture-fingerprint');
+});
+
+test('private recovery plan saves, retries the same request and reloads without authorizing money', async ({page})=>{
+  await installOperatorSandbox(page);
+  const plans=[], attempts=[];
+  await page.route('**/api/marketplace?resource=valuation',async route=>{
+    const body=route.request().postDataJSON();
+    if(body.action==='list')return route.fulfill({json:{items:[{id:'asset-plan',summary:'Recovery fixture'}]}});
+    if(body.action==='preview_revaluation')return route.fulfill({json:{summary:'Recovery fixture',expectedVersion:3,available:true,allowedMaterials:['circuit_board'],assessment:{identification:{evidenceRequired:['manufacturer_label']}}}});
+    if(body.action==='read_recovery_plans')return route.fulfill({json:{plans}});
+    if(body.action==='record_recovery_plan'){
+      attempts.push(body);
+      if(attempts.length===1)return route.fulfill({status:503,json:{error:'Temporary storage error.'}});
+      const plan={request_id:body.requestId,collection_version:3,pathway:body.pathway,buyer_prospect:body.buyerProspect,evidence_needed:body.evidenceNeeded,commercial_notes:body.commercialNotes,next_action:body.nextAction,created_at:'2026-11-29T00:00:00Z'};
+      plans.unshift(plan);
+      return route.fulfill({json:{plan}});
+    }
+    throw Error('Unexpected financial or recovery action '+body.action);
+  });
+  async function openAsset(){
+    await page.getByRole('button',{name:'Valuation',exact:true}).click();
+    await page.getByRole('button',{name:'Recovery fixture'}).click();
+    await expect(page.getByText('Private history loaded.')).toBeVisible();
+  }
+  await page.goto('/terminal.html');
+  await openAsset();
+  await expect(page.getByLabel('Outstanding evidence')).toHaveValue('manufacturer label');
+  await page.getByLabel('Recovery pathway').selectOption('parts_recovery');
+  await page.getByLabel('Buyer prospects').fill('Fixture buyer');
+  await page.getByLabel('Next action',{exact:true}).fill('Request grade and price');
+  const save=page.getByRole('button',{name:'Save private recovery plan'});
+  await save.click();
+  await expect(page.getByText('Temporary storage error.')).toBeVisible();
+  await save.click();
+  await expect(page.getByText('Private recovery plan recorded. No offer, pickup or payment authorized.')).toBeVisible();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  await page.reload();
+  await openAsset();
+  await expect(page.getByText('Next action: Request grade and price')).toBeVisible();
+  expect(plans).toHaveLength(1);
 });
