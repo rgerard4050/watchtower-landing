@@ -266,3 +266,41 @@ test('Operator Valuation exposes manual quotation for compatible electronic part
   await expect(page.getByRole('button', { name: 'Preview valuation' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Valuation blocked' })).toHaveCount(0);
 });
+test('Purchasing imports inactive supplier candidates with preview invalidation', async ({ page }) => {
+  await installOperatorSandbox(page);
+  const actions = [];
+  await page.route('**/api/marketplace?resource=valuation', async route => {
+    const body = route.request().postDataJSON();
+    expect(route.request().headers().authorization).toBe('Bearer operator-token');
+    if (body.action === 'catalog_sources') return route.fulfill({json:{sources:[
+      {id:'cmc-orlando',facility:'Apopka, FL',url:'https://www.cmcrecycling.com/locations/orlando',status:'permission_pending',enabled:false}
+    ]}});
+    actions.push(body);
+    if(body.action === 'preview_quote_import') return route.fulfill({json:{batch:{
+      fingerprint:'fixture-fingerprint', candidates:[{buyerName:'Fixture Buyer',tradeGrade:'Copper',pricePerLb:3.25,active:false,verified:false}]
+    }}});
+    if(body.action === 'record_quote_import') return route.fulfill({json:{recorded:{candidateCount:1}}});
+    throw Error('Unexpected action '+body.action);
+  });
+  await page.goto('/terminal.html');
+  await page.getByRole('button',{name:'Purchasing',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'CMC Recycling - Apopka, FL'})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Open buyer website'})).toHaveAttribute('href','https://www.cmcrecycling.com/locations/orlando');
+  await expect(page.getByRole('button',{name:'Refresh public catalog'})).toHaveCount(0);
+  await page.getByText('Import documented supplier pricing',{exact:true}).click();
+  await page.getByLabel('Intake channel').selectOption('spreadsheet');
+  await page.getByLabel('Supplier document reference').fill('Fixture quotation');
+  await page.getByLabel('Supplier authorization reference').fill('Fixture permission');
+  await page.getByLabel('Paste CSV including header').fill('fixture CSV');
+  await page.getByRole('button',{name:'Preview quotation import'}).click();
+  await expect(page.getByText('Fixture Buyer | Copper | 3.25 USD/lb | Inactive')).toBeVisible();
+  expect(actions).toHaveLength(1);
+  await page.getByLabel('Supplier document reference').fill('Updated fixture quotation');
+  await expect(page.getByRole('button',{name:'Record inactive quotations'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Preview quotation import'}).click();
+  await page.getByRole('button',{name:'Record inactive quotations'}).click();
+  await expect(page.getByText('Inactive quotation candidates recorded. Verified valuation is a separate step.')).toBeVisible();
+  expect(actions.map(a=>a.action)).toEqual(['preview_quote_import','preview_quote_import','record_quote_import']);
+  expect(actions[2].batch).toEqual(actions[1].batch);
+  expect(actions[2].fingerprint).toBe('fixture-fingerprint');
+});

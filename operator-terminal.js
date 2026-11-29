@@ -324,6 +324,107 @@
     }
   }
 
+  const buyerNames = Object.freeze({
+    'cmc-orlando': 'CMC Recycling', 'cmc-jacksonville': 'CMC Recycling',
+    'cmc-gainesville': 'CMC Recycling', rockaway: 'Rockaway Recycling', boardsort: 'Boardsort',
+  });
+  const buyerStatusHelp = Object.freeze({
+    permission_pending: 'Automated collection requires documented source permission. Contact the buyer for a quotation.',
+    adapter_pending: 'Automated import is not available. Obtain a documented quotation.',
+    stale: 'Reference prices have expired. Refresh before using them.',
+    awaiting_refresh: 'Permission is configured. Refresh to retrieve the catalog.',
+    available: 'Published reference only. A verified quotation is required for acquisition.',
+    quote_required: 'Contact the buyer for current pricing.',
+    unavailable: 'Source unavailable. Contact the buyer directly.',
+    layout_changed: 'Catalog format requires review before prices can be used.',
+  });
+  function quoteImportForm(root, active) {
+    const form = label(root, 'form', '');
+    label(form, 'h3', 'Import supplier quotations');
+    label(form, 'p', 'Imports remain inactive candidates. They do not authorize offers, staging or payments.');
+    const channel = label(label(form, 'label', 'Intake channel '), 'select', '');
+    channel.add(new Option('Single quotation', 'manual_quote'));
+    channel.add(new Option('Spreadsheet CSV', 'spreadsheet'));
+    channel.add(new Option('Supplier report CSV', 'scheduled_report'));
+    function field(parent, caption, name, type = 'text') {
+      const input = label(label(parent, 'label', caption + ' '), 'input', '');
+      input.name = name; input.type = type; input.required = true;
+      if (type === 'number') { input.min = '0'; input.step = 'any'; }
+      if (type === 'text') input.maxLength = 500;
+      return input;
+    }
+    const source = field(form, 'Supplier document reference', 'sourceReference');
+    const permission = field(form, 'Supplier authorization reference', 'authorizationReference');
+    const manual = label(form, 'fieldset', '');
+    label(manual, 'legend', 'Quotation details');
+    const fields = [
+      ['rateId','Quotation line ID'], ['buyerId','Buyer reference ID'], ['buyerName','Buyer name'],
+      ['facility','Facility'], ['materialId','Material ID'], ['tradeGrade','Trade grade'],
+      ['evidenceReference','Price evidence reference'], ['pricePerLb','USD per pound','number'],
+      ['minWeightLb','Minimum payable pounds','number'], ['maxWeightLb','Maximum payable pounds','number'],
+      ['effectiveAt','Effective time','datetime-local'], ['expiresAt','Expiration time','datetime-local'],
+    ];
+    for (const [name, caption, type] of fields) field(manual, caption, name, type);
+    const csvBox = label(form, 'fieldset', '');
+    label(csvBox, 'legend', 'Supplier CSV');
+    const csv = label(label(csvBox, 'label', 'Paste CSV including header '), 'textarea', '');
+    csv.required = true; csv.maxLength = 200000; csv.rows = 6;
+    label(csvBox, 'p', 'Required columns: rateId,buyerId,buyerName,facility,materialId,tradeGrade,evidenceReference,currency,unit,pricePerLb,minWeightLb,maxWeightLb,effectiveAt,expiresAt');
+    label(csvBox, 'p', 'Use USD, lb and ISO timestamps with timezone. Maximum 200 rows.');
+    const submit = label(form, 'button', 'Preview quotation import');
+    submit.type = 'submit';
+    const feedback = label(form, 'p', ''); feedback.setAttribute('role', 'status');
+    const results = label(form, 'div', '');
+    let pending = null, edits = 0;
+    function reset() {
+      edits += 1; pending = null; results.replaceChildren();
+      feedback.textContent = ''; submit.textContent = 'Preview quotation import';
+      const single = channel.value === 'manual_quote';
+      manual.hidden = manual.disabled = !single; csvBox.hidden = csvBox.disabled = single;
+    }
+    form.addEventListener('input', reset);
+    form.addEventListener('change', reset);
+    reset();
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (submit.disabled || active !== revision) return;
+      const generation = edits;
+      submit.disabled = true;
+      try {
+        if (!pending) {
+          const batch = { sourceKind: channel.value, sourceReference: source.value.trim(), authorizationReference: permission.value.trim() };
+          if (channel.value === 'manual_quote') {
+            const row = { currency: 'USD', unit: 'lb' };
+            for (const [name,,type] of fields) {
+              const value = form.elements.namedItem(name).value;
+              row[name] = type === 'number' ? Number(value) : type === 'datetime-local' ? new Date(value).toISOString() : value.trim();
+            }
+            batch.rows = [row];
+          } else batch.csv = csv.value;
+          const response = await request('preview_quote_import', { batch }, 'valuation');
+          if (active !== revision || generation !== edits) return;
+          const preview = response.batch;
+          if (!preview?.fingerprint || !Array.isArray(preview.candidates) || !preview.candidates.length ||
+            preview.candidates.some(row => row.verified !== false || row.active !== false)) throw new Error('Quotation preview was not returned as inactive candidates.');
+          pending = { batch, fingerprint: preview.fingerprint };
+          results.replaceChildren();
+          for (const row of preview.candidates) label(results, 'p', row.buyerName + ' | ' + row.tradeGrade + ' | ' + String(row.pricePerLb) + ' USD/lb | Inactive');
+          feedback.textContent = 'Review the candidate prices before recording. No Resident offer is authorized.';
+          submit.textContent = 'Record inactive quotations';
+        } else {
+          const response = await request('record_quote_import', pending, 'valuation');
+          if (active !== revision || generation !== edits) return;
+          if (!response.recorded) throw new Error('Quotation storage was not confirmed.');
+          pending = null; results.replaceChildren();
+          feedback.textContent = 'Inactive quotation candidates recorded. Verified valuation is a separate step.';
+          submit.textContent = 'Preview quotation import';
+        }
+      } catch (error) {
+        if (active === revision && generation === edits) feedback.textContent = error.message;
+      } finally { submit.disabled = false; }
+    });
+  }
+
   async function showCatalog(source, active) {
     try {
       const response = await request('catalog_history', { sourceId: source.id }, 'valuation');
@@ -459,10 +560,26 @@
         if (active !== revision) return;
         status.textContent = '';
         label(panel, 'h2', 'Private purchasing references');
+        label(panel, 'p', 'Published prices are not binding quotations.');
+        const back = label(panel, 'button', 'Back to asset valuation');
+        back.addEventListener('click', () => void show('valuation'));
+        const importDetails = label(panel, 'details', '');
+        label(importDetails, 'summary', 'Import documented supplier pricing');
+        quoteImportForm(importDetails, active);
         for (const source of data.sources) {
           const row = label(panel, 'article', '');
-          label(row, 'h3', source.facility);
+          label(row, 'h3', (buyerNames[source.id] || 'Buyer') + ' - ' + source.facility);
+          if (source.url) {
+            try {
+              const url = new URL(source.url);
+              if (url.protocol === 'https:') {
+                const link = label(row, 'a', 'Open buyer website');
+                link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer';
+              }
+            } catch { /* Invalid source URL. */ }
+          }
           label(row, 'p', `${source.status.replaceAll('_', ' ')}${source.effectiveOn ? ` · published ${source.effectiveOn}` : ''}`);
+          if (Object.hasOwn(buyerStatusHelp, source.status)) label(row, 'p', buyerStatusHelp[source.status]);
           if (source.observedAt) {
             label(row, 'p', `Last checked ${new Date(source.observedAt).toLocaleString()}`);
             label(row, 'button', 'Catalog history').addEventListener('click', () => void showCatalog(source, ++revision));
