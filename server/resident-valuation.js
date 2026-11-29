@@ -16,6 +16,16 @@ function matchingMaterials(asset) {
     if (subject?.family === 'metal') return [subject.id];
     return (asset.materialCatalogIds || []).filter((id) => getMaterial(id)?.family === 'metal');
   }
+  // Recover specific legacy object classifications without valuing constituent metals
+  // as the whole assembly. All existing quote and safety gates still apply.
+  if (asset.acquisitionCategory === 'electronics' && asset.assemblyState === 'component'
+    && asset.evidenceOrigin === 'camera_scene' && asset.handlingStatus === 'ordinary_component') {
+    const name = (asset.objectName || '').trim();
+    if (/^(?:printed )?circuit board assembly$/i.test(name) && !subject) return ['circuit_board'];
+    if (/^(?:dvd(?:±r\/rw)?(?: writer)?|cd) drive$/i.test(name) && !subject) return ['electronics_parts'];
+    if (/^heat pipe thermal management component assembly$/i.test(name)
+      && subject?.id === 'copper_scrap') return ['electronics_parts'];
+  }
   if (asset.acquisitionCategory === 'electronics' && subject?.family === 'electronics'
     && (asset.assemblyState !== 'complete_product' || ['electronics_device', 'hard_drive'].includes(subject.id))) return [subject.id];
   if (asset.acquisitionCategory === 'industrial_component' && ['electric_motor', 'radiator'].includes(subject?.id)) return [subject.id];

@@ -243,6 +243,17 @@
       appendPhoto(panel, detail.photo, 'Saved material evidence');
       appendPhoto(panel, detail.additionalPhoto, 'Additional material evidence');
       if (detail.assessment) {
+        const assessment = detail.assessment;
+        const identity = assessment.identification || {};
+        const report = label(panel, 'section', '');
+        label(report, 'h3', 'Asset assessment');
+        label(report, 'p', [identity.manufacturer, identity.modelNumber, identity.objectName].filter(Boolean).join(' / ') || 'Identity requires confirmation.');
+        if (identity.visibleCondition) label(report, 'p', identity.visibleCondition);
+        if (identity.completeness) label(report, 'p', identity.completeness);
+        if (identity.safetyHold) label(report, 'p', 'Safety hold: specialist handling review required.');
+        for (const evidence of identity.evidenceRequired || []) label(report, 'p', 'Evidence needed: ' + evidence.replaceAll('_', ' '));
+        if (assessment.recommendation) label(report, 'p', assessment.recommendation);
+        if (!assessment.pricing) label(report, 'p', 'Pricing pending: a documented quotation, grade and verified weight are required.');
         const download = label(panel, 'button', 'Download asset assessment');
         download.type = 'button';
         download.addEventListener('click', async () => {
@@ -255,7 +266,24 @@
       const offer = detail.offer;
       if (!offer) {
         label(panel, 'p', 'This asset needs documented quotation, grade, weight and recovery costs.');
-        if (detail.available && detail.allowedMaterials?.length) manualQuoteForm(panel, detail, itemId, active);
+        if (detail.available && detail.allowedMaterials?.length) {
+          manualQuoteForm(panel, detail, itemId, active);
+        } else {
+          const guidance = label(panel, 'section', '');
+          label(guidance, 'h3', 'Valuation blocked');
+          if (!detail.available) {
+            label(guidance, 'p', 'This record is not eligible for saved-asset revaluation. Review its collection status and evidence before continuing.');
+          } else {
+            label(guidance, 'p', 'No compatible pricing category is available for this identification. Confirm the complete asset classification before pricing; do not use a component metal price for a mixed assembly.');
+          }
+          label(guidance, 'p', 'The asset remains saved. No estimate, bounty or payment has been authorized.');
+          const queue = label(guidance, 'button', 'Open operator review queue');
+          queue.type = 'button';
+          queue.addEventListener('click', () => void show('queue'));
+        }
+        const purchasing = label(panel, 'button', 'Open buyer pricing');
+        purchasing.type = 'button';
+        purchasing.addEventListener('click', () => void show('purchasing'));
       }
       else {
         label(panel, 'p', `${offer.sourceName} · ${offer.grade} · ${offer.weightHighLb} lb`);

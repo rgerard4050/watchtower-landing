@@ -222,3 +222,47 @@ test('Operator Purchasing shows private catalog history and unavailable source s
   await page.getByRole('button', { name: 'View observed catalog' }).click();
   await expect(page.getByText('Copper · Fixture Grade · 4.55/LB')).toBeVisible();
 });
+
+test('Operator Valuation shows assessment and a recovery route for blocked pricing', async ({ page }) => {
+  await installOperatorSandbox(page);
+  await page.route('**/api/marketplace?resource=valuation', async (route) => {
+    const { action } = route.request().postDataJSON();
+    if (action === 'list') return route.fulfill({ json: { items: [{ id: 'blocked-fixture', summary: 'Mixed assembly fixture' }] } });
+    if (action === 'preview_revaluation') return route.fulfill({ json: {
+      summary: 'Mixed assembly fixture', available: true, allowedMaterials: [], offer: null,
+      assessment: { identification: { objectName: 'Mixed assembly', visibleCondition: 'Visible fixture wear.' },
+        recommendation: 'Review intact assembly.' },
+    } });
+    throw new Error('Unexpected valuation action: ' + action);
+  });
+  await page.goto('/terminal.html');
+  await page.getByRole('button', { name: 'Valuation', exact: true }).click();
+  await page.getByRole('button', { name: 'Mixed assembly fixture' }).click();
+  await expect(page.getByRole('heading', { name: 'Asset assessment' })).toBeVisible();
+  await expect(page.getByText('Visible fixture wear.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Valuation blocked' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Preview valuation' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open buyer pricing' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open operator review queue' }).click();
+  await expect(page.getByRole('heading', { name: 'Private collections awaiting review' })).toBeVisible();
+});
+
+test('Operator Valuation exposes manual quotation for compatible electronic parts', async ({ page }) => {
+  await installOperatorSandbox(page);
+  await page.route('**/api/marketplace?resource=valuation', async (route) => {
+    const { action } = route.request().postDataJSON();
+    if (action === 'list') return route.fulfill({ json: { items: [{ id: 'parts-fixture', summary: 'Electronic parts fixture' }] } });
+    if (action === 'preview_revaluation') return route.fulfill({ json: {
+      summary: 'Electronic parts fixture', available: true, allowedMaterials: ['electronics_parts'], offer: null,
+      assessment: { identification: { objectName: 'Optical drive' }, recommendation: 'Verify buyer acceptance.' },
+    } });
+    throw new Error('Unexpected valuation action: ' + action);
+  });
+  await page.goto('/terminal.html');
+  await page.getByRole('button', { name: 'Valuation', exact: true }).click();
+  await page.getByRole('button', { name: 'Electronic parts fixture' }).click();
+  await expect(page.getByRole('heading', { name: 'Record a verified quotation' })).toBeVisible();
+  await expect(page.locator('select[name="materialId"]')).toHaveValue('electronics_parts');
+  await expect(page.getByRole('button', { name: 'Preview valuation' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Valuation blocked' })).toHaveCount(0);
+});

@@ -307,3 +307,24 @@ test('ordinary solder or unknown chemistry does not exclude a printed circuit bo
   const household = parseIdentification({ ...board, object_name: 'Kitchen chair', acquisition_category: 'general_goods' });
   assert.equal(household.acquisition.inventoryAllowed, false);
 });
+
+test('legacy electronic assemblies use a whole-object quote category, never constituent copper prices', () => {
+  const { matchingMaterials } = require('../server/resident-valuation');
+  const base = { acquisition: { inventoryAllowed: true }, acquisitionCategory: 'electronics',
+    assemblyState: 'component', evidenceOrigin: 'camera_scene', handlingStatus: 'ordinary_component', safetyHold: false };
+  const fixtures = [
+    ['Circuit Board Assembly', null, 'circuit_board'],
+    ['Printed circuit board assembly', null, 'circuit_board'],
+    ['DVD±R/RW Writer Drive', null, 'electronics_parts'],
+    ['Heat pipe thermal management component assembly', 'copper_scrap', 'electronics_parts'],
+  ];
+  for (const [objectName, pricingMaterialId, expected] of fixtures) {
+    const asset = { ...base, objectName, pricingMaterialId };
+    assert.deepEqual(matchingMaterials(asset), [expected]);
+    assert.deepEqual(matchingMaterials({ ...asset, safetyHold: true }), []);
+    assert.deepEqual(matchingMaterials({ ...asset, evidenceOrigin: 'screen_or_print' }), []);
+    assert.deepEqual(matchingMaterials({ ...asset, handlingStatus: 'damaged_or_leaking' }), []);
+    assert.deepEqual(matchingMaterials({ ...asset, acquisition: { inventoryAllowed: false } }), []);
+  }
+  assert.deepEqual(matchingMaterials({ ...base, objectName: 'Unknown copper assembly', pricingMaterialId: 'copper_scrap' }), []);
+});
