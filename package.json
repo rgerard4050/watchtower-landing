@@ -1,53 +1,67 @@
 {
-  "name": "watchtower-landing",
-  "version": "1.0.0",
-  "description": "Watchtower is a public-facing recycling network that connects residents, businesses, operators, and dispatch into one simple experience.",
-  "main": "operator-auth.js",
-  "directories": {
-    "doc": "docs"
-  },
-  "scripts": {
-    "dev": "node tests/static-server.js",
-    "test": "npm run test:commercial-intelligence && npm run test:business-inquiry && npm run test:api-marketplace && npm run test:api-resident && npm run test:api-driver && npm run test:scanner-checkpoint && npm run test:driver-map && npm run test:seo",
-    "test:commercial-intelligence": "node --test tests/commercial-intelligence.test.js",
-    "test:business-inquiry": "node --test tests/business-inquiry.test.js",
-    "test:api-resident": "node --test --test-isolation=none tests/resident-collection-api.test.js tests/scan-api.test.js",
-    "test:api-marketplace": "node --test --test-isolation=none tests/api-marketplace.test.js",
-    "test:api-driver": "node --test --test-isolation=none tests/driver-api.test.js",
-    "test:home": "playwright test tests/home-page.spec.js",
-    "test:seo": "playwright test tests/seo-acceptance.spec.js --project=desktop",
-    "test:scanner-checkpoint": "playwright test tests/canonical-scanner.spec.js",
-    "test:driver-map": "playwright test tests/driver-map.spec.js",
-    "test:scanner-checkpoint:headed": "playwright test tests/canonical-scanner.spec.js --headed"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/rgerard4050/watchtower-landing.git"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/rgerard4050/watchtower-landing/issues"
-  },
-  "homepage": "https://github.com/rgerard4050/watchtower-landing#readme",
-  "dependencies": {
-    "cheerio": "1.2.0",
-    "leaflet": "^1.9.4",
-    "lucide-react": "^1.29.0",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "react-leaflet": "^5.0.0",
-    "stripe": "^22.3.2"
-  },
-  "devDependencies": {
-    "@playwright/test": "1.62.1",
-    "@tailwindcss/postcss": "^4.3.3",
-    "@vitejs/plugin-react": "^6.0.5",
-    "autoprefixer": "^10.5.4",
-    "postcss": "^8.5.26",
-    "tailwindcss": "^4.3.3",
-    "vite": "^8.2.1"
-  }
+    "name":  "watchtower-landing",
+    "version":  "1.0.0",
+    "description":  "Watchtower is a public-facing recycling network that connects residents, businesses, operators, and dispatch into one simple experience.",
+    "main":  "operator-auth.js",
+    "directories":  {
+                        "doc":  "docs"
+                    },
+    "scripts":  {
+                    "dev":  "node tests/static-server.js",
+                    "test":  "npm run test:commercial-intelligence \u0026\u0026 npm run test:business-inquiry \u0026\u0026 npm run test:api-marketplace \u0026\u0026 npm run test:api-resident \u0026\u0026 npm run test:api-driver \u0026\u0026 npm run test:scanner-checkpoint \u0026\u0026 npm run test:driver-map \u0026\u0026 npm run test:seo \u0026\u0026 npm run test:agent-hub",
+                    "test:commercial-intelligence":  "node --test tests/commercial-intelligence.test.js",
+                    "test:business-inquiry":  "node --test tests/business-inquiry.test.js",
+                    "test:api-resident":  "node --test --test-isolation=none tests/resident-collection-api.test.js tests/scan-api.test.js",
+                    "test:api-marketplace":  "node --test --test-isolation=none tests/api-marketplace.test.js",
+                    "test:api-driver":  "node --test --test-isolation=none tests/driver-api.test.js",
+                    "test:home":  "playwright test tests/home-page.spec.js",
+                    "test:seo":  "playwright test tests/seo-acceptance.spec.js --project=desktop",
+                    "test:scanner-checkpoint":  "playwright test tests/canonical-scanner.spec.js",
+                    "test:driver-map":  "playwright test tests/driver-map.spec.js",
+                    "test:scanner-checkpoint:headed":  "playwright test tests/canonical-scanner.spec.js --headed",
+                    "test:agent-hub":  "node --test --test-isolation=none tests/agent-hub.test.js"
+                },
+    "repository":  {
+                       "type":  "git",
+                       "url":  "git+https://github.com/rgerard4050/watchtower-landing.git"
+                   },
+    "keywords":  [
+
+                 ],
+    "author":  "",
+    "license":  "ISC",
+    "type":  "commonjs",
+    "bugs":  {
+                 "url":  "https://github.com/rgerard4050/watchtower-landing/issues"
+             },
+    "homepage":  "https://github.com/rgerard4050/watchtower-landing#readme",
+    "dependencies":  {
+                         "cheerio":  "1.2.0",
+                         "leaflet":  "^1.9.4",
+                         "lucide-react":  "^1.29.0",
+                         "react":  "^19.2.8",
+                         "react-dom":  "^19.2.8",
+                         "react-leaflet":  "^5.0.0",
+                         "stripe":  "^22.3.2",
+                         "@coinbase/cdp-sdk":  "^1.55.0",
+                         "@google/genai":  "^2.17.1",
+                         "@x402/core":  "^2.22.0",
+                         "@x402/evm":  "^2.22.0",
+                         "@x402/express":  "^2.22.0",
+                         "@x402/extensions":  "^2.22.0",
+                         "@x402/svm":  "^2.22.0",
+                         "express":  "^5.2.1"
+                     },
+    "devDependencies":  {
+                            "@playwright/test":  "1.62.1",
+                            "@tailwindcss/postcss":  "^4.3.3",
+                            "@vitejs/plugin-react":  "^6.0.5",
+                            "autoprefixer":  "^10.5.4",
+                            "postcss":  "^8.5.26",
+                            "tailwindcss":  "^4.3.3",
+                            "vite":  "^8.2.1"
+                        },
+    "overrides":  {
+                      "axios":  "1.19.0"
+                  }
 }

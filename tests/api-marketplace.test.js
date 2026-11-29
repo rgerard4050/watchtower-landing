@@ -78,6 +78,8 @@ test('all legacy route forms rewrite to the correct marketplace resource', () =>
     '/api/listings.js': '/api/marketplace?resource=listings',
     '/api/offers': '/api/marketplace?resource=offers',
     '/api/offers.js': '/api/marketplace?resource=offers',
+    '/api/generate-listing': '/api/agent-hub?resource=legacy-listing',
+    '/api/generate-listing.js': '/api/agent-hub?resource=legacy-listing',
     '/api/transactions': '/api/marketplace?resource=transactions',
     '/api/transactions.js': '/api/marketplace?resource=transactions',
     '/api/resident-collection': '/api/resident?resource=collection',
@@ -357,7 +359,7 @@ test('stale offer rejection remains 409 with a string error', async () => {
   assert.equal(res.body.code, 'OFFER_NOT_PENDING');
 });
 
-test('the recovery release packages six handlers including private commercial inquiry intake', () => {
+test('the recovery release packages seven handlers including private commercial inquiry intake', () => {
   const ignored = new Set(
     fs.readFileSync(path.join(repositoryRoot, '.vercelignore'), 'utf8')
       .split(/\r?\n/)
@@ -398,6 +400,7 @@ test('the recovery release packages six handlers including private commercial in
     .filter((file) => !ignored.has(file));
 
   assert.deepEqual(deployable.sort(), [
+    'api/agent-hub.js',
     'api/business-inquiry.js',
     'api/driver.js',
     'api/marketplace.js',

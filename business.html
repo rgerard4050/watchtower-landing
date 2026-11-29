@@ -57,7 +57,7 @@ h2{font-family:var(--mono);font-size:13px;color:var(--green);letter-spacing:.1em
 @media (max-width:700px){.pricing-grid{grid-template-columns:1fr;}}
 .tier-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px;display:flex;flex-direction:column;}
 .tier-card.featured{border-color:var(--green);box-shadow:0 0 0 1px var(--green),0 0 24px var(--green-glow);position:relative;}
-.tier-card.featured::before{content:"MOST POPULAR";position:absolute;top:-11px;left:16px;background:var(--green);color:#000;font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.08em;padding:3px 8px;border-radius:5px;}
+.tier-card.featured::before{content:"INVENTORY PILOT";position:absolute;top:-11px;left:16px;background:var(--green);color:#000;font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.08em;padding:3px 8px;border-radius:5px;}
 .tier-name{font-family:var(--mono);font-size:14px;color:#fff;letter-spacing:.05em;text-transform:uppercase;margin-bottom:8px;}
 .tier-price{font-size:26px;font-weight:800;color:var(--green);}
 .tier-price small{font-size:13px;color:var(--muted);font-weight:500;}
@@ -167,22 +167,75 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
   <div id="pitchView">
 
     <section>
-      <h1>Material recovery for <span>Ocala businesses.</span></h1>
-      <p class="lede">Tell us what regularly leaves your property, how much you have, and where it gets held up. Start with a material recovery inquiry.</p>
-      <p class="sub">We review inquiries to determine whether there is a fit. Any rate, pickup, or pilot requires separate confirmation.</p>
-      <p><a class="tier-pick" href="#commercial-inquiry">Request a material recovery review</a></p>
+      <h1>Discover value <span>before disposal.</span></h1>
+      <p class="lede">Watchtower Commercial Asset Intelligence</p>
+      <p class="sub">Ocala Asset Security helps businesses identify,
+      document and evaluate surplus equipment before it becomes waste.</p>
 
       <div class="angle-grid">
-        <div class="angle-card"><div class="t">Recurring materials</div><div class="d">Describe your packaging, metals, or other separated materials and how often they accumulate.</div></div>
-        <div class="angle-card"><div class="t">Equipment changes</div><div class="d">Tell us when replacements or renovations will leave reusable materials behind.</div></div>
-        <div class="angle-card"><div class="t">Site constraints</div><div class="d">Include your property location, approximate volume, storage limits, and timing.</div></div>
+        <div class="angle-card">
+          <div class="t">Asset Identification</div>
+          <div class="d">Photo-based equipment identification and visible condition observations.</div>
+        </div>
+        <div class="angle-card">
+          <div class="t">Market Intelligence</div>
+          <div class="d">Documented pricing evidence where available, with uncertainty clearly identified.</div>
+        </div>
+        <div class="angle-card">
+          <div class="t">Recovery Planning</div>
+          <div class="d">Practical options for reuse, resale and recycling.</div>
+        </div>
+        <div class="angle-card">
+          <div class="t">Commercial Inventory</div>
+          <div class="d">Structured asset records and photographic documentation.</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Commercial Services</h2>
+      <div class="pricing-grid">
+
+        <div class="tier-card">
+          <div class="tier-name">Photo Assessment</div>
+          <div class="tier-price">$149</div>
+          <div class="tier-annual">Up to 3 assets or lots</div>
+          <p>Identification, visible condition and recovery recommendations. Two business days.</p>
+          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Commercial%20Photo%20Assessment" style="display:block;text-align:center;text-decoration:none;">Request Assessment</a>
+        </div>
+
+        <div class="tier-card">
+          <div class="tier-name">Asset Intelligence</div>
+          <div class="tier-price">$350</div>
+          <div class="tier-annual">Up to 10 lots</div>
+          <p>Identification, market research and pricing evidence. Three business days.</p>
+          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Surplus%20Asset%20Intelligence" style="display:block;text-align:center;text-decoration:none;">Request Report</a>
+        </div>
+
+        <div class="tier-card featured">
+          <div class="tier-name">Inventory Pilot</div>
+          <div class="tier-price">$500</div>
+          <div class="tier-annual">Up to 25 asset records</div>
+          <p>Structured inventory, image references and disposition questions. Four business days.</p>
+          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Commercial%20Inventory%20Pilot" style="display:block;text-align:center;text-decoration:none;">Request Pilot</a>
+        </div>
+
       </div>
 
+      <div class="model-box">
+        <span class="model-tag">CLEAR SCOPE. VERIFIED EVIDENCE.</span>
+        <p>All services are one-time remote engagements.
+        Scope is confirmed before payment. Delivery begins after payment
+        and receipt of complete customer inputs.</p>
+        <p>No certified appraisal, guaranteed resale value or physical
+        pickup is included. No subscription required.</p>
+        <p>Contact: <a href="mailto:contact.watchtowerer@gmail.com">contact.watchtowerer@gmail.com</a></p>
+      </div>
     </section>
 
     <section id="commercial-inquiry">
       <h2>Request a material recovery review</h2>
-      <p>Include your business or property name, location, materials, approximate volume, and when you need a decision.</p>
+      <p>Start a material recovery inquiry. Start a material recovery inquiry. Include your business or property name, location, materials, approximate volume, and when you need a decision.</p>
       <p><a href="mailto:contact.watchtowerer@gmail.com?subject=Material%20recovery%20inquiry">Email Watchtower about your materials</a></p>
       <form id="commercialInquiry" class="form-card" action="/api/business-inquiry" method="post" hidden>
         <div class="input-group"><label for="inquiryBusiness">Business or property</label><input id="inquiryBusiness" name="business" autocomplete="organization" maxlength="120" required></div>
@@ -210,7 +263,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
 
       <div class="tab-bar" id="tabBar">
         <button class="tab-btn active" data-tab="overview">Overview</button>
-        <button class="tab-btn" data-tab="redemptions">Redemptions</button>
+        <button class="tab-btn" data-tab="redemptions" disabled hidden>Redemptions</button>
         <button class="tab-btn" data-tab="pickups">Pickups</button>
         <button class="tab-btn" data-tab="streams">My Streams</button>
         <button class="tab-btn" data-tab="marketing">Marketing</button>
@@ -224,14 +277,15 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
           <div class="stat"><div class="v" id="statOffset">&mdash;</div><div class="l">AP&rarr;AR Flip Value</div></div>
         </div>
         <div id="overviewEmpty" class="empty-state" style="display:none;">
-          <strong>Your first redemption will activate this dashboard.</strong> No business has redeemed WTWR credit here yet — these numbers update automatically the moment it happens.
-        </div>
+<strong>Historical account records are preserved.</strong>
+New redemption activity is currently unavailable.
+</div>
         <div class="empty-state">
           <strong>Material diverted:</strong> not shown yet. Sharing intake/diversion data with business accounts needs an operator sign-off on data access before this can be wired up honestly.
         </div>
       </div>
 
-      <div class="tab-panel" data-panel="redemptions">
+      <div class="tab-panel" data-panel="redemptions" inert>
         <div class="stat-row" style="grid-template-columns:1fr;">
           <div class="stat"><div class="v" id="rdmAllTimeTotal">&mdash;</div><div class="l">All-Time WTWR Redeemed</div></div>
         </div>
@@ -341,6 +395,7 @@ function signOut(){
 // ===== Redemptions tab =====
 
 function toggleScanner(){
+  return; // Disabled pending settlement verification.
   const btn = document.getElementById('rdmScanToggle');
   if (scannerRunning) {
     html5QrCode.stop().then(() => {
@@ -375,6 +430,7 @@ function toggleScanner(){
 }
 
 async function submitRedemption(){
+  return; // Disabled pending settlement verification.
   const code = document.getElementById('rdmManualCode').value.trim();
   const amount = parseFloat(document.getElementById('rdmAmount').value);
   const msg = document.getElementById('rdmMsg');
@@ -426,6 +482,7 @@ function renderAcceptingToggle(){
 }
 
 async function toggleAccepting(){
+  return; // Disabled pending settlement verification.
   currentAccepting = !currentAccepting;
   renderAcceptingToggle();
 
@@ -453,6 +510,7 @@ function adjustMultiplier(delta){
 }
 
 async function saveRedemptionSettings(){
+  return; // Disabled pending settlement verification.
   const capRaw = document.getElementById('capInput').value.trim();
   const cap = capRaw === '' ? null : parseFloat(capRaw);
   const msg = document.getElementById('settingsMsg');
