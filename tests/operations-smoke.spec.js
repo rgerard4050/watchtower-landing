@@ -314,6 +314,7 @@ test('private recovery plan saves, retries the same request and reloads without 
     if(body.action==='list')return route.fulfill({json:{items:[{id:'asset-plan',summary:'Recovery fixture'}]}});
     if(body.action==='preview_revaluation')return route.fulfill({json:{summary:'Recovery fixture',expectedVersion:3,available:true,allowedMaterials:['circuit_board'],assessment:{identification:{evidenceRequired:['manufacturer_label']}}}});
     if(body.action==='read_recovery_plans')return route.fulfill({json:{plans}});
+    if(body.action==='check_classification')return route.fulfill({json:{eligible:false}});
     if(body.action==='record_recovery_plan'){
       attempts.push(body);
       if(attempts.length===1)return route.fulfill({status:503,json:{error:'Temporary storage error.'}});
@@ -345,4 +346,53 @@ test('private recovery plan saves, retries the same request and reloads without 
   await openAsset();
   await expect(page.getByText('Next action: Request grade and price')).toBeVisible();
   expect(plans).toHaveLength(1);
+});
+
+test('operator classification is guarded, retries unchanged and preserves original evidence', async ({page})=>{
+  await installOperatorSandbox(page);
+  const attempts=[];
+  let eligible=false, correction=null;
+  await page.route('**/api/marketplace?resource=valuation',async route=>{
+    const body=route.request().postDataJSON();
+    if(body.action==='list')return route.fulfill({json:{items:[{id:'asset-classification',summary:'Classification fixture'}]}});
+    if(body.action==='preview_revaluation')return route.fulfill({json:{summary:'Classification fixture',expectedVersion:3,available:true,allowedMaterials:['electronics_parts'],correction}});
+    if(body.action==='read_recovery_plans')return route.fulfill({json:{plans:[]}});
+    if(body.action==='check_classification')return route.fulfill({json:{eligible}});
+    if(body.action==='record_classification'){
+      expect(eligible).toBe(true);
+      attempts.push(body);
+      if(attempts.length===1)return route.fulfill({status:503,json:{error:'Temporary classification storage error.'}});
+      correction={request_id:body.requestId,corrected_object_name:body.objectName,material_id:body.materialId,reason:body.reason,evidence_reference:body.evidenceReference};
+      return route.fulfill({json:{correction}});
+    }
+    throw Error('Unexpected financial or recovery action '+body.action);
+  });
+  async function openAsset(){
+    await page.getByRole('button',{name:'Valuation',exact:true}).click();
+    await page.getByRole('button',{name:'Classification fixture'}).click();
+  }
+  await page.goto('/terminal.html');
+  await openAsset();
+  await expect(page.getByText('Classification correction unavailable.')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Record classification correction'})).toHaveCount(0);
+  eligible=true;
+  await page.reload();
+  await openAsset();
+  await page.getByLabel('Corrected asset name').fill('Heat sink assembly');
+  await page.getByRole('combobox',{name:'Commercial category',exact:true}).selectOption('electronics_parts');
+  await page.getByLabel('Correction reason').fill('Verified physical assembly');
+  await page.getByLabel('Supporting evidence').fill('Original evidence photo reference');
+  const save=page.getByRole('button',{name:'Record classification correction'});
+  await save.click();
+  await expect(page.getByText('Temporary classification storage error.')).toBeVisible();
+  await save.click();
+  await expect(page.getByText('Correction recorded. Original evidence preserved. No valuation authorized.')).toBeVisible();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  expect(attempts[0].expectedVersion).toBe(3);
+  expect(attempts[0].materialId).toBe('electronics_parts');
+  await page.reload();
+  await openAsset();
+  await expect(page.getByText('Verified operator classification',{exact:true})).toBeVisible();
+  await expect(page.getByText('Original AI identification retained.')).toBeVisible();
 });
