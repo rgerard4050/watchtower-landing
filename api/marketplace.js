@@ -589,7 +589,7 @@ async function handleValuation(body, user) {
     });
     return { recorded };
   }
-  const offer = context.available ? approvedValuation(context.identification, context.approval) : null;
+  const offer = context.available ? approvedValuation(effectiveIdentification, context.approval) : null;
   if (!apply) {
     const [photo, additionalPhoto] = await Promise.all([
       evidencePreview(context.evidencePath, context.evidencePrefix),

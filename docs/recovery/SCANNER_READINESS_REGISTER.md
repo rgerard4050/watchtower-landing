@@ -27,3 +27,8 @@ Updated: 2026-12-01. Source baseline 6bc5c53; production 12e7a2f; isolated QA 6f
 Inventory current protected preview and staging migration history against the exact release. Verify hosted config and anonymous fail-closed paths; then authenticated physical acceptance with founder. Prepare production migration plan separately, not blindly apply staging migrations. Record every test as local mocked, offline database, hosted read-only, hosted authenticated, or physical.
 
 Existing docs: RESIDENT_RELEASE_PREFLIGHT.md, SCANNER_CONSOLIDATION.md, FUNDING_RESERVATION_CHECKPOINT.md, YARD_RECEIVING_CHECKPOINT.md. Original untracked RELEASE_TASKS.md is preserved in integration worktree. No duplicate bounty root, no paid inference, no settlement, no production changes without explicit approval.
+
+## SCN-012 automatic valuation (2026-12-01)
+- Existing staging inventory: 28 accepted; zero current approved valuation inputs, zero revaluation audits, zero catalog snapshots, zero import batches.
+- Automatic capture offer resolution and corrected classification lookup implemented; 34 existing API tests plus one dedicated automatic offer fixture passed (45 USD resident / 150 USD gross). No live quotation or money movement.
+- Outstanding: saved inventory automatic revaluation, durable valuation manifest, approved reference source access, verified quote and measurement supply, hosted acceptance. Production remains untouched.

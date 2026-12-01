@@ -455,7 +455,7 @@
     $('summary').textContent = publicDescription(data.summary);
     $('estimate').textContent = data.resident_offer != null ? `$${data.resident_offer.toFixed(2)}`
       : data.can_add_unvalued || data.reviewId ? 'Valuation pending' : 'No Resident offer available';
-    $('estimate-notice').textContent = data.can_add_unvalued ? 'You can save private inventory while Watchtower reviews valuation.' : '';
+    $('estimate-notice').textContent = data.can_add_unvalued ? 'Save this asset to your collection. Confirmed pricing requires compatible verified inputs.' : (data.valuation ? 'Confirmed offer. Pickup remains subject to eligibility and funding.' : '');
     const items = $('items');
     items.replaceChildren();
     for (const label of data.items_seen) {
@@ -483,6 +483,7 @@
     else if (data.reviewUnavailable) $('handling-review-status').textContent = 'Automatic review is temporarily unavailable.';
     $('check-approved-offer').hidden = data.can_add_unvalued !== true;
     renderValuationOptions(data.valuationOptions);
+    if (data.valuation?.kind === 'approved_acquisition') valuationDetails($('approved-offer-details'), data.valuation);
     collectionPanel.hidden = true;
     result.hidden = false;
   }

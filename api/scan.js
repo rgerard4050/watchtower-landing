@@ -227,17 +227,29 @@ module.exports = async function handler(req, res) {
         console.error('Scanner could not queue secondary review.', error.databaseCode || error.name);
       }
     }
+    let approvedOffer = null;
+    if (canSave) {
+      try { approvedOffer = await lookupApprovedValuation(receipt); }
+      catch (error) { console.warn("Approved valuation lookup unavailable.", error.databaseCode || error.name); }
+    }
+    const valuedReceipt = approvedOffer ? { ...receipt,
+      approvedAcquisition: approvedOffer, valuationStatus: "approved", containsRecyclableMaterial: true,
+      identification: { ...identification, approvedValuationExpiresAt: approvedOffer.expiresAt },
+      itemsSeen: [approvedOffer.materialName], estimatedValueLow: approvedOffer.grossLowUsd, estimatedValueHigh: approvedOffer.grossHighUsd,
+      expiresAt: Math.min(receipt.expiresAt, Date.parse(approvedOffer.expiresAt)),
+    } : receipt;
     return res.status(200).json({
-      captureId, summary, items_seen: itemsSeen, resident_offer: null, can_add: false,
-      can_add_unvalued: canSave,
+      captureId, summary, items_seen: approvedOffer ? [approvedOffer.materialName] : itemsSeen, resident_offer: approvedOffer?.residentLowUsd ?? null, can_add: !!approvedOffer,
+      can_add_unvalued: canSave && !approvedOffer,
+      ...(approvedOffer ? { valuation: residentValuationView(approvedOffer) } : {}),
       acquisition: { ...identification.acquisition, inventoryAllowed: canSave },
       valuationOptions: canSave
         ? referenceOptions(identification, Date.now(), await lookupReferenceRates()) : null,
       identification: residentAsset(identification), analysis_id: analysisId, safety_warning: safetyWarning,
       analysis_metrics: analysisMetrics,
       ...(reviewId ? { reviewId } : reviewUnavailable ? { reviewUnavailable: true } : {}),
-      estimate_notice: 'Valuation pending until Watchtower completes its review.',
-      analysis_token: canSave ? signAnalysis({ ...receipt, kind: 'resident_asset_analysis_v1' }) : null,
+      estimate_notice: approvedOffer ? 'Confirmed acquisition offer, subject to its validity period.' : 'Valuation pending until Watchtower completes its review.',
+      analysis_token: canSave ? signAnalysis({ ...valuedReceipt, kind: 'resident_asset_analysis_v1' }) : null,
       handling_token: identification.safetyHold ? signAnalysis({ ...receipt, kind: 'resident_handling_review_v1' }) : null,
     });
   } catch (error) {

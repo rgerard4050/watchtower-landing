@@ -53,7 +53,7 @@ test.beforeEach(() => {
   delete process.env.WATCHTOWER_SECONDARY_REVIEW_ENABLED;
 });
 
-test('authenticated scan analyzes one image and does not depend on database lifecycle RPCs', async () => {
+test('authenticated scan checks valuation without invoking database lifecycle mutations', async () => {
   const userId = crypto.randomUUID();
   const calls = [];
   global.fetch = async (url, options = {}) => {
@@ -70,6 +70,7 @@ test('authenticated scan analyzes one image and does not depend on database life
         })
       };
     }
+    if (String(url).endsWith('/rpc/resident_capture_approved_valuation')) return Response.json(null);
     throw new Error(`Unexpected request: ${url}`);
   };
 
@@ -91,7 +92,7 @@ test('authenticated scan analyzes one image and does not depend on database life
   assert.equal('estimated_value_high' in res.body, false);
   assert.equal(res.body.captureId, input.captureId);
   assert.equal(calls.filter(({ url }) => url.includes('api.anthropic.com')).length, 1);
-  assert.equal(calls.some(({ url }) => url.includes('/rpc/')), false);
+  assert.equal(calls.filter(({ url }) => url.includes('/rpc/')).every(({ url }) => url.endsWith('/rpc/resident_capture_approved_valuation')), true);
   assert.ok(res.body.analysis_token);
 });
 
@@ -165,6 +166,7 @@ test('identifies an intact laptop and sends supplemental evidence under one capt
   let providerPayload;
   global.fetch = async (url, options) => {
     if (String(url).includes('/auth/v1/user')) return { ok: true, json: async () => ({ id: 'resident' }) };
+    if (String(url).endsWith('/rpc/resident_capture_approved_valuation')) return Response.json(null);
     providerPayload = JSON.parse(options.body);
     return { ok: true, json: async () => ({ content: [{ type: 'text', text: JSON.stringify({
       recoverable_object: true, evidence_origin: 'camera_scene', acquisition_category: 'electronics', object_name: 'Laptop', assembly_state: 'complete_product',
@@ -406,4 +408,53 @@ test('rejects unsupported methods with an Allow header', async () => {
   await freshHandler()({ method: 'GET', headers: {} }, res);
   assert.equal(res.statusCode, 405);
   assert.equal(res.headers.Allow, 'POST, OPTIONS');
+});
+
+test('capture automatically returns a confirmed offer from hash-bound verified inputs', async (context) => {
+  const owner = crypto.randomUUID();
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service';
+  const expiresAt = new Date(Date.now() + 60000).toISOString();
+  const approval = {
+    id: crypto.randomUUID(), approved_by: 'operator', expires_at: expiresAt,
+    buyer_rate: { sourceType: 'confirmed_buyer_quote', materialId: 'aluminum_ubc', tradeGrade: 'UBC',
+      buyerId: 'fixture', buyerName: 'Fixture buyer', verifiedBy: 'operator', rateId: 'rate', evidenceReference: 'fixture quote',
+      verified: true, active: true, currency: 'USD', unit: 'lb', pricePerLb: 2, minWeightLb: 0, maxWeightLb: 200,
+      effectiveAt: new Date(Date.now() - 1000).toISOString(), expiresAt },
+    measurement: { weightBasis: 'verified_scale', weightLb: 100, nonPayablePercent: 25, evidenceReference: 'fixture scale',
+      tradeGrade: 'UBC', verifiedBy: 'operator', safetyConfirmed: true, hazardDetected: false, preparationRequired: false },
+    recovery_costs: { evidenceReference: 'fixture costs', processingCostCents: 100, transportCostCents: 100,
+      additionalCostCents: 0, minimumContributionCents: 100 }
+  };
+  let binding;
+  global.fetch = async (url, options) => {
+    if (String(url).endsWith('/auth/v1/user')) return Response.json({ id: owner });
+    if (String(url).endsWith('/rpc/resident_capture_approved_valuation')) {
+      binding = JSON.parse(options.body);
+      return Response.json(approval);
+    }
+    if (String(url).includes('api.anthropic.com')) return Response.json({content:[{type:'text',text:JSON.stringify({
+      recoverable_object:true,evidence_origin:'camera_scene',acquisition_category:'raw_metal',object_name:'Aluminum cans',
+      primary_material:'Aluminum cans',secondary_materials:[],assembly_state:'loose_material',
+      recovery_pathway:'material_recycling',confidence:0.95
+    })}]});
+    throw new Error('Unexpected request: '+url);
+  };
+  const handler = freshHandler();
+  const input = await cameraInput(handler);
+  const res = response();
+  await handler({method:'POST',headers,body:input},res);
+  assert.equal(res.statusCode,200);
+  assert.equal(res.body.can_add,true);
+  assert.equal(res.body.can_add_unvalued,false);
+  assert.equal(res.body.resident_offer,45);
+  assert.equal(res.body.valuation.countsTowardThreshold,true);
+  assert.equal(binding.p_resident_user_id,owner);
+  assert.equal(binding.p_capture_id,input.captureId);
+  assert.equal(binding.p_collection_id,input.collectionId);
+  assert.equal(binding.p_image_hash,crypto.createHash('sha256').update(cameraFrame('a')).digest('hex'));
+  const receipt = require('../server/resident').verifyAnalysis(res.body.analysis_token);
+  assert.equal(receipt.approvedAcquisition.approvalId,approval.id);
+  assert.equal(receipt.estimatedValueHigh,150);
+  assert.equal(receipt.valuationStatus,'approved');
+  assert.doesNotMatch(JSON.stringify(res.body.valuation),/pricePerLb|sourceName|grossHighUsd/);
 });
