@@ -25,6 +25,8 @@
   gtag('js', new Date());
   gtag('config', measurementId, {
     send_page_view: false,
+    page_location: canonical + page.pathname,
+    page_referrer: '',
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
   });
