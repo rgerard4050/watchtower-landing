@@ -1,19 +1,22 @@
-# Ocala Asset Security Agent API
+# Watchtower / Ocala Asset Security
 
-> Production x402-v2 API for autonomous software agents. Every paid operation returns HTTP 402 with machine-readable payment requirements until a valid payment payload is supplied.
+> Commercial asset recovery and material intelligence in Ocala, Florida. Watchtower identifies overlooked assets and helps evaluate recovery routes. Resident scanner is a demonstration; live settlement is not active.
 
-## Discovery
+## Public resources
 
-- API catalog: https://app.ocalaassetsecurity.com/api/v1/catalog
-- OpenAPI 3.1: https://app.ocalaassetsecurity.com/openapi.json
-- Agent card: https://app.ocalaassetsecurity.com/.well-known/agent.json
-- Network: Base mainnet (eip155:8453)
-- Payment assets: USDC and WTWR (0x5852BC4A0afd2fBcd15C8261bDf30dc91585cb07)
+- [Home](https://www.ocalaassetsecurity.com/): Overview and scanner demonstration.
+- [Commercial assessments](https://www.ocalaassetsecurity.com/business): Assessments starting at $149; scope and availability are confirmed before payment.
+- [How it works](https://www.ocalaassetsecurity.com/learn): Material recovery workflow.
+- [Field journal](https://www.ocalaassetsecurity.com/journal): Project background and field notes.
 
-## Paid resources
+## Agent discovery
 
-- POST /api/v1/refine-data — source-supported JSON extraction — $0.10 USDC or 5 WTWR
-- POST /api/v1/asset/value — live eBay active-listing evidence — $0.25 USDC or 10 WTWR
-- POST /api/v1/procurement/matrix — evidence-checked solicitation matrix — $1.00 USDC or 25 WTWR
+- [Agent API overview](https://www.ocalaassetsecurity.com/agents): Machine-readable commercial intelligence interface.
+- [API catalog](https://www.ocalaassetsecurity.com/api/v1/catalog): Declared resources and pricing; consult current runtime responses for availability.
+- [OpenAPI](https://www.ocalaassetsecurity.com/openapi.json): Interface specification, not evidence of live settlement.
+- [Agent card](https://www.ocalaassetsecurity.com/.well-known/agent.json): Agent discovery metadata.
 
-The asset-value endpoint reports active asking prices and does not represent them as completed-sale prices. The procurement endpoint verifies that returned evidence quotes occur in the supplied source.
+## Limitations
+
+- eBay active asking prices are not completed-sale prices. Live provider authentication and payment settlement are not independently verified.
+- Private resident and operator records are not public intelligence resources.
