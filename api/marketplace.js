@@ -6,7 +6,7 @@ const { getSupabaseConfig } = require('../server/supabase-config');
 const { signedPreview } = require('../server/resident');
 const { evidencePath, collectionForScan, loadCollectionEvidence, presentCollectionEvidence } = require('../server/custody-evidence');
 const { prepareBuyerRateImport } = require('../server/buyer-rate-import');
-const { approvedValuation, matchingMaterials } = require('../server/resident-valuation');
+const { approvedValuation, matchingMaterials, correctedIdentification } = require('../server/resident-valuation');
 const { reviewedQuote } = require('../server/operator-quote');
 const { catalogFresh, sourceApproval, sources } = require('../server/buyer-public-catalog');
 const { refreshSource } = require('../server/buyer-catalog-service');
@@ -572,10 +572,11 @@ async function handleValuation(body, user) {
   }
   const context = await valuationRpc('operator_saved_asset_valuation_context', { p_operator_id: user.id, p_item_id: body.itemId });
   if (!context) throw new HttpError(404, 'SAVED_ASSET_NOT_FOUND', 'Saved inventory was not found.');
+  const correction = await valuationRpc("operator_read_asset_classification",{p_operator_id:user.id,p_item_id:body.itemId}); const eligible = correction?.request_id && context.available ? await valuationRpc("operator_check_classification_eligibility",{p_operator_id:user.id,p_item_id:body.itemId}) : false; const effectiveIdentification = correctedIdentification(context.identification,eligible === true ? correction : null);
   if (manual) {
     const review = reviewedQuote(body.quote || {}, user.id, body.requestId);
     const retry = apply && context.recorded?.request_id === body.requestId.toLowerCase();
-    const estimate = review && context.available ? approvedValuation(context.identification, review) : null;
+    const estimate = review && context.available ? approvedValuation(effectiveIdentification, review) : null;
     if (!review || (!retry && (!estimate || (apply && context.version !== body.expectedVersion)))) {
       throw new HttpError(422, 'INVALID_QUOTE_EVIDENCE', 'Review the material, measurements, current quotation and recovery costs before recording.');
     }
@@ -604,7 +605,7 @@ async function handleValuation(body, user) {
         expiresAt: offer.expiresAt, estimatedResidentUsd: offer.residentHighUsd } : null,
     };
     return { summary: context.summary, expectedVersion: context.version, offer, photo, additionalPhoto, assessment,
-      available: context.available, allowedMaterials: matchingMaterials(context.identification) };
+      available: context.available, allowedMaterials: matchingMaterials(effectiveIdentification), correction };
   }
 
   const retry = context.recorded?.request_id === body.requestId.toLowerCase();

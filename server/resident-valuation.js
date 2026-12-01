@@ -4,6 +4,8 @@ const { getMaterial } = require('./material-catalog');
 const { calculateRecovery, recoveryAmounts } = require('./recovery-economics');
 const { serviceRpc } = require('./resident');
 
+function correctedIdentification(asset,correction){if(!correction?.request_id||!asset?.acquisition?.inventoryAllowed||asset.safetyHold!==false||asset.evidenceOrigin!=="camera_scene"||!["ordinary_component","no_visible_hold"].includes(asset.handlingStatus))return asset;const material=getMaterial(correction.material_id);if(!material||material.family!=="electronics"||material.safety==="restricted"||!["circuit_board","processor","computer_memory","connector_scrap","electronics_device","hard_drive","electronics_parts"].includes(material.id))return asset;if(/\b(?:crt|televisions?|monitors?|keyboards?|ammunition|propane|refrigerants?|asbestos|mercury|radioactive|explosives?|batteries|battery)\b/i.test((asset.objectName||"")+" "+(correction.corrected_object_name||"")))return asset;return {...asset,acquisitionCategory:material.id==="circuit_board"?"circuit_board":"electronics",pricingMaterialId:material.id,assemblyState:["electronics_device","hard_drive"].includes(material.id)?asset.assemblyState:"component"};}
+
 function matchingMaterials(asset) {
   if (!asset?.acquisition?.inventoryAllowed || asset.safetyHold) return [];
   if (/\b(?:crt|televisions?|monitors?|keyboards?|ammunition|propane|refrigerants?|asbestos|mercury|radioactive|explosives?)\b/i.test(asset.objectName || '')) return [];
@@ -143,4 +145,4 @@ async function lookupApprovedValuation(analysis) {
   }
 }
 
-module.exports = { referenceOptions, indicativeValuation, approvedValuation, lookupApprovedValuation, residentValuationView, matchingMaterials, currentGrades };
+module.exports = { correctedIdentification, referenceOptions, indicativeValuation, approvedValuation, lookupApprovedValuation, residentValuationView, matchingMaterials, currentGrades };
