@@ -1,5 +1,5 @@
 const crypto = require('node:crypto');
-const { verifyPickupImage } = require('../server/pickup-verification');
+const { verifyMultiAnglePickup } = require('../server/pickup-verification');
 const { getSupabaseConfig } = require('../server/supabase-config');
 
 const {
@@ -88,7 +88,15 @@ async function mapPayload(user) {
   const scans = await loadScansByIds(jobs.map((job) => job.scan_id));
   const offers = await loadDriverOffersByScanIds(jobs.map((job) => job.scan_id));
   const jobByScan = new Map(jobs.map((job) => [job.scan_id, job]));
+  const scanIds = jobs.map((job) => job.scan_id).filter(Boolean);
+  const pilotRows = scanIds.length ? await request(`/rest/v1/pilot_authorizations?scan_id=in.(${scanIds.map(encodeURIComponent).join(',')})&select=scan_id,designated_driver_user_id,status,payment_mode,expires_at`) : [];
+  if (!Array.isArray(pilotRows)) throw new Error('Pilot authorization lookup failed.');
+  const pilotByScan = new Map(pilotRows.map((row) => [row.scan_id, row]));
   const bounties = await Promise.all(scans
+    .filter((scan) => {
+      const pilot = pilotByScan.get(scan.id);
+      return !pilot || (pilot.payment_mode === 'nonpayable' && pilot.status === 'active' && Date.parse(pilot.expires_at) > Date.now() && pilot.designated_driver_user_id === user.id);
+    })
     .filter((scan) => scan.bounty_status === 'open' && scan.pickup_lat != null && scan.pickup_lng != null && offers.has(scan.id))
     .map(async (scan) => ({
       jobId: jobByScan.get(scan.id).id,
@@ -121,46 +129,66 @@ async function uploadEvidence(path, imageBase64) {
   }
 }
 
+async function readEvidence(bucket, path) {
+  const response = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`, {
+    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
+  });
+  if (!response.ok) throw Object.assign(new Error('Evidence object unavailable.'), { status: 422 });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > 10 * 1024 * 1024) throw Object.assign(new Error('Invalid evidence size.'), { status: 422 });
+  return bytes;
+}
+
 async function verify(req, res, user) {
   const body = req.body || {};
   const jobId = Number(body.jobId);
-  const evidenceId = String(body.idempotencyKey || '');
-  const latitude = Number(body.latitude);
-  const longitude = Number(body.longitude);
-  const gpsAccuracyM = Number(body.gpsAccuracyM);
-  if (!Number.isInteger(jobId) || !crypto.randomUUID || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(evidenceId)
-      || !body.imageBase64 || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
-      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
-      || !Number.isFinite(gpsAccuracyM) || gpsAccuracyM <= 0 || gpsAccuracyM > 100) {
-    return fail(res, 422, 'validation_error', 'Complete Driver evidence, GPS, and idempotency are required.');
+  const frames = body.pickupEvidence;
+  const invalid = message => fail(res, 422, 'validation_error', message);
+  const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+  if (!Number.isSafeInteger(jobId) || jobId <= 0 || !Array.isArray(frames) || frames.length < 2 || frames.length > 4) return invalid('Two to four captures required.');
+  const ids = new Set(), angles = new Set(), hashes = new Set();
+  for (const f of frames) {
+    if (!f || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(f.captureId || '') ||
+      !['wide','detail','side','rear'].includes(f.captureAngle) || ids.has(f.captureId) || angles.has(f.captureAngle) ||
+      f.objectPath !== `${user.id}/${jobId}/${f.captureId}/image.jpg` ||
+      !/^[0-9a-f]{64}$/.test(f.sha256 || '') || hashes.has(f.sha256) ||
+      !Number.isFinite(f.latitude) || Math.abs(f.latitude)>90 || !Number.isFinite(f.longitude) || Math.abs(f.longitude)>180 ||
+      !Number.isFinite(f.gpsAccuracyM) || f.gpsAccuracyM<=0 || f.gpsAccuracyM>100) return invalid('Invalid or duplicate capture, path, hash, angle or GPS.');
+    ids.add(f.captureId); angles.add(f.captureAngle); hashes.add(f.sha256);
   }
-
+  if (!angles.has('wide') || !angles.has('detail')) return invalid('Wide and detail captures required.');
   const owned = await request(`/rest/v1/jobs?id=eq.${jobId}&driver_id=eq.${encodeURIComponent(user.id)}&status=eq.ARRIVED&select=id,scan_id`);
-  if (!owned.length) return fail(res, 409, 'job_not_arrived', 'The claimed job must be ARRIVED before verification.');
-
-  const aiVerification = await verifyPickupImage(body.imageBase64, 'image/jpeg');
-  if (!aiVerification.looks_like_staged_material) {
-    return fail(res, 422, 'evidence_not_verified', aiVerification.note || 'Pickup evidence could not be verified.');
+  if (!owned.length) return fail(res,409,'job_not_arrived','The assigned job must be ARRIVED.');
+  const scanId = encodeURIComponent(owned[0].scan_id);
+  const pilots = await request(`/rest/v1/pilot_authorizations?scan_id=eq.${scanId}&select=status,payment_mode,expires_at,designated_driver_user_id`);
+  if (!Array.isArray(pilots)) throw new Error('Pilot lookup failed.');
+  if (pilots.some(p=>p.status!=='active'||p.payment_mode!=='nonpayable'||Date.parse(p.expires_at)<=Date.now()||p.designated_driver_user_id!==user.id)) return fail(res,403,'forbidden','Active designated pilot authorization required.');
+  const collections = await request(`/rest/v1/scan_collections?staged_scan_id=eq.${scanId}&select=id,final_staging_photo_path,status`);
+  if (!Array.isArray(collections) || collections.length!==1 || collections[0].status!=='STAGED_LOCKED' || !collections[0].final_staging_photo_path) return invalid('Locked staging evidence required.');
+  const collection = collections[0];
+  const items = await request(`/rest/v1/scan_collection_items?collection_id=eq.${encodeURIComponent(collection.id)}&select=evidence_object_path`);
+  if (!Array.isArray(items)) throw new Error('Resident evidence lookup failed.');
+  const paths = [...new Set([collection.final_staging_photo_path,...items.map(i=>i.evidence_object_path).filter(Boolean)])];
+  const refs = [];
+  for (const path of paths) refs.push(await readEvidence('collection-evidence',path));
+  const referenceHashes = new Set(refs.map(hash));
+  const captures = [];
+  for (const f of frames) {
+    if (referenceHashes.has(f.sha256)) return invalid('Reused resident evidence.');
+    if (f.imageBase64) {
+      if (hash(Buffer.from(f.imageBase64,'base64'))!==f.sha256) return invalid('Capture hash mismatch.');
+      await uploadEvidence(f.objectPath,f.imageBase64);
+    }
+    const bytes = await readEvidence('driver-pickup-evidence',f.objectPath);
+    if (hash(bytes)!==f.sha256 || referenceHashes.has(hash(bytes))) return invalid('Stored evidence hash mismatch or reuse.');
+    captures.push({...f,bytes});
   }
-
-  const objectPath = `${user.id}/${jobId}/${evidenceId}.jpg`;
-  await uploadEvidence(objectPath, body.imageBase64);
-  const capturedAt = new Date().toISOString();
-  const job = await request('/rest/v1/rpc/job_verify_pickup', {
-    method: 'POST',
-    body: JSON.stringify({
-      p_evidence_id: evidenceId,
-      p_job_id: jobId,
-      p_driver_user_id: user.id,
-      p_object_path: objectPath,
-      p_captured_at: capturedAt,
-      p_latitude: latitude,
-      p_longitude: longitude,
-      p_gps_accuracy_m: gpsAccuracyM,
-      p_ai_verification: aiVerification,
-    }),
-  });
-  return res.status(200).json({ job, evidence: { id: evidenceId, capturedAt, verificationStatus: 'VERIFIED' }, activeLoad: await activeLoad(user.id) });
+  const ai = await verifyMultiAnglePickup({captures,referenceBytes:refs});
+  const job = await request('/rest/v1/rpc/job_verify_pickup_multi',{method:'POST',body:JSON.stringify({
+    p_job_id:jobId,p_driver_user_id:user.id,p_ai_verification:ai,
+    p_captures:captures.map(f=>({capture_id:f.captureId,object_path:f.objectPath,sha256_hex:f.sha256,capture_angle:f.captureAngle,latitude:f.latitude,longitude:f.longitude,gps_accuracy_m:f.gpsAccuracyM,captured_at:new Date().toISOString()})),
+  })});
+  return res.status(200).json({job,activeLoad:await activeLoad(user.id)});
 }
 
 module.exports = async function handler(req, res) {
@@ -168,7 +196,7 @@ module.exports = async function handler(req, res) {
   try {
     const user = await authenticate(req);
     if (req.method === 'GET' && String(req.query?.resource || '') === 'map') return res.status(200).json(await mapPayload(user));
-    if (req.method === 'POST' && String(req.query?.resource || '') === 'verify') return verify(req, res, user);
+    if (req.method === 'POST' && String(req.query?.resource || '') === 'verify') return await verify(req, res, user);
     res.setHeader('Allow', 'GET, POST');
     return fail(res, 405, 'method_not_allowed', 'Unsupported Driver operation.');
   } catch (error) {

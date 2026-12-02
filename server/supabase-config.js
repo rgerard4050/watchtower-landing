@@ -43,6 +43,7 @@ function assertPreviewProjectSelection(SUPABASE_URL, env) {
 }
 
 function getBrowserSupabaseConfig(env = process.env) {
+  require('./pilot-isolation').assertPilotProject(env);
   const SUPABASE_URL = value(env, 'SUPABASE_URL');
   const SUPABASE_ANON_KEY = value(env, 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_ANON_KEY');
   const missing = [];

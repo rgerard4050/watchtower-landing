@@ -68,3 +68,68 @@ test('verified Driver sees persisted bounties, Resident evidence, and Active Loa
   await expect(page.getByRole('button', { name: 'CLAIM BOUNTY' })).toBeVisible();
   await expect(page.locator('body')).toHaveCSS('overflow-x', 'hidden');
 });
+
+for (const retry of [false,true]) {
+ test('Pickup camera lifecycle '+(retry?'with retake':'happy path'), async ({page})=>{
+  const submissions=[];
+  await page.addInitScript(()=>{
+   window.cameraStats={opens:0,stops:0,frames:0};
+   const job={id:22,scan_id:'scan-22',driver_id:'driver-1',status:'ARRIVED'};
+   window.fixtureJob=job;
+   window.supabase={createClient:()=>({
+    auth:{getSession:async()=>({data:{session:{access_token:'driver-token',user:{id:'driver-1'}}}})},
+    from:table=>{const q={select:()=>q,eq:()=>q,in:()=>q,order:()=>q,limit:()=>q,
+     maybeSingle:async()=>({data:{verification_status:'verified'}}),
+     then:resolve=>Promise.resolve({data:table==='jobs'?[job]:[],error:null}).then(resolve)};return q;},
+    rpc:async()=>({error:null})
+   })};
+   window.L={divIcon:o=>o,map:()=>({setView(){return this},invalidateSize(){},removeLayer(){}}),tileLayer:()=>({addTo(){}})};
+   Object.defineProperty(navigator.geolocation,'getCurrentPosition',{value:cb=>cb({coords:{latitude:29,longitude:-82,accuracy:8}})});
+   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
+    window.cameraStats.opens++;
+    const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='red';ctx.fillRect(0,0,128,128);
+    const stream=canvas.captureStream(10);
+    for(const track of stream.getTracks()){const stop=track.stop.bind(track);track.stop=()=>{window.cameraStats.stops++;stop();};}
+    return stream;
+   }});
+   Object.defineProperty(HTMLVideoElement.prototype,'videoWidth',{get:()=>128});
+   Object.defineProperty(HTMLVideoElement.prototype,'videoHeight',{get:()=>128});
+  });
+  await page.route('**/cdn.jsdelivr.net/**',r=>r.fulfill({contentType:'application/javascript',body:''}));
+  await page.route('**/unpkg.com/**',r=>r.fulfill({contentType:r.request().url().endsWith('.css')?'text/css':'application/javascript',body:''}));
+  await page.route('**/api/resident?resource=config',r=>r.fulfill({json:{SUPABASE_URL:'https://example.supabase.co',SUPABASE_ANON_KEY:'anon-key'}}));
+  await page.route('**/api/driver?resource=map',r=>r.fulfill({json:{bounties:[],activeLoad:{count:1,estimatedDriverOfferUsd:15,pickups:[]}}}));
+  await page.route('**/api/driver?resource=verify',async r=>{
+   const body=r.request().postDataJSON(); submissions.push(body);
+   if(retry&&submissions.length===1)return r.fulfill({status:422,json:{error:{message:'Duplicate visual evidence'}}});
+   await page.evaluate(()=>{window.fixtureJob.status='PICKUP_VERIFIED';});
+   return r.fulfill({json:{job:{job_status:'PICKUP_VERIFIED'},activeLoad:{count:1,estimatedDriverOfferUsd:15}}});
+  });
+  await page.goto('/job.html?job=22');
+  await expect(page.getByRole('button',{name:'CAPTURE WIDE VIEW'})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>window.cameraStats.opens)).toBe(1);
+  await page.evaluate(()=>{window.WatchtowerScannerCamera={toJpeg:()=>{const c=document.createElement('canvas');c.width=c.height=128;const ctx=c.getContext('2d');const n=++window.cameraStats.frames;ctx.fillStyle='white';ctx.fillRect(0,0,128,128);ctx.fillStyle='black';ctx.fillRect(n*10,0,20,128);return c.toDataURL('image/jpeg',0.82).split(',')[1];}};});
+  await page.getByRole('button',{name:'CAPTURE WIDE VIEW'}).click();
+  await expect(page.getByRole('button',{name:'CAPTURE DETAIL VIEW'})).toBeVisible();
+  expect(await page.evaluate(()=>window.cameraStats.stops)).toBe(0);
+  await page.getByRole('button',{name:'CAPTURE DETAIL VIEW'}).click();
+  if(retry){
+   await expect(page.getByRole('button',{name:'RETAKE WIDE VIEW'})).toBeVisible();
+   expect(await page.evaluate(()=>({opens:window.cameraStats.opens,stops:window.cameraStats.stops,status:window.fixtureJob.status}))).toEqual({opens:1,stops:0,status:'ARRIVED'});
+   await page.getByRole('button',{name:'RETAKE WIDE VIEW'}).click();
+   await page.getByRole('button',{name:'CAPTURE DETAIL VIEW'}).click();
+  }
+  await expect(page.locator('#mapView')).toBeVisible();
+  expect(await page.evaluate(()=>({opens:window.cameraStats.opens,stops:window.cameraStats.stops,status:window.fixtureJob.status}))).toEqual({opens:1,stops:1,status:'PICKUP_VERIFIED'});
+  expect(submissions.length).toBe(retry?2:1);
+  if(retry){expect(new Set(submissions.flatMap(b=>b.pickupEvidence.map(f=>f.captureId))).size).toBe(4);expect(new Set(submissions.flatMap(b=>b.pickupEvidence.map(f=>f.sha256))).size).toBe(4);}
+  for(const body of submissions){
+   expect(body.jobId).toBe(22);
+   expect(body.pickupEvidence.map(f=>f.captureAngle)).toEqual(['wide','detail']);
+   expect(new Set(body.pickupEvidence.map(f=>f.captureId)).size).toBe(2);
+   expect(new Set(body.pickupEvidence.map(f=>f.sha256)).size).toBe(2);
+   for(const f of body.pickupEvidence){expect(f.sha256).toMatch(/^[a-f0-9]{64}$/);expect(f.gpsAccuracyM).toBe(8);expect(f.objectPath).toBe('driver-1/22/'+f.captureId+'/image.jpg');}
+  }
+ });
+}

@@ -56,3 +56,53 @@ async function verifyPickupImage(imageBase64, mediaType = 'image/jpeg') {
 }
 
 module.exports = { MODEL, verifyPickupImage };
+
+const jpeg = require('jpeg-js');
+function invalid(message) { return Object.assign(new Error(message), { status: 422 }); }
+function visualGrid(bytes) {
+  let im;
+  try { im = jpeg.decode(bytes, {useTArray:true, maxResolutionInMP:12, maxMemoryUsageInMB:128}); }
+  catch { throw invalid('Invalid or undecodable JPEG.'); }
+  if (im.width < 32 || im.height < 32) throw invalid('Capture resolution too small.');
+  const grids = [];
+  // Compare full image and overlapping crops to detect common replay transformations.
+  for (const [x,y,w,h] of [[0,0,1,1],[.1,.1,.8,.8],[0,0,.8,.8],[.2,.2,.8,.8],[.2,0,.8,.8],[0,.2,.8,.8]]) {
+    const out = [];
+    for(let r=0;r<16;r++) for(let c=0;c<16;c++) {
+      let sum=0,n=0;
+      const x0=Math.floor((x+w*c/16)*im.width), x1=Math.floor((x+w*(c+1)/16)*im.width);
+      const y0=Math.floor((y+h*r/16)*im.height), y1=Math.floor((y+h*(r+1)/16)*im.height);
+      for(let yy=y0;yy<y1;yy++) for(let xx=x0;xx<x1;xx++) {
+        const i=(yy*im.width+xx)*4;
+        sum+=.299*im.data[i]+.587*im.data[i+1]+.114*im.data[i+2]; n++;
+      }
+      out.push(sum/n);
+    }
+    grids.push(out);
+  }
+  return grids;
+}
+function similarity(a,b) {
+  let best=0;
+  for(const x of a) for(const y of b) {
+    const mx=x.reduce((s,v)=>s+v,0)/x.length, my=y.reduce((s,v)=>s+v,0)/y.length;
+    let xx=0,yy=0,xy=0,delta=0;
+    for(let i=0;i<x.length;i++){const u=x[i]-mx,v=y[i]-my;xx+=u*u;yy+=v*v;xy+=u*v;delta+=Math.abs(x[i]-y[i]);}
+    const corr=xx&&yy?xy/Math.sqrt(xx*yy):0;
+    best=Math.max(best,corr,1-delta/(255*x.length));
+  }
+  return best;
+}
+async function verifyMultiAnglePickup({captures, referenceBytes=[]}) {
+  const grids=captures.map(c=>visualGrid(c.bytes)), refs=referenceBytes.map(visualGrid), pairs=[];
+  for(let i=0;i<grids.length;i++){
+    for(let j=0;j<i;j++){const score=similarity(grids[i],grids[j]);pairs.push({i,j,score});if(score>=.96)throw invalid('Pickup captures appear visually duplicated.');}
+    for(const ref of refs)if(similarity(grids[i],ref)>=.96)throw invalid('Pickup capture resembles reused resident evidence.');
+  }
+  const results=[];
+  for(const c of captures){const result=await verifyPickupImage(c.bytes.toString('base64'));if(!result.looks_like_staged_material)throw invalid('Material verification failed.');results.push(result);}
+  return {verified:true,visually_distinct:true,pairs,results};
+}
+module.exports.verifyMultiAnglePickup=verifyMultiAnglePickup;
+module.exports.visualGrid=visualGrid;
+module.exports.similarity=similarity;

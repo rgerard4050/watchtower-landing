@@ -177,42 +177,44 @@
     await showCurrentJob(job.id);
   }
 
+  let pickupFrames = [];
   async function captureAndVerify(job, button) {
     const video = document.getElementById('webcam');
-    if (!video?.videoWidth) {
-      showToast('Camera is not ready yet.', true);
-      return;
-    }
+    if (!video?.videoWidth) return showToast('Camera is not ready yet.', true);
     button.disabled = true;
     try {
-      button.disabled = true;
+      const angle = pickupFrames.length ? 'detail' : 'wide';
       const imageBase64 = window.WatchtowerScannerCamera.toJpeg(video, 0.82);
-      stopCamera();
-      showToast('Getting fresh GPS and verifying pickup…');
       const position = await getPosition(true);
-      const result = await driverApi('verify', {
-        method: 'POST',
-        body: JSON.stringify({
-          jobId: job.id,
-          idempotencyKey: crypto.randomUUID(),
-          imageBase64,
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          gpsAccuracyM: position.coords.accuracy,
-        }),
-      });
+      const { latitude, longitude, accuracy: gpsAccuracyM } = position.coords;
+      if (!Number.isFinite(latitude) || Math.abs(latitude)>90 || !Number.isFinite(longitude) || Math.abs(longitude)>180 || !Number.isFinite(gpsAccuracyM) || gpsAccuracyM<=0 || gpsAccuracyM>100) throw new Error('Fresh GPS accuracy within 100 m required.');
+      const bytes = Uint8Array.from(atob(imageBase64), c=>c.charCodeAt(0));
+      const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), b=>b.toString(16).padStart(2,'0')).join('');
+      const captureId = crypto.randomUUID();
+      pickupFrames.push({captureId,captureAngle:angle,imageBase64,sha256,objectPath:`${userId}/${job.id}/${captureId}/image.jpg`,latitude,longitude,gpsAccuracyM});
+      if (angle==='wide') {
+        button.textContent='CAPTURE DETAIL VIEW';
+        showToast('Wide view saved. Move closer for a different detail view.');
+        return;
+      }
+      button.textContent='VERIFYING…';
+      const result = await driverApi('verify',{method:'POST',body:JSON.stringify({jobId:job.id,pickupEvidence:pickupFrames})});
+      if (result.job?.job_status!=='PICKUP_VERIFIED') throw new Error('Pickup verification not confirmed.');
+      pickupFrames=[];
+      stopCamera();
       renderActiveLoad(result.activeLoad);
-      history.replaceState(null, '', location.pathname);
+      history.replaceState(null,'',location.pathname);
       showToast('Pickup verified and added to Active Load ✓');
       await showMap();
-    } catch (error) {
-      showToast(error.message, true);
-      button.disabled = false;
-      await startCamera();
-    }
+    } catch(error) {
+      pickupFrames=[];
+      button.textContent='RETAKE WIDE VIEW';
+      showToast(error.message,true);
+    } finally { button.disabled=false; }
   }
 
   async function showCurrentJob(requestedJobId) {
+    pickupFrames = [];
     stopCamera();
     let query = sb.from('jobs').select('id,scan_id,driver_id,status,claimed_at,en_route_at,arrived_at,pickup_verified_at');
     query = requestedJobId
@@ -229,7 +231,7 @@
       ? '<button class="btn" id="jobAction">I\'M ON MY WAY</button>'
       : job.status === 'EN_ROUTE'
         ? '<button class="btn" id="jobAction">I\'VE ARRIVED</button>'
-        : '<div id="videoWrap"><video id="webcam" autoplay playsinline muted></video></div><button class="btn" id="jobAction">DRIVER CAPTURE &amp; VERIFY PICKUP</button>';
+        : '<div id="videoWrap"><video id="webcam" autoplay playsinline muted></video></div><button class="btn" id="jobAction">CAPTURE WIDE VIEW</button>';
     jobCard.innerHTML = `<div class="card active"><span class="status-pill">${labels[job.status]}</span><div class="card-title">Job #${job.id}</div>${action}<button class="btn secondary" id="backToMapBtn">VIEW MAP</button></div>`;
     document.getElementById('backToMapBtn').onclick = () => {
       history.replaceState(null, '', location.pathname);
