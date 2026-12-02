@@ -1,6 +1,7 @@
 {
   "version": 2,
   "buildCommand": "node -e \"require('./server/pilot-isolation').assertPilotPreviewBuild(process.env)\"",
+  "outputDirectory": ".",
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
