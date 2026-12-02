@@ -242,7 +242,8 @@
   "git": {
     "deploymentEnabled": {
       "pilot/consolidated-scanner-cutover": false,
-      "cutover/watchtower-slice-1-clean": true
+      "cutover/watchtower-slice-1-clean": true,
+      "qa/slice-1-regression-reconciliation": false
     }
   }
 }

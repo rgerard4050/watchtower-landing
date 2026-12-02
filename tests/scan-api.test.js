@@ -44,12 +44,17 @@ async function cameraInput(handler, additional) {
 }
 
 test.beforeEach(() => {
-  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_URL = 'https://mxfpeayghriqoctjzqlz.supabase.co';
   process.env.SUPABASE_ANON_KEY = 'anon';
   process.env.ANTHROPIC_API_KEY = 'anthropic-test';
   process.env.ANALYSIS_SIGNING_SECRET = 'analysis-test';
-  delete process.env.SUPABASE_EXPECTED_PROJECT_REF;
+  process.env.SUPABASE_EXPECTED_PROJECT_REF = 'mxfpeayghriqoctjzqlz';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service';
+  delete process.env.SUPABASE_PUBLISHABLE_KEY;
+  delete process.env.SUPABASE_SECRET_KEY;
+  delete process.env.VERCEL;
   delete process.env.VERCEL_ENV;
+  global.fetch = async () => { throw new Error('Unexpected unmocked request'); };
   delete process.env.WATCHTOWER_SECONDARY_REVIEW_ENABLED;
 });
 

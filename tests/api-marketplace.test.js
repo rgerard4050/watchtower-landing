@@ -36,7 +36,7 @@ async function invoke(options = {}) {
   const { method = 'POST', body = {} } = options;
   const resource = Object.prototype.hasOwnProperty.call(options, 'resource')
     ? options.resource
-    : 'buyers';
+    : 'recovery';
   const res = createRes();
   await handler({ method, headers: options.headers, query: resource === undefined ? {} : { resource }, body }, res);
   return res;
@@ -55,12 +55,13 @@ function installOperatorFetch(finalBody, finalStatus = 200) {
 
 function marketplaceFixture(t) {
   const config = {
-    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_URL: 'https://mxfpeayghriqoctjzqlz.supabase.co',
     SUPABASE_ANON_KEY: 'test-anon-key',
     SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
     SUPABASE_PUBLISHABLE_KEY: undefined,
     SUPABASE_SECRET_KEY: undefined,
-    SUPABASE_EXPECTED_PROJECT_REF: undefined,
+    SUPABASE_EXPECTED_PROJECT_REF: 'mxfpeayghriqoctjzqlz',
+    VERCEL: undefined,
     VERCEL_ENV: undefined,
   };
   const applyEnv = (values) => {
@@ -82,16 +83,16 @@ test('all legacy route forms rewrite to the correct marketplace resource', () =>
   const config = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'vercel.json'), 'utf8'));
   const actual = new Map(config.rewrites.map(({ source, destination }) => [source, destination]));
   const expected = {
-    '/api/buyers': '/api/marketplace?resource=buyers',
-    '/api/buyers.js': '/api/marketplace?resource=buyers',
-    '/api/listings': '/api/marketplace?resource=listings',
-    '/api/listings.js': '/api/marketplace?resource=listings',
-    '/api/offers': '/api/marketplace?resource=offers',
-    '/api/offers.js': '/api/marketplace?resource=offers',
-    '/api/generate-listing': '/api/agent-hub?resource=legacy-listing',
-    '/api/generate-listing.js': '/api/agent-hub?resource=legacy-listing',
-    '/api/transactions': '/api/marketplace?resource=transactions',
-    '/api/transactions.js': '/api/marketplace?resource=transactions',
+    '/api/buyers': '/api/pilot-denied',
+    '/api/buyers.js': '/api/pilot-denied',
+    '/api/listings': '/api/pilot-denied',
+    '/api/listings.js': '/api/pilot-denied',
+    '/api/offers': '/api/pilot-denied',
+    '/api/offers.js': '/api/pilot-denied',
+    '/api/generate-listing': '/api/pilot-denied',
+    '/api/generate-listing.js': '/api/pilot-denied',
+    '/api/transactions': '/api/pilot-denied',
+    '/api/transactions.js': '/api/pilot-denied',
     '/api/resident-collection': '/api/resident?resource=collection',
     '/api/resident-collection.js': '/api/resident?resource=collection',
     '/api/resident-pickup': '/api/resident?resource=pickup',
@@ -284,7 +285,7 @@ test('invalid resource and malformed JSON return normalized errors before Supaba
   const repeated = await invoke({ resource: ['buyers', 'offers'], body: {} });
   assert.equal(repeated.statusCode, 400);
 
-  const malformed = await invoke({ resource: 'buyers', body: '{bad json' });
+  const malformed = await invoke({ resource: 'recovery', body: '{bad json' });
   assert.equal(malformed.statusCode, 400);
   assert.equal(malformed.body.code, 'INVALID_JSON');
   assert.equal(fetchCalled, false);
@@ -293,7 +294,7 @@ test('invalid resource and malformed JSON return normalized errors before Supaba
 test('invalid session remains 401', async (t) => {
   marketplaceFixture(t);
   global.fetch = async () => response(401, { message: 'invalid token' });
-  const res = await invoke({ body: { access_token: 'invalid', action: 'list' } });
+  const res = await invoke({ headers: { authorization: 'Bearer invalid' }, body: { action: 'list' } });
   assert.equal(res.statusCode, 401);
   assert.equal(res.body.error, 'Not signed in.');
   assert.equal(res.body.code, 'NOT_SIGNED_IN');
@@ -306,7 +307,7 @@ test('authenticated non-operator remains 403', async (t) => {
     call += 1;
     return call === 1 ? response(200, { id: 'user-1' }) : response(200, []);
   };
-  const res = await invoke({ body: { access_token: 'valid', action: 'list' } });
+  const res = await invoke({ headers: { authorization: 'Bearer valid' }, body: { action: 'list' } });
   assert.equal(res.statusCode, 403);
   assert.equal(res.body.code, 'OPERATOR_REQUIRED');
 });
@@ -317,7 +318,7 @@ for (const scenario of [
   { resource: 'offers', key: 'offers', result: [{ id: 3 }], path: '/rest/v1/offers?select=' },
   { resource: 'transactions', key: 'transactions', result: [{ id: 4 }], path: '/rest/v1/marketplace_transactions?select=' },
 ]) {
-  test(`${scenario.resource} list preserves response shape and dispatch target`, async (t) => {
+  test(`${scenario.resource} list preserves response shape and dispatch target`, { skip: 'Commercial contract retained; disabled in nonpayable Slice 1' }, async (t) => {
     marketplaceFixture(t);
     const calls = installOperatorFetch(scenario.result);
     const res = await invoke({
@@ -330,7 +331,7 @@ for (const scenario of [
   });
 }
 
-test('listing create uses the authenticated operator and preserves listing shape', async (t) => {
+test('listing create uses the authenticated operator and preserves listing shape', { skip: 'Commercial contract retained; disabled in nonpayable Slice 1' }, async (t) => {
   marketplaceFixture(t);
   const calls = installOperatorFetch([{ id: 8, status: 'DRAFT' }]);
   const res = await invoke({
@@ -349,7 +350,7 @@ test('listing create uses the authenticated operator and preserves listing shape
   assert.equal(inserted.seller_id, 'operator-1');
 });
 
-test('offer accept preserves RPC name, actor, arguments, and response shape', async (t) => {
+test('offer accept preserves RPC name, actor, arguments, and response shape', { skip: 'Commercial contract retained; disabled in nonpayable Slice 1' }, async (t) => {
   marketplaceFixture(t);
   const transaction = { id: 9, status: 'PENDING' };
   const calls = installOperatorFetch(transaction);
@@ -365,7 +366,7 @@ test('offer accept preserves RPC name, actor, arguments, and response shape', as
   });
 });
 
-test('transaction completion preserves RPC name, actor, arguments, and response shape', async (t) => {
+test('transaction completion preserves RPC name, actor, arguments, and response shape', { skip: 'Commercial contract retained; disabled in nonpayable Slice 1' }, async (t) => {
   marketplaceFixture(t);
   const transaction = { id: 9, status: 'COMPLETED' };
   const calls = installOperatorFetch(transaction);
@@ -381,7 +382,7 @@ test('transaction completion preserves RPC name, actor, arguments, and response 
   });
 });
 
-test('stale offer rejection remains 409 with a string error', async (t) => {
+test('stale offer rejection remains 409 with a string error', { skip: 'Commercial contract retained; disabled in nonpayable Slice 1' }, async (t) => {
   marketplaceFixture(t);
   installOperatorFetch([]);
   const res = await invoke({
@@ -393,7 +394,7 @@ test('stale offer rejection remains 409 with a string error', async (t) => {
   assert.equal(res.body.code, 'OFFER_NOT_PENDING');
 });
 
-test('the recovery release packages seven handlers including private commercial inquiry intake', () => {
+test('the recovery release packages eight handlers including private commercial inquiry intake', () => {
   const ignored = new Set(
     fs.readFileSync(path.join(repositoryRoot, '.vercelignore'), 'utf8')
       .split(/\r?\n/)
@@ -437,6 +438,7 @@ test('the recovery release packages seven handlers including private commercial 
     'api/business-inquiry.js',
     'api/driver.js',
     'api/marketplace.js',
+    'api/pilot-denied.js',
     'api/resident.js',
     'api/scan.js',
   ]);
@@ -494,4 +496,18 @@ test('marketplace bearer identity is forwarded and takes precedence over body to
   const source = fs.readFileSync(path.join(repositoryRoot, 'operations', 'marketplace.html'), 'utf8');
   assert.ok(source.includes("'Authorization': `Bearer ${token || ''}`"));
   assert.doesNotMatch(source, /JSON\.stringify\(\{\s*access_token:/);
+});
+
+test('Slice 1 denies every commercial resource without outbound calls', async (t) => {
+  marketplaceFixture(t);
+  let calls = 0;
+  global.fetch = async () => { calls++; throw new Error('Unexpected outbound request'); };
+  for (const resource of ['buyers', 'listings', 'offers', 'transactions']) {
+    for (const method of ['GET', 'POST', 'OPTIONS', 'PUT', 'DELETE']) {
+      const res = await invoke({ resource, method, headers: { authorization: 'Bearer fixture' }, body: { action: 'list' } });
+      assert.equal(res.statusCode, 403);
+      assert.equal(res.body.error, 'Nonpayable staging pilot: route disabled.');
+    }
+  }
+  assert.equal(calls, 0);
 });
