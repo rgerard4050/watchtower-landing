@@ -147,7 +147,7 @@ test('Modern Supabase secret keys are sent only as API keys, never as bearer JWT
   assert.equal('Authorization' in headers,false);
 });
 
-test('analysis returns a signed advisory result without a collection RPC or WTWR calculation',async()=>{
+test('analysis returns a signed advisory result with only a read-only approved valuation lookup and no WTWR calculation',async()=>{
   process.env.ANTHROPIC_API_KEY='test';process.env.ANALYSIS_SIGNING_SECRET='secret';
   const residentUserId=crypto.randomUUID(),captureId=crypto.randomUUID();const calls=[];
   global.fetch=async(url,options={})=>{
@@ -158,12 +158,13 @@ test('analysis returns a signed advisory result without a collection RPC or WTWR
     if(String(url).includes('/rpc/resident_capture_analysis_complete')){
       const body=JSON.parse(options.body);return {ok:true,json:async()=>({status:'ANALYZED',analysis:body.p_analysis})};
     }
+    if(String(url).endsWith('/rpc/resident_capture_approved_valuation'))return {ok:true,json:async()=>null};
     throw new Error(`Unexpected fetch: ${url}`);
   };
   const res=response();await fresh('../api/scan')({method:'POST',headers:{authorization:'Bearer user'},body:captureInput(residentUserId, captureId)},res);
   assert.equal(res.statusCode,200);assert.ok(res.body.analysis_id);assert.match(res.body.analysis_token,/\./);assert.equal('estimated_wtwr' in res.body,false);
   assert.equal(calls.filter(call=>call.url.includes('api.anthropic.com')).length,1);
-  assert.equal(calls.some(call=>call.url.includes('/rpc/')),false);
+  const lookups=calls.filter(call=>call.url.includes('/rpc/'));assert.equal(lookups.length,1);assert.ok(lookups[0].url.endsWith('/rpc/resident_capture_approved_valuation'));assert.equal(res.body.resident_offer,null);assert.equal(res.body.can_add,false);assert.equal(res.body.can_add_unvalued,true);assert.equal(JSON.parse(lookups[0].options.body).p_resident_user_id,residentUserId);assert.equal(JSON.parse(lookups[0].options.body).p_capture_id,captureId);
 });
 
 test('analysis is returned from the provider without claiming a durable retry cache',async()=>{

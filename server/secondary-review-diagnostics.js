@@ -22,20 +22,25 @@ function dependencyFailure(error, phase, category) {
   return new ReviewFailure(category, phase, transactionRetry || (!rejected && transientStatus(httpStatus)), httpStatus);
 }
 
-function providerFailure(response, data) {
+function providerFailure(response, data, provider = 'anthropic') {
   const { status } = response;
   const error = data?.error;
+  if (provider === 'gemini' && (status === 429 || error?.status === 'RESOURCE_EXHAUSTED')) {
+    return new ReviewFailure('rate_limit', 'provider_response', false, status);
+  }
   const message = typeof error?.message === 'string' ? error.message.slice(0, 512) : '';
   const retryAllowed = response.headers.get('x-should-retry') !== 'false';
   const billing = error?.type === 'billing_error' || error?.details?.error_code === 'enforced_spend_limit_reached'
-    || /\b(?:credit balance|insufficient (?:credits?|funds)|spend limit)\b/i.test(message);
+    || /\b(?:credit balance|insufficient (?:credits?|funds)|spend limit)\b/i.test(message)
+    || (provider === 'gemini' && /\bbilling\b/i.test(message));
   const unavailableModel = error?.type === 'model_not_found'
     || /\bmodel\b.*\b(?:not found|not (?:available|supported)|retired)\b|\b(?:do not|don't) have access to (?:the )?model\b/i.test(message);
   let category = 'provider_request';
   let retryable = false;
   if (status === 402 || ([400, 403, 429].includes(status) && billing)) category = 'provider_billing';
   else if (status === 404 || ([400, 403].includes(status) && unavailableModel)) category = 'model_availability';
-  else if ([401, 403].includes(status)) category = 'provider_authentication';
+  else if ([401, 403].includes(status) || (provider === 'gemini' && Array.isArray(error?.details)
+    && error.details.some((detail) => detail?.reason === 'API_KEY_INVALID'))) category = 'provider_authentication';
   else if (status === 429) {
     category = 'rate_limit';
     retryable = retryAllowed;
@@ -50,13 +55,30 @@ function providerFailure(response, data) {
 }
 
 const safeRequestId = (value) => typeof value === 'string' && /^req_[A-Za-z0-9_-]{1,96}$/.test(value) ? value : null;
+const safeGeminiId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value) && !value.startsWith('AIza') ? value : null;
 const tokenCount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
 
-function recordProviderResponse(observation, response, data, requestedModel) {
+function recordProviderResponse(observation, response, data, requestedModel, provider = 'anthropic') {
+  const gemini = provider === 'gemini';
+  const requestId = gemini
+    ? safeGeminiId(response.headers.get('x-goog-request-id')) ?? safeGeminiId(response.headers.get('x-request-id'))
+      ?? safeGeminiId(data?.responseId)
+    : safeRequestId(response.headers.get('request-id')) ?? safeRequestId(data?.request_id);
   observation.provider = {
-    httpStatus: response.status,
-    requestId: safeRequestId(response.headers.get('request-id')) ?? safeRequestId(data?.request_id),
+    name: provider, model: requestedModel, httpStatus: response.status, requestId,
   };
+  if (gemini) {
+    const usage = data?.usageMetadata;
+    if (usage && typeof usage === 'object') {
+      observation.usage = {
+        inputTokens: tokenCount(usage.promptTokenCount),
+        outputTokens: tokenCount(usage.candidatesTokenCount),
+        thoughtTokens: tokenCount(usage.thoughtsTokenCount),
+        totalTokens: tokenCount(usage.totalTokenCount),
+      };
+    }
+    return;
+  }
   if (!data?.usage || typeof data.usage !== 'object') return;
   const { usage } = data;
   const inputTokens = tokenCount(usage.input_tokens);

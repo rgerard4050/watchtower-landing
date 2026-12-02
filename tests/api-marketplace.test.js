@@ -53,20 +53,30 @@ function installOperatorFetch(finalBody, finalStatus = 200) {
   return calls;
 }
 
-test.beforeEach(() => {
-  process.env.SUPABASE_URL = 'https://example.supabase.co';
-  process.env.SUPABASE_ANON_KEY = 'test-anon-key';
-  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
-  delete process.env.SUPABASE_EXPECTED_PROJECT_REF;
-  delete process.env.VERCEL_ENV;
-});
-
-test.afterEach(() => {
-  delete global.fetch;
-  delete process.env.SUPABASE_URL;
-  delete process.env.SUPABASE_ANON_KEY;
-  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-});
+function marketplaceFixture(t) {
+  const config = {
+    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_ANON_KEY: 'test-anon-key',
+    SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
+    SUPABASE_PUBLISHABLE_KEY: undefined,
+    SUPABASE_SECRET_KEY: undefined,
+    SUPABASE_EXPECTED_PROJECT_REF: undefined,
+    VERCEL_ENV: undefined,
+  };
+  const applyEnv = (values) => {
+    for (const [name, value] of Object.entries(values)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  };
+  const originalEnv = Object.fromEntries(Object.keys(config).map((name) => [name, process.env[name]]));
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    applyEnv(originalEnv);
+  });
+  applyEnv(config);
+}
 
 test('all legacy route forms rewrite to the correct marketplace resource', () => {
   const config = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'vercel.json'), 'utf8'));
@@ -94,7 +104,8 @@ test('all legacy route forms rewrite to the correct marketplace resource', () =>
   }
 });
 
-test('method and same-origin CORS posture are preserved', async () => {
+test('method and same-origin CORS posture are preserved', async (t) => {
+  marketplaceFixture(t);
   const res = await invoke({ method: 'OPTIONS' });
   assert.equal(res.statusCode, 405);
   assert.equal(res.headers.allow, 'POST');
@@ -102,7 +113,8 @@ test('method and same-origin CORS posture are preserved', async () => {
   assert.equal(res.body.error, 'Method not allowed.');
 });
 
-test('private recovery queue authorizes the bearer identity and never publishes locked rows', async () => {
+test('private recovery queue authorizes the bearer identity and never publishes locked rows', async (t) => {
+  marketplaceFixture(t);
   const calls = installOperatorFetch([{ id: 'fixture', item_count: 16 }]);
   assert.equal((await invoke({ resource: 'recovery', body: { access_token: 'body-token', action: 'list' } })).statusCode, 401);
   assert.equal(calls.length, 0);
@@ -114,7 +126,8 @@ test('private recovery queue authorizes the bearer identity and never publishes 
   assert.equal(calls[2].options.method,'GET');
 });
 
-test('quote intake requires a bearer Operator and records only reviewed inactive candidates', async () => {
+test('quote intake requires a bearer Operator and records only reviewed inactive candidates', async (t) => {
+  marketplaceFixture(t);
   const calls = installOperatorFetch({ candidateCount: 1 });
   const resource = 'valuation';
   const headers = { authorization: 'Bearer operator-token' };
@@ -144,7 +157,8 @@ test('quote intake requires a bearer Operator and records only reviewed inactive
   assert.equal(sent.p_candidates[0].verified, false);
 });
 
-test('public catalog records are private to Operators, even with a known revision', async () => {
+test('public catalog records are private to Operators, even with a known revision', async (t) => {
+  marketplaceFixture(t);
   const revision = 'a'.repeat(64);
   const body = { action: 'catalog_snapshot', sourceId: 'cmc-orlando', revision };
   const headers = { authorization: 'Bearer session-token' };
@@ -167,7 +181,8 @@ test('public catalog records are private to Operators, even with a known revisio
   assert.match(calls[2].url, /buyer_public_catalog_snapshots\?source_id=eq.cmc-orlando/);
 });
 
-test('saved asset revaluation derives the amount from approved inputs and replays the original audit', async () => {
+test('saved asset revaluation derives the amount from approved inputs and replays the original audit', async (t) => {
+  marketplaceFixture(t);
   const itemId = '00000000-0000-4000-8000-000000000001';
   const approvalId = '00000000-0000-4000-8000-000000000002';
   const requestId = '00000000-0000-4000-8000-000000000003';
@@ -229,7 +244,8 @@ test('saved asset revaluation derives the amount from approved inputs and replay
   assert.equal(responses.at(-1).body.p_rate.verifiedBy, 'operator-1');
 });
 
-test('review audit records the authenticated Operator, without publishing or settling', async () => {
+test('review audit records the authenticated Operator, without publishing or settling', async (t) => {
+  marketplaceFixture(t);
   const calls = installOperatorFetch({ decision: 'hold' });
   const collectionId = '00000000-0000-4000-8000-000000000001';
   const requestId = '00000000-0000-4000-8000-000000000002';
@@ -246,7 +262,8 @@ test('review audit records the authenticated Operator, without publishing or set
   });
 });
 
-test('invalid resource and malformed JSON return normalized errors before Supabase', async () => {
+test('invalid resource and malformed JSON return normalized errors before Supabase', async (t) => {
+  marketplaceFixture(t);
   let fetchCalled = false;
   global.fetch = async () => { fetchCalled = true; return response(500, {}); };
 
@@ -263,7 +280,8 @@ test('invalid resource and malformed JSON return normalized errors before Supaba
   assert.equal(fetchCalled, false);
 });
 
-test('invalid session remains 401', async () => {
+test('invalid session remains 401', async (t) => {
+  marketplaceFixture(t);
   global.fetch = async () => response(401, { message: 'invalid token' });
   const res = await invoke({ body: { access_token: 'invalid', action: 'list' } });
   assert.equal(res.statusCode, 401);
@@ -271,7 +289,8 @@ test('invalid session remains 401', async () => {
   assert.equal(res.body.code, 'NOT_SIGNED_IN');
 });
 
-test('authenticated non-operator remains 403', async () => {
+test('authenticated non-operator remains 403', async (t) => {
+  marketplaceFixture(t);
   let call = 0;
   global.fetch = async () => {
     call += 1;
@@ -288,7 +307,8 @@ for (const scenario of [
   { resource: 'offers', key: 'offers', result: [{ id: 3 }], path: '/rest/v1/offers?select=' },
   { resource: 'transactions', key: 'transactions', result: [{ id: 4 }], path: '/rest/v1/marketplace_transactions?select=' },
 ]) {
-  test(`${scenario.resource} list preserves response shape and dispatch target`, async () => {
+  test(`${scenario.resource} list preserves response shape and dispatch target`, async (t) => {
+    marketplaceFixture(t);
     const calls = installOperatorFetch(scenario.result);
     const res = await invoke({
       resource: scenario.resource,
@@ -300,7 +320,8 @@ for (const scenario of [
   });
 }
 
-test('listing create uses the authenticated operator and preserves listing shape', async () => {
+test('listing create uses the authenticated operator and preserves listing shape', async (t) => {
+  marketplaceFixture(t);
   const calls = installOperatorFetch([{ id: 8, status: 'DRAFT' }]);
   const res = await invoke({
     resource: 'listings',
@@ -318,7 +339,8 @@ test('listing create uses the authenticated operator and preserves listing shape
   assert.equal(inserted.seller_id, 'operator-1');
 });
 
-test('offer accept preserves RPC name, actor, arguments, and response shape', async () => {
+test('offer accept preserves RPC name, actor, arguments, and response shape', async (t) => {
+  marketplaceFixture(t);
   const transaction = { id: 9, status: 'PENDING' };
   const calls = installOperatorFetch(transaction);
   const res = await invoke({
@@ -333,7 +355,8 @@ test('offer accept preserves RPC name, actor, arguments, and response shape', as
   });
 });
 
-test('transaction completion preserves RPC name, actor, arguments, and response shape', async () => {
+test('transaction completion preserves RPC name, actor, arguments, and response shape', async (t) => {
+  marketplaceFixture(t);
   const transaction = { id: 9, status: 'COMPLETED' };
   const calls = installOperatorFetch(transaction);
   const res = await invoke({
@@ -348,7 +371,8 @@ test('transaction completion preserves RPC name, actor, arguments, and response 
   });
 });
 
-test('stale offer rejection remains 409 with a string error', async () => {
+test('stale offer rejection remains 409 with a string error', async (t) => {
+  marketplaceFixture(t);
   installOperatorFetch([]);
   const res = await invoke({
     resource: 'offers',
@@ -412,7 +436,8 @@ test('the recovery release packages seven handlers including private commercial 
   for (const file of requiredExclusions) assert.equal(deployable.includes(file), false, file);
 });
 
-test('private recovery preparation uses authenticated actor, validates commands and maps stale versions', async () => {
+test('private recovery preparation uses authenticated actor, validates commands and maps stale versions', async (t) => {
+  marketplaceFixture(t);
   const itemId='00000000-0000-4000-8000-000000000011';
   const requestId='00000000-0000-4000-8000-000000000012';
   const body={action:'record_recovery_plan',itemId,requestId,expectedVersion:3,pathway:'hold',buyerProspect:'Fixture',evidenceNeeded:'Label',commercialNotes:'Unverified',nextAction:' Obtain quote ',operatorId:'spoofed'};
@@ -439,4 +464,4 @@ test('private recovery preparation uses authenticated actor, validates commands 
   assert.equal((await invoke({resource,headers,body})).statusCode,403);
 });
 
-test("classification correction enforces authorization and evidence",async()=>{const itemId="00000000-0000-4000-8000-000000000011",requestId="00000000-0000-4000-8000-000000000012",resource="valuation",headers={authorization:"Bearer operator-token"},body={action:"record_classification",itemId,requestId,expectedVersion:9,objectName:"Laptop heat sink assembly",materialId:"electronics_parts",reason:"Physical inspection",evidenceReference:"Saved asset photo",operatorId:"spoofed"};let calls=installOperatorFetch({request_id:requestId});assert.equal((await invoke({resource,body})).statusCode,401);assert.equal(calls.length,0);for(const invalid of [{materialId:"battery"},{materialId:"copper_scrap"},{evidenceReference:""},{reason:""},{expectedVersion:-1},{itemId:"invalid"}]){calls=installOperatorFetch({});assert.equal((await invoke({resource,headers,body:{...body,...invalid}})).statusCode,422);assert.equal(calls.length,2)}calls=installOperatorFetch({request_id:requestId});const result=await invoke({resource,headers,body});assert.equal(result.statusCode,200);assert.match(calls[2].url,/operator_record_classification_correction$/);assert.deepEqual(JSON.parse(calls[2].options.body),{p_operator_id:"operator-1",p_item_id:itemId,p_request_id:requestId,p_expected_version:9,p_object_name:body.objectName,p_material_id:body.materialId,p_reason:body.reason,p_evidence_reference:body.evidenceReference});for(const code of ["40001","55000"]){installOperatorFetch({code,message:"Correction rejected"},400);assert.equal((await invoke({resource,headers,body})).statusCode,409)}for(const eligible of [true,false]){calls=installOperatorFetch(eligible);const check=await invoke({resource,headers,body:{action:"check_classification",itemId}});assert.equal(check.statusCode,200);assert.equal(check.body.eligible,eligible);assert.match(calls[2].url,/operator_check_classification_eligibility$/)}global.fetch=async url=>String(url).endsWith("/user")?response(200,{id:"resident-1"}):response(200,[]);assert.equal((await invoke({resource,headers,body})).statusCode,403)});
+test("classification correction enforces authorization and evidence",async(t)=>{marketplaceFixture(t);const itemId="00000000-0000-4000-8000-000000000011",requestId="00000000-0000-4000-8000-000000000012",resource="valuation",headers={authorization:"Bearer operator-token"},body={action:"record_classification",itemId,requestId,expectedVersion:9,objectName:"Laptop heat sink assembly",materialId:"electronics_parts",reason:"Physical inspection",evidenceReference:"Saved asset photo",operatorId:"spoofed"};let calls=installOperatorFetch({request_id:requestId});assert.equal((await invoke({resource,body})).statusCode,401);assert.equal(calls.length,0);for(const invalid of [{materialId:"battery"},{materialId:"copper_scrap"},{evidenceReference:""},{reason:""},{expectedVersion:-1},{itemId:"invalid"}]){calls=installOperatorFetch({});assert.equal((await invoke({resource,headers,body:{...body,...invalid}})).statusCode,422);assert.equal(calls.length,2)}calls=installOperatorFetch({request_id:requestId});const result=await invoke({resource,headers,body});assert.equal(result.statusCode,200);assert.match(calls[2].url,/operator_record_classification_correction$/);assert.deepEqual(JSON.parse(calls[2].options.body),{p_operator_id:"operator-1",p_item_id:itemId,p_request_id:requestId,p_expected_version:9,p_object_name:body.objectName,p_material_id:body.materialId,p_reason:body.reason,p_evidence_reference:body.evidenceReference});for(const code of ["40001","55000"]){installOperatorFetch({code,message:"Correction rejected"},400);assert.equal((await invoke({resource,headers,body})).statusCode,409)}for(const eligible of [true,false]){calls=installOperatorFetch(eligible);const check=await invoke({resource,headers,body:{action:"check_classification",itemId}});assert.equal(check.statusCode,200);assert.equal(check.body.eligible,eligible);assert.match(calls[2].url,/operator_check_classification_eligibility$/)}global.fetch=async url=>String(url).endsWith("/user")?response(200,{id:"resident-1"}):response(200,[]);assert.equal((await invoke({resource,headers,body})).statusCode,403)});

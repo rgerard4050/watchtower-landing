@@ -1,10 +1,10 @@
 'use strict';
 
-const { schema, prompt, parseIdentification } = require('./asset-identification');
 const { readBoundPhoto, serviceRpc, uploadEvidence } = require('./resident');
 const { lookupReferenceRates } = require('./buyer-catalog-service');
 const { currentGrades, lookupApprovedValuation, matchingMaterials } = require('./resident-valuation');
-const { DEFAULT_MODEL, ReviewFailure, dependencyFailure, networkFailure, providerFailure, recordProviderResponse } = require('./secondary-review-diagnostics');
+const { ReviewFailure, dependencyFailure } = require('./secondary-review-diagnostics');
+const { selectReviewProvider, requireSyntheticReceipt, identifyReview } = require('./secondary-review-provider');
 
 const MAX_ATTEMPTS = 3;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -97,66 +97,29 @@ function commercialEvidence(identification, rates, quote, now = Date.now()) {
   };
 }
 
-async function identifyReview(photos, model, observation) {
-  let response;
-  try {
-    response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      redirect: 'error',
-      signal: AbortSignal.timeout(25_000),
-      body: JSON.stringify({
-        model, max_tokens: 1400,
-        system: `${prompt} Independently check all photographs, including whether they depict the same asset. Compare alternative classifications privately. Ask for an additional view only when needed to resolve a material uncertainty.`,
-        output_config: { format: { type: 'json_schema', schema } },
-        messages: [{ role: 'user', content: [...photos, { type: 'text', text: 'Review the original asset evidence and any requested follow-up.' }] }],
-      }),
-    });
-  } catch (error) {
-    throw dependencyFailure(error, 'provider_request', 'invalid_payload');
-  }
-  let data;
-  try {
-    data = await response.json();
-  } catch (error) {
-    recordProviderResponse(observation, response, null, model);
-    if (!response.ok) throw providerFailure(response);
-    if (networkFailure(error)) throw new ReviewFailure('network', 'provider_response', true, response.status);
-    throw new ReviewFailure('response_parsing', 'provider_response', false, response.status);
-  }
-  recordProviderResponse(observation, response, data, model);
-  if (!response.ok) throw providerFailure(response, data);
-  try {
-    if (data?.error || ['max_tokens', 'refusal'].includes(data?.stop_reason)) throw new Error();
-    const identification = parseIdentification(JSON.parse(data.content.find((block) => block.type === 'text')?.text));
-    if (identification) return identification;
-  } catch {
-    // A completed provider call with unusable output still has usage and a request ID.
-  }
-  throw new ReviewFailure('response_parsing', 'provider_response', false, response.status);
-}
-
-async function analyzeReview(work, observation) {
+async function analyzeReview(work, provider, observation) {
   const first = work.primary_receipt;
+  const synthetic = provider.name === 'gemini';
   let primary, additional, followup;
   try {
     validateEvidenceScope(work);
+    if (synthetic) requireSyntheticReceipt(work);
     [primary, additional, followup] = await Promise.all([
       loadPhoto(work, first.imageSha256),
       first.additionalImageSha256 ? loadPhoto(work, first.additionalImageSha256, first.additionalEvidenceObjectPath ?? undefined) : null,
       work.followup_sha256 ? loadPhoto(work, work.followup_sha256) : null,
     ]);
   } catch (error) {
+    if (error instanceof ReviewFailure) throw error;
     throw dependencyFailure(error, 'evidence_read', 'image_processing');
   }
   const photos = [primary, additional, followup].filter(Boolean);
-  const model = process.env.ANTHROPIC_VISION_MODEL?.trim() || DEFAULT_MODEL;
-  const identification = await identifyReview(photos, model, observation);
+  const identification = await identifyReview(photos, provider, observation);
   let decision = decideReview(first.identification, identification, work);
   let commercial;
   if (decision.outcome === 'complete' && decision.residentOutcome === 'valuation_pending') {
     try {
-      const [rates, quote] = await Promise.all([
+      const [rates, quote] = synthetic ? [[], null] : await Promise.all([
         lookupReferenceRates(),
         matchingMaterials(identification).length
           ? lookupApprovedValuation({ ...first, identification }) : null,
@@ -177,15 +140,15 @@ async function analyzeReview(work, observation) {
     }
   }
   return {
-    ...decision, identification, model, commercial,
+    ...decision, identification, model: provider.model, commercial,
     evidenceRevision: work.evidence_revision ?? null, analysisId: first.analysisId,
   };
 }
 
 async function runOneReview({ captureId } = {}) {
   if (!enabled()) throw new ReviewFailure('worker_configuration', 'configuration');
-  if (!process.env.ANTHROPIC_API_KEY) throw new ReviewFailure('provider_authentication', 'configuration');
   if (captureId && !UUID.test(captureId)) throw new ReviewFailure('worker_configuration', 'configuration');
+  const provider = selectReviewProvider(captureId);
   const claim = captureId ? 'resident_claim_secondary_review_target' : 'resident_claim_secondary_review';
   let work;
   try {
@@ -202,15 +165,16 @@ async function runOneReview({ captureId } = {}) {
   }
   if (!work) return null;
   const scope = { p_capture: work.capture_id, p_lease: work.lease_id };
-  const observation = {};
+  const observation = { provider: { name: provider.name, model: provider.model, httpStatus: null, requestId: null } };
   let result;
   let retryRequested = false;
   try {
-    result = await analyzeReview(work, observation);
+    result = await analyzeReview(work, provider, observation);
   } catch (error) {
     const failure = (error instanceof ReviewFailure ? error : new ReviewFailure('worker_failure', 'analysis')).diagnostic;
     result = { outcome: 'exception', failure };
-    retryRequested = failure.retryable && work.attempts < MAX_ATTEMPTS;
+    // An explicitly authorized Gemini acceptance run gets one attempt.
+    retryRequested = provider.name === 'anthropic' && failure.retryable && work.attempts < MAX_ATTEMPTS;
   }
   const report = {
     claimed: true, captureId: work.capture_id, attempt: work.attempts,

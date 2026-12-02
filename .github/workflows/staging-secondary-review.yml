@@ -48,25 +48,20 @@ jobs:
           [[ "$WATCHTOWER_CAPTURE_ID" =~ ^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$ ]] || exit 1
           node --input-type=commonjs <<'NODE'
           const { getSupabaseConfig } = require('./server/supabase-config');
+          const { ReviewFailure } = require('./server/secondary-review-diagnostics');
+          const { selectReviewProvider, verifyReviewProvider } = require('./server/secondary-review-provider');
           async function verify() {
             const { SUPABASE_URL } = getSupabaseConfig();
             if (SUPABASE_URL !== 'https://mxfpeayghriqoctjzqlz.supabase.co') throw new Error();
-            const key = process.env.ANTHROPIC_API_KEY;
-            if (!key) {
-              console.error('Missing STAGING_ANTHROPIC_API_KEY binding.');
-              process.exitCode = 1;
-              return;
-            }
-            const model = process.env.ANTHROPIC_VISION_MODEL;
-            const response = await fetch('https://api.anthropic.com/v1/models/' + model, {
-              headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-              redirect: 'error', signal: AbortSignal.timeout(15_000),
-            });
-            console.log(JSON.stringify({ anthropicAuthenticationHttp: response.status }));
-            if (!response.ok || (await response.json()).id !== model) process.exitCode = 1;
+            const provider = selectReviewProvider(process.env.WATCHTOWER_CAPTURE_ID);
+            const preflight = await verifyReviewProvider(provider);
+            console.log(JSON.stringify(preflight));
+            if (!preflight.modelAvailable) process.exitCode = 1;
           }
-          verify().catch(() => {
-            console.error('Staging worker preflight failed. Check staging Supabase bindings and provider connectivity.');
+          verify().catch((error) => {
+            const failure = error instanceof ReviewFailure ? error.diagnostic
+              : { category: 'staging_preflight', phase: 'configuration', retryable: false };
+            console.error(JSON.stringify({ failure }));
             process.exitCode = 1;
           });
           NODE
@@ -80,5 +75,8 @@ jobs:
           SUPABASE_EXPECTED_PROJECT_REF: mxfpeayghriqoctjzqlz
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
           SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
+          WATCHTOWER_SECONDARY_REVIEW_PROVIDER: ${{ vars.WATCHTOWER_STAGING_SECONDARY_REVIEW_PROVIDER }}
+          WATCHTOWER_GEMINI_FREE_TIER_CONFIRMED: ${{ vars.WATCHTOWER_GEMINI_FREE_TIER_CONFIRMED }}
           ANTHROPIC_VISION_MODEL: claude-haiku-4-5-20251001
-          ANTHROPIC_API_KEY: ${{ secrets.STAGING_ANTHROPIC_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ vars.WATCHTOWER_STAGING_SECONDARY_REVIEW_PROVIDER != 'gemini' && secrets.STAGING_ANTHROPIC_API_KEY || '' }}
+          GEMINI_API_KEY: ${{ vars.WATCHTOWER_STAGING_SECONDARY_REVIEW_PROVIDER == 'gemini' && secrets.STAGING_GEMINI_API_KEY || '' }}
