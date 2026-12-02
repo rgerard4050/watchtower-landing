@@ -1,6 +1,6 @@
 const crypto = require('node:crypto');
 const { verifyMultiAnglePickup } = require('../server/pickup-verification');
-const { getSupabaseConfig } = require('../server/supabase-config');
+const { getSupabaseConfig, privilegedHeaders } = require('../server/supabase-config');
 
 const {
   SUPABASE_URL,
@@ -20,8 +20,7 @@ async function request(path, options = {}, key = SERVICE_KEY) {
   const response = await fetch(`${SUPABASE_URL}${path}`, {
     ...options,
     headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...(key === SERVICE_KEY ? privilegedHeaders(key) : { apikey: ANON_KEY, Authorization: `Bearer ${key}` }),
       'Content-Type': 'application/json',
       ...(options.headers || {}),
     },
@@ -48,7 +47,7 @@ async function signedResidentPreview(path) {
   if (!path) return null;
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/collection-evidence/${path}`, {
     method: 'POST',
-    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, 'Content-Type': 'application/json' },
+    headers: { ...privilegedHeaders(SERVICE_KEY), 'Content-Type': 'application/json' },
     body: JSON.stringify({ expiresIn: 300 }),
   });
   const data = await response.json().catch(() => ({}));
@@ -116,8 +115,7 @@ async function uploadEvidence(path, imageBase64) {
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/driver-pickup-evidence/${path}`, {
     method: 'POST',
     headers: {
-      apikey: SERVICE_KEY,
-      Authorization: `Bearer ${SERVICE_KEY}`,
+      ...privilegedHeaders(SERVICE_KEY),
       'Content-Type': 'image/jpeg',
       'x-upsert': 'false',
     },
@@ -131,7 +129,7 @@ async function uploadEvidence(path, imageBase64) {
 
 async function readEvidence(bucket, path) {
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`, {
-    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
+    headers: { ...privilegedHeaders(SERVICE_KEY) },
   });
   if (!response.ok) throw Object.assign(new Error('Evidence object unavailable.'), { status: 422 });
   const bytes = Buffer.from(await response.arrayBuffer());

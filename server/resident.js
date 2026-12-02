@@ -1,5 +1,5 @@
 const crypto = require('node:crypto');
-const { getBrowserSupabaseConfig, getSupabaseConfig } = require('./supabase-config');
+const { getBrowserSupabaseConfig, getSupabaseConfig, privilegedHeaders } = require('./supabase-config');
 
 function cors(req, res, methods = 'GET,POST,DELETE,OPTIONS') {
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
@@ -58,8 +58,7 @@ async function serviceRpc(name, body = {}) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
     method: 'POST',
     headers: {
-      apikey: SERVICE_KEY,
-      ...(!SERVICE_KEY.startsWith('sb_secret_') ? { Authorization: `Bearer ${SERVICE_KEY}` } : {}),
+      ...privilegedHeaders(SERVICE_KEY),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
@@ -132,8 +131,7 @@ async function uploadEvidence(path, imageBase64) {
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/collection-evidence/${path}`, {
     method: 'POST',
     headers: {
-      apikey: SERVICE_KEY,
-      ...(!SERVICE_KEY.startsWith('sb_secret_') ? { Authorization: `Bearer ${SERVICE_KEY}` } : {}),
+      ...privilegedHeaders(SERVICE_KEY),
       'Content-Type': 'image/jpeg',
       'x-upsert': 'false',
     },
@@ -153,8 +151,7 @@ async function signedPreview(path) {
   const response = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/collection-evidence/${path}`, {
     method: 'POST',
     headers: {
-      apikey: SERVICE_KEY,
-      ...(!SERVICE_KEY.startsWith('sb_secret_') ? { Authorization: `Bearer ${SERVICE_KEY}` } : {}),
+      ...privilegedHeaders(SERVICE_KEY),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ expiresIn: 300 }),

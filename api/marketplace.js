@@ -2,7 +2,7 @@
 // Compatibility rewrites in vercel.json route the former buyers, listings,
 // offers, and transactions endpoints here with a server-selected resource.
 
-const { getSupabaseConfig } = require('../server/supabase-config');
+const { getSupabaseConfig, privilegedHeaders } = require('../server/supabase-config');
 const RESOURCES = new Set(['buyers', 'listings', 'offers', 'transactions']);
 
 class HttpError extends Error {
@@ -69,8 +69,7 @@ async function serviceRequest(path, options = {}) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...fetchOptions,
     headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...privilegedHeaders(key),
       'Content-Type': 'application/json',
       Prefer: prefer || 'return=representation',
       ...(headers || {}),
@@ -84,8 +83,7 @@ async function serviceRpc(fn, args) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
     method: 'POST',
     headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+      ...privilegedHeaders(key),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(args),

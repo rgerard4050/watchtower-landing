@@ -6,18 +6,18 @@ function residentRequest(overrides={}){return {query:{resource:'collection'},...
 function analysisToken(payload){return require('../server/resident').signAnalysis(payload);}
 
 test.beforeEach(()=>{
-  process.env.SUPABASE_URL='https://example.supabase.co';
+  process.env.SUPABASE_URL='https://mxfpeayghriqoctjzqlz.supabase.co';
   process.env.SUPABASE_ANON_KEY='anon';
   process.env.SUPABASE_SERVICE_ROLE_KEY='service';
   delete process.env.SUPABASE_PUBLISHABLE_KEY;
   delete process.env.SUPABASE_SECRET_KEY;
-  delete process.env.SUPABASE_EXPECTED_PROJECT_REF;
-  delete process.env.VERCEL_ENV;
+  process.env.SUPABASE_EXPECTED_PROJECT_REF = 'mxfpeayghriqoctjzqlz';
+  process.env.VERCEL_ENV = 'preview';
 });
 
 test('Supabase configuration fails closed and browser config exposes only public values',async()=>{
   const {getSupabaseConfig}=require('../server/supabase-config');
-  assert.throws(()=>getSupabaseConfig({}),/SUPABASE_URL.*SUPABASE_ANON_KEY/);
+  assert.throws(()=>getSupabaseConfig({}),/Pilot requires/);
   const res=response();
   await fresh('../api/resident')({method:'GET',query:{resource:'config'},headers:{}},res);
   assert.deepEqual(Object.keys(res.body).sort(),['SUPABASE_ANON_KEY','SUPABASE_URL']);
@@ -47,13 +47,13 @@ test('Vercel Preview requires an explicit matching Supabase project ref',()=>{
   const {getBrowserSupabaseConfig}=require('../server/supabase-config');
   const preview={
     VERCEL_ENV:'preview',
-    SUPABASE_URL:'https://stagingref.supabase.co',
+    SUPABASE_URL:'https://mxfpeayghriqoctjzqlz.supabase.co',
     SUPABASE_ANON_KEY:'anon',
   };
-  assert.throws(()=>getBrowserSupabaseConfig(preview),/SUPABASE_EXPECTED_PROJECT_REF/);
-  assert.throws(()=>getBrowserSupabaseConfig({...preview,SUPABASE_EXPECTED_PROJECT_REF:'productionref'}),/does not match/);
+  assert.throws(()=>getBrowserSupabaseConfig(preview),/Pilot requires/);
+  assert.throws(()=>getBrowserSupabaseConfig({...preview,SUPABASE_EXPECTED_PROJECT_REF:'productionref'}),/Pilot requires/);
   assert.equal(
-    getBrowserSupabaseConfig({...preview,SUPABASE_EXPECTED_PROJECT_REF:'stagingref'}).SUPABASE_URL,
+    getBrowserSupabaseConfig({...preview,SUPABASE_EXPECTED_PROJECT_REF:'mxfpeayghriqoctjzqlz'}).SUPABASE_URL,
     preview.SUPABASE_URL
   );
 });

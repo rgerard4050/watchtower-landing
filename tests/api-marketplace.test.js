@@ -54,11 +54,11 @@ function installOperatorFetch(finalBody, finalStatus = 200) {
 }
 
 test.beforeEach(() => {
-  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_URL = 'https://mxfpeayghriqoctjzqlz.supabase.co';
   process.env.SUPABASE_ANON_KEY = 'test-anon-key';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
-  delete process.env.SUPABASE_EXPECTED_PROJECT_REF;
-  delete process.env.VERCEL_ENV;
+  process.env.SUPABASE_EXPECTED_PROJECT_REF = 'mxfpeayghriqoctjzqlz';
+  process.env.VERCEL_ENV = 'preview';
 });
 
 test.afterEach(() => {
