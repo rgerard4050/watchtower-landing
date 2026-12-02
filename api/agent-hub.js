@@ -6,7 +6,7 @@ const { searchActiveListings } = require('../server/agent/ebay-agent');
 const { extractProcurementMatrix, refineData } = require('../server/agent/gemini-agent');
 const { fetchSamOpportunity } = require('../server/agent/sam-agent');
 const { generateLegacyListing } = require('../server/agent/listing-agent');
-const { publicCatalog, x402PaymentGate } = require('../server/agent/x402-agent');
+const { publicCatalog } = require('../server/agent/x402-agent');
 
 const RESOURCE_PATHS = {
   catalog: '/api/v1/catalog',
@@ -17,6 +17,7 @@ const RESOURCE_PATHS = {
 
 const app = express();
 app.disable('x-powered-by');
+app.use((req,res,next)=>{if(['/api/v1/refine-data','/api/v1/asset/value','/api/v1/procurement/matrix'].includes(req.path.toLowerCase().replace(/\/$/,'')))return require('../server/pilot-isolation').denyPilotRoute(req,res);next();});
 app.use(express.json({ limit: '64kb', strict: true }));
 
 app.use((req, res, next) => {
@@ -31,7 +32,7 @@ app.use((req, res, next) => {
 app.options('*splat', (_req, res) => res.status(204).end());
 app.get('/api/v1/catalog', (_req, res) => res.status(200).json(publicCatalog()));
 
-app.use(x402PaymentGate);
+
 
 app.post('/api/v1/refine-data', async (req, res, next) => {
   try {
@@ -104,7 +105,7 @@ function rewriteToCanonicalPath(req) {
 module.exports = function handler(req, res) {
   const parsed = new URL(req.url || '/', 'http://localhost');
   if (parsed.searchParams.get('resource') === 'legacy-listing') {
-    return generateLegacyListing(req, res);
+    return require('../server/pilot-isolation').denyPilotRoute(req,res);
   }
   rewriteToCanonicalPath(req);
   return app(req, res);

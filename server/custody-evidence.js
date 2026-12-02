@@ -80,6 +80,10 @@ function pickupPhoto(imageBase64) {
 }
 
 async function comparePickup(context, pickup, captureId) {
+  return comparePickupBatch(context, [{ ...pickup, captureId }]);
+}
+
+async function comparePickupBatch(context, pickups) {
   const unavailable = (message) => Object.assign(new Error(message), { status: 409 });
   if (!context.ready) throw unavailable('The staged collection evidence is incomplete. Ask Watchtower to review this job.');
   const originals = context.items.flatMap(({ photos }) => photos);
@@ -93,13 +97,13 @@ async function comparePickup(context, pickup, captureId) {
   } catch {
     throw unavailable('The staged evidence could not be verified. Ask Watchtower to review this job.');
   }
-  if (sources.some(({ hash }) => hash === pickup.hash)) {
+  if (sources.some(({ hash }) => pickups.some(pickup => hash === pickup.hash))) {
     throw Object.assign(new Error('Take a new pickup photo. Resident evidence cannot be reused.'), { status: 422 });
   }
   const evidence = [
     { id: 'final-staging', phase: 'staging', imageBase64: sources[0].imageBase64 },
     ...originals.map(({ id }, index) => ({ id, phase: 'original', imageBase64: sources[index + 1].imageBase64 })),
-    { id: captureId, phase: 'pickup', imageBase64: pickup.imageBase64 },
+    ...pickups.map(pickup => ({ id: pickup.captureId, phase: 'pickup', imageBase64: pickup.imageBase64 })),
   ];
   if (evidence.reduce((size, { imageBase64 }) => size + imageBase64.length, 0) > 15 * 1024 * 1024) {
     throw unavailable('This collection requires an Operator evidence review.');
@@ -108,7 +112,7 @@ async function comparePickup(context, pickup, captureId) {
     assetId, expectedQuantity: 1, originalPhotoIds: photos.map(({ id }) => id), stagingPhotoIds: ['final-staging'],
   }));
   const report = await compareEvidencePhotos(manifest, evidence, 'pickup');
-  return { report, stagingHash: sources[0].hash };
+  return { report, stagingHash: sources[0].hash, referenceBytes: sources.map(source => Buffer.from(source.imageBase64, 'base64')) };
 }
 
-module.exports = { evidencePath, collectionForScan, loadCollectionEvidence, presentCollectionEvidence, pickupPhoto, comparePickup };
+module.exports = { evidencePath, collectionForScan, loadCollectionEvidence, presentCollectionEvidence, pickupPhoto, comparePickup, comparePickupBatch };

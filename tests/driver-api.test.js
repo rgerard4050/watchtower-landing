@@ -28,13 +28,13 @@ function freshHandler() {
 
 function driverFixture(context, overrides = {}) {
   const config = {
-    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_URL: 'https://mxfpeayghriqoctjzqlz.supabase.co',
     SUPABASE_ANON_KEY: 'anon-key',
     SUPABASE_SERVICE_ROLE_KEY: 'service-key',
     ANTHROPIC_API_KEY: 'anthropic-key',
     SUPABASE_PUBLISHABLE_KEY: undefined,
     SUPABASE_SECRET_KEY: undefined,
-    SUPABASE_EXPECTED_PROJECT_REF: undefined,
+    SUPABASE_EXPECTED_PROJECT_REF: 'mxfpeayghriqoctjzqlz',
     VERCEL_ENV: undefined,
     ...overrides,
   };
@@ -69,6 +69,7 @@ test('Driver map returns only persisted open, located bounties and Active Load',
     if (value.includes('/auth/v1/user')) return response(200, { id: 'driver-1' });
     if (value.includes('/drivers?')) return response(200, [{ user_id: 'driver-1' }]);
     if (value.includes('/jobs?status=eq.PENDING')) return response(200, [{ id: 9, scan_id: 'scan-open', status: 'PENDING' }, { id: 10, scan_id: 'scan-stale', status: 'PENDING' }]);
+    if (value.includes('/pilot_authorizations?')) return response(200,[{status:'active',payment_mode:'nonpayable',designated_driver_user_id:'driver-1',expires_at:'2099-01-01T00:00:00Z'}]);
     if (value.includes('/jobs?driver_id=eq.driver-1')) return response(200, [{ id: 7, scan_id: 'scan-load', status: 'PICKUP_VERIFIED', pickup_verified_at: '2026-08-09T12:00:00Z' }]);
     if (value.includes('/rest/v1/scans?id=in.(scan-load)')) return response(200, [{ id: 'scan-load', summary: 'Steel', items_seen: ['Steel'], pickup_lat: 29.1, pickup_lng: -82.1, bounty_status: 'claimed' }]);
     if (value.includes('/rest/v1/scans?id=in.(scan-open,scan-stale)')) return response(200, [
@@ -103,18 +104,22 @@ test('Driver map returns only persisted open, located bounties and Active Load',
 
 test('Driver verification uploads immutable evidence and invokes the server-only atomic RPC', async (context) => {
   driverFixture(context);
-  const [evidenceId, resident, collection, scan, item, capture, analysis, driver, operator] = Array.from({ length: 9 }, () => randomUUID());
-  const jpeg = (fill) => Buffer.from([255,216,255,...Array(33).fill(fill),255,217]);
-  const [original, staged, pickup] = [1,2,3].map(jpeg);
+  const [evidenceId, resident, collection, scan, item, capture, analysis, driver, operator, detailId] = Array.from({ length: 10 }, () => randomUUID());
+  const jpeg = require('jpeg-js');
+  const picture = kind => {const width=128,height=128,data=Buffer.alloc(width*height*4);for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=(y*width+x)*4;const v=[x<64,y<64,x<y,(Math.floor(x/16)+Math.floor(y/16))%2===0][kind]?20:230;data[i]=data[i+1]=data[i+2]=v;data[i+3]=255;}return Buffer.from(jpeg.encode({width,height,data},90).data);};
+  const [original, staged, pickup, detailPhoto] = [0,1,2,3].map(picture);
   const hash = (value) => createHash('sha256').update(value).digest('hex');
   const prefix = resident + '/' + collection + '/';
   const calls = [];
   let verified = false;
+  let pilot = {status:"active",payment_mode:"nonpayable",designated_driver_user_id:driver,expires_at:"2099-01-01T00:00:00Z"};
+  let receipts = [];
   global.fetch = async (url, options = {}) => {
     const value = String(url); calls.push({ url: value, options });
     if (value.includes('/auth/v1/user')) return response(200, { id: options.headers.Authorization === 'Bearer operator-token' ? operator : driver });
     if (value.includes('/drivers?')) return response(200, [{ user_id: driver }]);
     if (value.includes('/operators?')) return response(200, value.includes(operator) ? [{ id: operator }] : []);
+    if (value.includes('/pilot_authorizations?')) return response(200,pilot?[pilot]:[]);
     if (value.includes('/jobs?id=eq.99')) return response(200, []);
     if (value.includes('/jobs?id=eq.22')) return response(200, [{
       id: 22, scan_id: scan, driver_id: driver, status: verified ? 'PICKUP_VERIFIED' : 'ARRIVED',
@@ -141,24 +146,19 @@ test('Driver verification uploads immutable evidence and invokes the server-only
     if (value.includes('api.anthropic.com')) {
       const content = JSON.parse(options.body).messages[0].content;
       assert.deepEqual(content.filter((part) => part.type === 'image').map((part) => part.source.data),
-        [staged,original,pickup].map((photo) => photo.toString('base64')));
+        [staged,original,pickup,detailPhoto].map((photo) => photo.toString('base64')));
       return response(200, { content: [{ type: 'text', text: JSON.stringify({
-        items: [{ assetId: item, photoIds: [evidenceId], outcome: 'matched', confidence: 0.98,
+        items: [{ assetId: item, photoIds: [evidenceId,detailId], outcome: 'matched', confidence: 0.98,
           apparentQuantity: 1, distinguishable: true, materialConsistency: 'consistent' }],
         allVisibleMaterialsAccountedFor: true, findings: [],
       }) }] });
     }
     if (value.includes('/object/driver-pickup-evidence/')) return response(200, {});
-    if (value.endsWith('/rest/v1/rpc/job_verify_pickup')) {
-      verified = true;
-      return response(200, { id: 22, status: 'PICKUP_VERIFIED' });
+    if (value.endsWith('/rest/v1/rpc/job_verify_pickup_multi')) {
+      verified=true; receipts=JSON.parse(options.body).p_captures.map(f=>({id:f.capture_id,sha256_hex:f.sha256_hex,capture_angle:f.capture_angle,object_path:f.object_path}));
+      return response(200,{job_id:22,job_status:'PICKUP_VERIFIED'});
     }
-    if (value.includes('/job_pickup_evidence?id=eq.' + evidenceId)) return response(200, [{
-      id: evidenceId, ai_verification: { pickupImageSha256: hash(pickup) },
-    }]);
-    if (value.includes('/job_pickup_evidence?job_id=eq.22')) return response(200, [{
-      id: evidenceId, object_path: driver + '/22/' + evidenceId + '.jpg',
-    }]);
+    if (value.includes('/job_pickup_evidence?job_id=eq.22')) return response(200,receipts);
     if (value.includes('/jobs?driver_id=eq.' + driver)) return response(200, [{ id: 22, scan_id: scan, status: 'PICKUP_VERIFIED' }]);
     if (value.includes('/rest/v1/scans?id=in.(' + scan + ')')) return response(200, [{ id: scan, bounty_status: 'claimed' }]);
     if (value.includes('/scan_offer_estimates_private?scan_id=in.(' + scan + ')')) return response(200, [{ scan_id: scan, driver_offer_usd: 3 }]);
@@ -178,33 +178,18 @@ test('Driver verification uploads immutable evidence and invokes the server-only
   assert.equal(detail.body.ready, true);
   assert.equal(Object.hasOwn(detail.body.items[0], 'estimatedGrossHigh'), false);
 
-  const body = { jobId: 22, idempotencyKey: evidenceId,
-    latitude: 29.1, longitude: -82.1, gpsAccuracyM: 8, imageBase64: pickup.toString('base64') };
-  const copied = createRes();
-  await handler({ method: 'POST', query: { resource: 'verify' }, headers,
-    body: { ...body, imageBase64: original.toString('base64') } }, copied);
-  assert.equal(copied.statusCode, 422);
-  assert.ok(!calls.some(({ url }) => url.includes('api.anthropic.com')));
-  const res = createRes();
-  await handler({ method: 'POST', query: { resource: 'verify' }, headers, body }, res);
-  assert.equal(res.statusCode, 200);
-  assert.equal(res.body.job.status, 'PICKUP_VERIFIED');
-  const upload = calls.find((call) => call.url.includes('/object/driver-pickup-evidence/'));
-  assert.equal(upload.options.headers['x-upsert'], 'false');
-  const rpc = calls.find((call) => call.url.endsWith('/rest/v1/rpc/job_verify_pickup'));
-  const rpcBody = JSON.parse(rpc.options.body);
-  assert.equal(rpcBody.p_driver_user_id, driver);
-  assert.equal(rpcBody.p_object_path, `${driver}/22/${evidenceId}.jpg`);
-  assert.equal(rpcBody.p_ai_verification.looks_like_staged_material, true);
-  assert.equal(rpcBody.p_ai_verification.collectionId, collection);
-  assert.equal(rpcBody.p_ai_verification.report.items[0].assetId, item);
-  assert.equal(rpcBody.p_ai_verification.pickupImageSha256, hash(pickup));
-  const replay = createRes();
-  await handler({ method: 'POST', query: { resource: 'verify' }, headers, body }, replay);
-  assert.equal(replay.statusCode, 200);
-  assert.equal(replay.body.evidence.id, evidenceId);
-  assert.equal(calls.filter(({ url }) => url.includes('api.anthropic.com')).length, 1);
-  assert.equal(calls.filter(({ url }) => url.endsWith('/rest/v1/rpc/job_verify_pickup')).length, 1);
+  const frame=(id,angle,bytes)=>({captureId:id,captureAngle:angle,objectPath:driver+'/22/'+id+'/image.jpg',sha256:hash(bytes),latitude:29.1,longitude:-82.1,gpsAccuracyM:8,imageBase64:bytes.toString('base64')});
+  const body={jobId:22,pickupEvidence:[frame(evidenceId,'wide',pickup),frame(detailId,'detail',detailPhoto)]};
+  const savedPilot=pilot;
+  for(const invalid of [null,{...savedPilot,expires_at:'2000-01-01T00:00:00Z'},{...savedPilot,designated_driver_user_id:operator}]){
+    pilot=invalid;const deniedPilot=createRes();await handler({method:'POST',query:{resource:'verify'},headers,body},deniedPilot);assert.equal(deniedPilot.statusCode,403);
+  }
+  pilot=savedPilot;
+  const copied=createRes();await handler({method:'POST',query:{resource:'verify'},headers,body:{...body,pickupEvidence:[frame(evidenceId,'wide',original),body.pickupEvidence[1]]}},copied);assert.equal(copied.statusCode,422);assert.ok(!calls.some(({url})=>url.includes('api.anthropic.com')));
+  const res=createRes();await handler({method:'POST',query:{resource:'verify'},headers,body},res);assert.equal(res.statusCode,200,JSON.stringify(res.body));assert.equal(res.body.job.job_status,'PICKUP_VERIFIED');
+  const uploads=calls.filter(call=>call.url.includes('/object/driver-pickup-evidence/'));assert.equal(uploads.length,2);assert.ok(uploads.every(u=>u.options.headers['x-upsert']==='false'));
+  const rpc=calls.find(call=>call.url.endsWith('/rest/v1/rpc/job_verify_pickup_multi'));const rpcBody=JSON.parse(rpc.options.body);assert.equal(rpcBody.p_driver_user_id,driver);assert.equal(rpcBody.p_captures.length,2);assert.equal(rpcBody.p_ai_verification.report.items[0].assetId,item);assert.equal(rpcBody.p_ai_verification.visually_distinct,true);
+  const replay=createRes();await handler({method:'POST',query:{resource:'verify'},headers,body},replay);assert.equal(replay.statusCode,200);assert.equal(calls.filter(({url})=>url.endsWith('/rest/v1/rpc/job_verify_pickup_multi')).length,1);
   const operatorHandler = require('../api/marketplace');
   const query = { resource: 'recovery' };
   const action = { action: 'job_evidence', jobId: 22 };

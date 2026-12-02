@@ -623,12 +623,13 @@ async function handleValuation(body, user) {
 }
 
 module.exports = async function handler(req, res) {
+  const resource = parseResource(req);
+  if (['buyers','listings','offers','transactions'].includes(resource)) return require('../server/pilot-isolation').denyPilotRoute(req,res);
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed.');
   }
 
-  const resource = parseResource(req);
   if (!resource) {
     return sendError(res, 400, 'INVALID_RESOURCE', 'A valid marketplace resource is required.');
   }

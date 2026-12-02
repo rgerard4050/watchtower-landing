@@ -82,6 +82,7 @@ function assertKeyType(key, role, { projectRef, hosted }) {
 }
 
 function getBrowserSupabaseConfig(env = process.env) {
+  require('./pilot-isolation').assertPilotProject(env);
   const SUPABASE_URL = value(env, 'SUPABASE_URL');
   const SUPABASE_ANON_KEY = value(env, 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_ANON_KEY');
   const missing = [];
@@ -103,4 +104,9 @@ function getSupabaseConfig(env = process.env) {
   return Object.freeze({ ...browser, SUPABASE_SERVICE_ROLE_KEY });
 }
 
-module.exports = { getSupabaseConfig, getBrowserSupabaseConfig };
+function privilegedHeaders(key) {
+  if (!key) throw configurationError(['Supabase server key']);
+  return key.startsWith('sb_secret_') ? { apikey: key } : { apikey: key, Authorization: `Bearer ${key}` };
+}
+
+module.exports = { getSupabaseConfig, getBrowserSupabaseConfig, privilegedHeaders };

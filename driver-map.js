@@ -16,6 +16,7 @@
   let camera;
   let jobRevision = 0;
   let pickupSubmission;
+  let pickupFrames = [];
 
   const bountyIcon = L.divIcon({
     className: '',
@@ -33,6 +34,7 @@
     jobRevision += 1;
     stopCamera();
     pickupSubmission = null;
+    pickupFrames = [];
     residentContextLink.setAttribute('aria-current', 'page');
     driverContextLink.removeAttribute('aria-current');
     mapView.style.display = 'none';
@@ -123,6 +125,7 @@
     const revision = ++jobRevision;
     stopCamera();
     pickupSubmission = null;
+    pickupFrames = [];
     stateScreen.style.display = 'none';
     jobView.style.display = 'none';
     mapView.style.display = 'block';
@@ -198,48 +201,40 @@
   async function captureAndVerify(job, button) {
     if (button.disabled) return;
     if (button.textContent === 'RESTART PICKUP CAMERA') {
-      button.textContent = 'DRIVER CAPTURE & VERIFY PICKUP';
-      await startCamera(button);
-      return;
+      button.textContent = pickupFrames.length ? 'CAPTURE DETAIL VIEW' : 'CAPTURE WIDE VIEW';
+      await startCamera(button); return;
     }
     const revision = jobRevision;
     button.disabled = true;
     try {
       if (!pickupSubmission) {
+        const angle = pickupFrames.length ? 'detail' : 'wide';
         const imageBase64 = camera.capture();
-        stopCamera();
-        showToast('Getting fresh GPS and verifying pickup…');
         const position = await getPosition(true);
-        if (jobRevision !== revision) return;
-        pickupSubmission = {
-          jobId: job.id, idempotencyKey: crypto.randomUUID(), imageBase64,
-          latitude: position.coords.latitude, longitude: position.coords.longitude, gpsAccuracyM: position.coords.accuracy,
-        };
+        if (revision !== jobRevision) return;
+        const {latitude,longitude,accuracy:gpsAccuracyM}=position.coords;
+        if (!Number.isFinite(latitude)||Math.abs(latitude)>90||!Number.isFinite(longitude)||Math.abs(longitude)>180||!Number.isFinite(gpsAccuracyM)||gpsAccuracyM<=0||gpsAccuracyM>100) throw new Error('Fresh GPS accuracy within 100 m required.');
+        const bytes=Uint8Array.from(atob(imageBase64),c=>c.charCodeAt(0));
+        const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+        if (revision !== jobRevision) return;
+        const captureId=crypto.randomUUID();
+        pickupFrames.push({captureId,captureAngle:angle,imageBase64,sha256,objectPath:userId+'/'+job.id+'/'+captureId+'/image.jpg',latitude,longitude,gpsAccuracyM});
+        if (angle==='wide') {button.textContent='CAPTURE DETAIL VIEW';showToast('Wide view saved. Move closer for a different detail view.');return;}
+        pickupSubmission={jobId:job.id,pickupEvidence:[...pickupFrames]};
       }
-      const result = await driverApi('verify', {
-        method: 'POST',
-        body: JSON.stringify(pickupSubmission),
-      });
-      if (jobRevision !== revision) return;
-      renderActiveLoad(result.activeLoad);
-      history.replaceState(null, '', location.pathname);
-      showToast('Pickup verified and added to Active Load ✓');
-      await showMap();
-    } catch (error) {
-      if (jobRevision !== revision) return;
-      showToast(error.message, true);
-      button.disabled = false;
-      if (error.status === 401 || error.status === 403) {
-        showBlocked('Your Driver session ended or access changed. <a href="/resident.html">Return to Resident Home</a>.');
-        return;
-      }
-      if ([409, 422].includes(error.status)) pickupSubmission = null;
-      if (pickupSubmission) button.textContent = 'RETRY SAME PICKUP EVIDENCE';
-      else {
-        button.textContent = 'DRIVER CAPTURE & VERIFY PICKUP';
-        await startCamera(button);
-      }
-    }
+      button.textContent='VERIFYING PICKUP';
+      const result=await driverApi('verify',{method:'POST',body:JSON.stringify(pickupSubmission)});
+      if(revision!==jobRevision)return;
+      if(result.job?.job_status!=='PICKUP_VERIFIED')throw new Error('Pickup verification not confirmed.');
+      pickupSubmission=null;pickupFrames=[];stopCamera();renderActiveLoad(result.activeLoad);
+      history.replaceState(null,'',location.pathname);showToast('Pickup verified and added to Active Load');await showMap();
+    } catch(error) {
+      if(revision!==jobRevision)return;
+      showToast(error.message,true);
+      if(error.status===401||error.status===403){showBlocked('Your Driver session ended or access changed. <a href="/resident.html">Return to Resident Home</a>.');return;}
+      if([409,422].includes(error.status)||!pickupSubmission){pickupSubmission=null;pickupFrames=[];button.textContent='RETAKE WIDE VIEW';}
+      else button.textContent='RETRY SAME PICKUP EVIDENCE';
+    } finally {if(revision===jobRevision)button.disabled=false;}
   }
 
   function renderEvidence(root, result) {
@@ -271,6 +266,7 @@
     const revision = ++jobRevision;
     stopCamera();
     pickupSubmission = null;
+    pickupFrames = [];
     let query = sb.from('jobs').select('id,scan_id,driver_id,status,claimed_at,en_route_at,arrived_at,pickup_verified_at');
     query = requestedJobId
       ? query.eq('id', requestedJobId)
@@ -287,7 +283,7 @@
       ? '<button class="btn" id="jobAction">I\'M ON MY WAY</button>'
       : job.status === 'EN_ROUTE'
         ? '<button class="btn" id="jobAction">I\'VE ARRIVED</button>'
-        : '<div id="videoWrap"><video id="webcam" autoplay playsinline muted></video></div><button class="btn" id="jobAction" disabled>DRIVER CAPTURE &amp; VERIFY PICKUP</button>';
+        : '<div id="videoWrap"><video id="webcam" autoplay playsinline muted></video></div><button class="btn" id="jobAction" disabled>CAPTURE WIDE VIEW</button>';
     jobCard.innerHTML = `<div class="card active"><span class="status-pill">${labels[job.status]}</span><div class="card-title">Job #${escapeHtml(job.id)}</div><section id="jobEvidence" aria-live="polite"></section>${action}<button class="btn secondary" id="backToMapBtn">VIEW MAP</button></div>`;
     document.getElementById('backToMapBtn').onclick = () => {
       history.replaceState(null, '', location.pathname);

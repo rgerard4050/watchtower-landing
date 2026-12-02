@@ -35,13 +35,6 @@
     },
     "homepage": "https://github.com/rgerard4050/watchtower-landing#readme",
     "dependencies": {
-        "cheerio": "1.2.0",
-        "leaflet": "^1.9.4",
-        "lucide-react": "^1.29.0",
-        "react": "^19.2.8",
-        "react-dom": "^19.2.8",
-        "react-leaflet": "^5.0.0",
-        "stripe": "^22.3.2",
         "@coinbase/cdp-sdk": "^1.55.0",
         "@google/genai": "^2.17.1",
         "@x402/core": "^2.22.0",
@@ -49,7 +42,15 @@
         "@x402/express": "^2.22.0",
         "@x402/extensions": "^2.22.0",
         "@x402/svm": "^2.22.0",
-        "express": "^5.2.1"
+        "cheerio": "1.2.0",
+        "express": "^5.2.1",
+        "jpeg-js": "^0.4.4",
+        "leaflet": "^1.9.4",
+        "lucide-react": "^1.29.0",
+        "react": "^19.2.8",
+        "react-dom": "^19.2.8",
+        "react-leaflet": "^5.0.0",
+        "stripe": "^22.3.2"
     },
     "devDependencies": {
         "@playwright/test": "1.62.1",

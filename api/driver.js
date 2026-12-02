@@ -1,6 +1,7 @@
+const { checkVisualDistinctness } = require('../server/pickup-verification');
 const { getSupabaseConfig } = require('../server/supabase-config');
 const { auth, signedPreview } = require('../server/resident');
-const { collectionForScan, loadCollectionEvidence, presentCollectionEvidence, pickupPhoto, comparePickup } = require('../server/custody-evidence');
+const { collectionForScan, loadCollectionEvidence, presentCollectionEvidence, pickupPhoto, comparePickupBatch } = require('../server/custody-evidence');
 
 function fail(res, status, code, message) {
   return res.status(status).json({ error: { code, message } });
@@ -67,9 +68,11 @@ async function mapPayload(user) {
     request('/rest/v1/jobs?status=eq.PENDING&source_type=eq.bounty&select=id,scan_id,status&order=created_at.asc'),
     activeLoad(user.id),
   ]);
-  const scans = await loadScansByIds(jobs.map((job) => job.scan_id));
-  const offers = await loadDriverOffersByScanIds(jobs.map((job) => job.scan_id));
-  const jobByScan = new Map(jobs.map((job) => [job.scan_id, job]));
+  const allowed = [];
+  for (const job of jobs) if (await activePilot(job.scan_id, user.id)) allowed.push(job);
+  const scans = await loadScansByIds(allowed.map((job) => job.scan_id));
+  const offers = await loadDriverOffersByScanIds(allowed.map((job) => job.scan_id));
+  const jobByScan = new Map(allowed.map((job) => [job.scan_id, job]));
   const bounties = await Promise.all(scans
     .filter((scan) => scan.bounty_status === 'open' && scan.pickup_lat != null && scan.pickup_lng != null && offers.has(scan.id))
     .map(async (scan) => ({
@@ -129,61 +132,41 @@ async function jobEvidence(req, res, user) {
   return res.status(200).json({ jobId: job.id, scanId: job.scan_id, ...await presentCollectionEvidence(context) });
 }
 
+async function activePilot(scanId, userId) {
+  const rows = await recoveryRows('pilot_authorizations?scan_id=eq.' + encodeURIComponent(scanId) + '&select=status,payment_mode,expires_at,designated_driver_user_id');
+  return Array.isArray(rows) && rows.length === 1 && rows[0].status === 'active' && rows[0].payment_mode === 'nonpayable' && Date.parse(rows[0].expires_at) > Date.now() && rows[0].designated_driver_user_id === userId;
+}
+
 async function verify(req, res, user) {
-  const body = req.body || {};
-  const jobId = Number(body.jobId);
-  const evidenceId = String(body.idempotencyKey || '');
-  const { latitude, longitude, gpsAccuracyM } = body;
-  if (!validJob(jobId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(evidenceId)
-      || !body.imageBase64 || !Number.isFinite(latitude) || latitude < -90 || latitude > 90
-      || !Number.isFinite(longitude) || longitude < -180 || longitude > 180
-      || !Number.isFinite(gpsAccuracyM) || gpsAccuracyM <= 0 || gpsAccuracyM > 100) {
-    return fail(res, 422, 'validation_error', 'Complete Driver evidence, GPS, and idempotency are required.');
+  const jobId = Number(req.body?.jobId);
+  const frames = req.body?.pickupEvidence;
+  const invalid = message => fail(res, 422, 'validation_error', message);
+  if (!validJob(jobId) || !Array.isArray(frames) || frames.length < 2 || frames.length > 4) return invalid('Two to four captures required.');
+  const ids = new Set(), hashes = new Set(), angles = new Set(), captures = [];
+  for (const f of frames) {
+    if (!f || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(f.captureId || '') || !['wide','detail','side','rear'].includes(f.captureAngle) || ids.has(f.captureId) || hashes.has(f.sha256) || angles.has(f.captureAngle) || f.objectPath !== user.id + '/' + jobId + '/' + f.captureId + '/image.jpg' || !Number.isFinite(f.latitude) || Math.abs(f.latitude)>90 || !Number.isFinite(f.longitude) || Math.abs(f.longitude)>180 || !Number.isFinite(f.gpsAccuracyM) || f.gpsAccuracyM<=0 || f.gpsAccuracyM>100) return invalid('Invalid capture identity, angle, path or GPS.');
+    const photo = pickupPhoto(f.imageBase64);
+    if (photo.hash !== f.sha256) return invalid('Capture hash mismatch.');
+    ids.add(f.captureId); hashes.add(f.sha256); angles.add(f.captureAngle); captures.push({...f,...photo});
   }
-
-  const jobContext = await ownedJob(user, jobId);
-  if (!jobContext || !['ARRIVED', 'PICKUP_VERIFIED'].includes(jobContext.status)) {
-    return fail(res, 409, 'job_not_arrived', 'The claimed job must be ARRIVED before verification.');
+  if (!angles.has('wide') || !angles.has('detail')) return invalid('Wide and detail views required.');
+  const job = await ownedJob(user,jobId);
+  if (!job || !['ARRIVED','PICKUP_VERIFIED'].includes(job.status)) return fail(res,409,'job_not_arrived','Assigned ARRIVED job required.');
+  if (!await activePilot(job.scan_id,user.id)) return fail(res,403,'forbidden','Active designated pilot authorization required.');
+  if (job.status === 'PICKUP_VERIFIED') {
+    const rows = await recoveryRows('job_pickup_evidence?job_id=eq.'+jobId+'&driver_user_id=eq.'+encodeURIComponent(user.id)+'&verification_status=eq.VERIFIED&select=id,sha256_hex,capture_angle,object_path');
+    if (!Array.isArray(rows) || rows.length !== captures.length || !captures.every(f=>rows.some(r=>r.id===f.captureId&&r.sha256_hex===f.hash&&r.capture_angle===f.captureAngle&&r.object_path===f.objectPath))) return fail(res,409,'job_already_verified','Pickup already verified with different evidence.');
+    return res.status(200).json({job:{...job,job_status:job.status},activeLoad:await activeLoad(user.id)});
   }
-  const pickup = pickupPhoto(body.imageBase64);
-  if (jobContext.status === 'PICKUP_VERIFIED') {
-    const [receipt] = await recoveryRows(`job_pickup_evidence?id=eq.${evidenceId}&job_id=eq.${jobId}`
-      + `&driver_user_id=eq.${encodeURIComponent(user.id)}&verification_status=eq.VERIFIED&select=id,captured_at,ai_verification`);
-    if (!receipt || receipt.ai_verification?.pickupImageSha256 !== pickup.hash) {
-      return fail(res, 409, 'job_already_verified', 'This pickup is already verified. Check Active Load.');
-    }
-    return res.status(200).json({ job: jobContext, evidence: {
-      id: receipt.id, capturedAt: receipt.captured_at, verificationStatus: 'VERIFIED',
-    }, activeLoad: await activeLoad(user.id) });
-  }
-  const collection = await collectionForScan(recoveryRows, jobContext.scan_id);
-  if (!collection) return fail(res, 409, 'collection_evidence_unavailable', 'This job has no verified collection reference.');
-  const context = await loadCollectionEvidence(recoveryRows, collection);
-  const { report, stagingHash } = await comparePickup(context, pickup, evidenceId);
-  if (!report.visuallyMatched) {
-    return fail(res, 422, 'evidence_not_verified', 'The pickup photo could not be matched to each staged asset. Capture a clearer view or contact Watchtower.');
-  }
-
-  const objectPath = `${user.id}/${jobId}/${evidenceId}.jpg`;
-  await uploadEvidence(objectPath, pickup.bytes);
-  const capturedAt = new Date().toISOString();
-  const job = await request('/rest/v1/rpc/job_verify_pickup', {
-    method: 'POST',
-    body: JSON.stringify({
-      p_evidence_id: evidenceId,
-      p_job_id: jobId,
-      p_driver_user_id: user.id,
-      p_object_path: objectPath,
-      p_captured_at: capturedAt,
-      p_latitude: latitude,
-      p_longitude: longitude,
-      p_gps_accuracy_m: gpsAccuracyM,
-      p_ai_verification: {
-        looks_like_staged_material: true, collectionId: collection.id, pickupImageSha256: pickup.hash, stagingHash, report,
-      },
-    }),
-  });
-  return res.status(200).json({ job, evidence: { id: evidenceId, capturedAt, verificationStatus: 'VERIFIED' }, activeLoad: await activeLoad(user.id) });
+  const collection=await collectionForScan(recoveryRows,job.scan_id);
+  if(!collection) return fail(res,409,'collection_evidence_unavailable','Verified collection required.');
+  const context=await loadCollectionEvidence(recoveryRows,collection);
+  const {report,stagingHash,referenceBytes}=await comparePickupBatch(context,captures);
+  if(!report.visuallyMatched) return invalid('Each staged asset must be matched.');
+  const pairs=checkVisualDistinctness({captures,referenceBytes});
+  for(const f of captures) await uploadEvidence(f.objectPath,f.bytes);
+  const result=await request('/rest/v1/rpc/job_verify_pickup_multi',{method:'POST',body:JSON.stringify({p_job_id:jobId,p_driver_user_id:user.id,p_ai_verification:{verified:true,visually_distinct:true,pairs,report,collectionId:collection.id,stagingHash},p_captures:captures.map(f=>({capture_id:f.captureId,object_path:f.objectPath,sha256_hex:f.hash,capture_angle:f.captureAngle,latitude:f.latitude,longitude:f.longitude,gps_accuracy_m:f.gpsAccuracyM,captured_at:new Date().toISOString()}))})});
+  return res.status(200).json({job:result,activeLoad:await activeLoad(user.id)});
 }
 
 module.exports = async function handler(req, res) {
