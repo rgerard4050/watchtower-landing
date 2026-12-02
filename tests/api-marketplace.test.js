@@ -201,12 +201,15 @@ test('saved asset revaluation derives the amount from approved inputs and replay
     acquisition: { inventoryAllowed: true }, acquisitionCategory: 'raw_metal', pricingMaterialId: 'aluminum_ubc', objectName: 'Aluminum cans',
   } };
   const recorded = { request_id: requestId, estimated_gross_usd: 150 };
+  let correction = null;
   const responses = [];
   global.fetch = async (url, options) => {
     if (String(url).endsWith('/user')) return response(200, { id: 'operator-1' });
     if (String(url).includes('/operators?')) return response(200, [{ id: 'operator-1' }]);
     responses.push({ url: String(url), body: JSON.parse(options.body) });
     if (String(url).endsWith('valuation_context')) return response(200, context);
+    if (String(url).endsWith('operator_read_asset_classification')) return response(200, correction);
+    if (String(url).endsWith('operator_check_classification_eligibility')) return response(200, false);
     return response(200, recorded);
   };
   const options = { resource: 'valuation', headers: { authorization: 'Bearer operator-token' } };
@@ -242,6 +245,13 @@ test('saved asset revaluation derives the amount from approved inputs and replay
   assert.match(responses.at(-1).url, /\/rpc\/operator_record_saved_asset_quote$/);
   assert.equal(responses.at(-1).body.p_gross, 150);
   assert.equal(responses.at(-1).body.p_rate.verifiedBy, 'operator-1');
+  correction = { request_id: requestId, material_id: 'electronics_parts' };
+  const stale = await invoke({ ...options, body: { action: 'preview_revaluation', itemId } });
+  assert.equal(stale.statusCode, 200);
+  assert.equal(stale.body.offer, null);
+  assert.deepEqual(stale.body.allowedMaterials, []);
+  assert.equal((await invoke({ ...options, body: apply })).statusCode, 409);
+  assert.equal((await invoke({ ...options, body: manual })).statusCode, 422);
 });
 
 test('review audit records the authenticated Operator, without publishing or settling', async (t) => {
@@ -465,3 +475,24 @@ test('private recovery preparation uses authenticated actor, validates commands 
 });
 
 test("classification correction enforces authorization and evidence",async(t)=>{marketplaceFixture(t);const itemId="00000000-0000-4000-8000-000000000011",requestId="00000000-0000-4000-8000-000000000012",resource="valuation",headers={authorization:"Bearer operator-token"},body={action:"record_classification",itemId,requestId,expectedVersion:9,objectName:"Laptop heat sink assembly",materialId:"electronics_parts",reason:"Physical inspection",evidenceReference:"Saved asset photo",operatorId:"spoofed"};let calls=installOperatorFetch({request_id:requestId});assert.equal((await invoke({resource,body})).statusCode,401);assert.equal(calls.length,0);for(const invalid of [{materialId:"battery"},{materialId:"copper_scrap"},{evidenceReference:""},{reason:""},{expectedVersion:-1},{itemId:"invalid"}]){calls=installOperatorFetch({});assert.equal((await invoke({resource,headers,body:{...body,...invalid}})).statusCode,422);assert.equal(calls.length,2)}calls=installOperatorFetch({request_id:requestId});const result=await invoke({resource,headers,body});assert.equal(result.statusCode,200);assert.match(calls[2].url,/operator_record_classification_correction$/);assert.deepEqual(JSON.parse(calls[2].options.body),{p_operator_id:"operator-1",p_item_id:itemId,p_request_id:requestId,p_expected_version:9,p_object_name:body.objectName,p_material_id:body.materialId,p_reason:body.reason,p_evidence_reference:body.evidenceReference});for(const code of ["40001","55000"]){installOperatorFetch({code,message:"Correction rejected"},400);assert.equal((await invoke({resource,headers,body})).statusCode,409)}for(const eligible of [true,false]){calls=installOperatorFetch(eligible);const check=await invoke({resource,headers,body:{action:"check_classification",itemId}});assert.equal(check.statusCode,200);assert.equal(check.body.eligible,eligible);assert.match(calls[2].url,/operator_check_classification_eligibility$/)}global.fetch=async url=>String(url).endsWith("/user")?response(200,{id:"resident-1"}):response(200,[]);assert.equal((await invoke({resource,headers,body})).statusCode,403)});
+
+test('malformed authorization cannot fall back to legacy credentials', async (t) => {
+  marketplaceFixture(t);
+  const calls = installOperatorFetch([]);
+  for (const authorization of ['Basic attacker', '', 'Bearer two tokens']) {
+    const result = await invoke({ headers: { authorization }, body: { access_token: 'legacy-token', action: 'list' } });
+    assert.equal(result.statusCode, 401);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('marketplace bearer identity is forwarded and takes precedence over body token', async (t) => {
+  marketplaceFixture(t);
+  const calls = installOperatorFetch([]);
+  const result = await invoke({ headers: { authorization: 'Bearer header-token' }, body: { access_token: 'legacy-token', action: 'list' } });
+  assert.equal(result.statusCode, 200);
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer header-token');
+  const source = fs.readFileSync(path.join(repositoryRoot, 'operations', 'marketplace.html'), 'utf8');
+  assert.ok(source.includes("'Authorization': `Bearer ${token || ''}`"));
+  assert.doesNotMatch(source, /JSON\.stringify\(\{\s*access_token:/);
+});

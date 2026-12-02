@@ -572,7 +572,7 @@ async function handleValuation(body, user) {
   }
   const context = await valuationRpc('operator_saved_asset_valuation_context', { p_operator_id: user.id, p_item_id: body.itemId });
   if (!context) throw new HttpError(404, 'SAVED_ASSET_NOT_FOUND', 'Saved inventory was not found.');
-  const correction = await valuationRpc("operator_read_asset_classification",{p_operator_id:user.id,p_item_id:body.itemId}); const eligible = correction?.request_id && context.available ? await valuationRpc("operator_check_classification_eligibility",{p_operator_id:user.id,p_item_id:body.itemId}) : false; const effectiveIdentification = correctedIdentification(context.identification,eligible === true ? correction : null);
+  const correction = await valuationRpc("operator_read_asset_classification",{p_operator_id:user.id,p_item_id:body.itemId}); const eligible = correction?.request_id && context.available ? await valuationRpc("operator_check_classification_eligibility",{p_operator_id:user.id,p_item_id:body.itemId}) : false; const resolvedIdentification = correctedIdentification(context.identification,eligible === true ? correction : null); const effectiveIdentification = correction?.request_id && resolvedIdentification === context.identification ? null : resolvedIdentification;
   if (manual) {
     const review = reviewedQuote(body.quote || {}, user.id, body.requestId);
     const retry = apply && context.recorded?.request_id === body.requestId.toLowerCase();
@@ -643,7 +643,7 @@ module.exports = async function handler(req, res) {
     const bearer = typeof req.headers?.authorization === 'string' && req.headers.authorization.match(/^Bearer\s+(\S+)$/i)?.[1];
     const privateResource = resource === 'recovery' || resource === 'valuation';
     if (privateResource) res.setHeader('Cache-Control', 'no-store');
-    const user = await requireOperator(bearer || (privateResource ? null : body.access_token));
+    const user = await requireOperator(bearer || (privateResource || req.headers?.authorization !== undefined ? null : body.access_token));
     if (resource === 'recovery') return res.status(200).json(await handleRecovery(body, user));
     if (resource === 'valuation') return res.status(200).json(await handleValuation(body, user));
 
