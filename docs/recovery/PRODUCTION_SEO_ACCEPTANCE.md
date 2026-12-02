@@ -8,8 +8,7 @@ npm run test:seo
 
 The sitemap lists the homepage, business inquiry page, recycling bucket guide, public marketplace,
 material recovery guide, and field journal. All six use clean URLs on
-`https://www.ocalaassetsecurity.com`. The separate Gate Repair, Submittals, and
-other isolated deployments have their own release scope.
+`https://www.ocalaassetsecurity.com`. Independent deployments have their own release scope.
 
 For an approved Preview, set `SEO_PREVIEW_URL` to its HTTPS deployment URL and
 run the same suite. An anonymous request must encounter Vercel protection or

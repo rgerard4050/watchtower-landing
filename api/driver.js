@@ -165,6 +165,7 @@ async function verify(req, res, user) {
   if(!report.visuallyMatched) return invalid('Each staged asset must be matched.');
   const pairs=checkVisualDistinctness({captures,referenceBytes});
   for(const f of captures) await uploadEvidence(f.objectPath,f.bytes);
+  // Slice 1 stops after pickup verification; this job stays in Active Load.
   const result=await request('/rest/v1/rpc/job_verify_pickup_multi',{method:'POST',body:JSON.stringify({p_job_id:jobId,p_driver_user_id:user.id,p_ai_verification:{verified:true,visually_distinct:true,pairs,report,collectionId:collection.id,stagingHash},p_captures:captures.map(f=>({capture_id:f.captureId,object_path:f.objectPath,sha256_hex:f.hash,capture_angle:f.captureAngle,latitude:f.latitude,longitude:f.longitude,gps_accuracy_m:f.gpsAccuracyM,captured_at:new Date().toISOString()}))})});
   return res.status(200).json({job:result,activeLoad:await activeLoad(user.id)});
 }

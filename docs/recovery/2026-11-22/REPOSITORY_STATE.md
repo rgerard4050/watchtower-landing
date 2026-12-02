@@ -6,7 +6,7 @@
 - **VERIFIED:** Recovery snapshot is `C:\Users\rdg83\watchtower-recovery\2026-11-22_084956`.
 - **VERIFIED:** The snapshot contains the root tracked patch, complete Git bundle, 500 copied project/config/artifact files, four separately protected local-secret files, and inventories for 64,685 untracked/ignored files.
 - **VERIFIED:** SHA-256 checks matched for copied project files and protected local-secret files. Secret values were not printed.
-- **VERIFIED:** Clean validation clones accepted the root patch and the `sites/watchtower-delay-brief` patch. Root, Gate Repair, and Delay Brief bundles cloned successfully. `sites/gate-repair` was clean, so its patch is intentionally empty.
+- **VERIFIED:** Clean validation clones accepted the root patch. Independent recovery evidence remains in the [original record](https://github.com/rgerard4050/watchtower-landing/blob/1aa2b84c14d11810522a2fa274567f5969ee10a6/docs/recovery/2026-11-22/REPOSITORY_STATE.md).
 - **VERIFIED:** `C:\Users\rdg83\watchtower-recovery\2026-11-22_084956\RESTORE.md` contains the restore procedure. `SNAPSHOT_SUMMARY.md` contains scope and exclusion details.
 - **VERIFIED:** The protected local backup branch `backup/watchtower-2026-11-22` remains at `65ff4e7ba895d80c1bbb2f62c47c1ca92625a1f9`.
 
@@ -21,18 +21,18 @@
 
 ## Divergence inspected
 
-The prior branch `recovery/submittal-pilot-2026-08-23` was two commits ahead and three commits behind its upstream. The verified merge base is `9057c0101f2094dba2492eeb1bfa7ab85d0f24ce`.
+The independent recovery branch was two commits ahead and three commits behind its upstream. The verified merge base is `9057c0101f2094dba2492eeb1bfa7ab85d0f24ce`.
 
 Local-only commits:
 
 1. `65ff4e7` — `fix(scanner): preserve capture recovery and resident API safeguards`
-2. `acd3081` — `feat(morrow): attribution-only earn rule v1 + read-only wallet card`
+2. `acd3081` — `historical independent wallet source`
 
 Remote-only commits:
 
-1. `c5d69e9` — `preview: install submittal pilot runtime deps`
-2. `af26d1c` — `preview: route submittal pilot on recovery branch`
-3. `200b8bf` — `preview: expose submittal pilot routes`
+1. `c5d69e9` — `preview: install independent product runtime deps`
+2. `af26d1c` — `preview: route independent product on recovery branch`
+3. `200b8bf` — `preview: expose independent product routes`
 
 **VERIFIED:** Committed local and remote histories do not modify the same files. Current uncommitted work overlaps the remote-only history in `package.json` and `vercel.json`, so automatically merging would create avoidable reconciliation risk.
 
@@ -42,7 +42,7 @@ Remote-only commits:
 2. Check out the recorded root commit/branch.
 3. Apply `tracked-modifications.patch`.
 4. Restore copied project files and, only when needed, the protected local-secret files.
-5. Restore nested repositories from their bundles and apply the Delay Brief nested patch.
+5. Recover independently scoped repositories only through their recorded bundle and patch instructions.
 6. Reinstall dependency/build caches rather than restoring excluded reproducible content.
 7. Verify the recorded SHA-256 manifests before using the restored tree.
 

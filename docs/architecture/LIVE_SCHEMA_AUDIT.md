@@ -1,7 +1,7 @@
 # Watchtower Live Supabase Schema Audit
 
 Audit date: 2026-08-04  
-Project: `eypovuxuddiqgncjdpkq`  
+Project: Original production project (ref recorded in `AGENTS.md`)
 Scope: Phase 0, read-only catalog and repository inspection
 
 ## Evidence labels

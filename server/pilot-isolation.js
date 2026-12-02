@@ -7,4 +7,13 @@ function assertPilotProject(env) {
     throw Object.assign(new Error('Pilot requires the exact staging Supabase project and must not run in production.'),{code:'server_configuration'});
   }
 }
-module.exports={STAGING_REF,denyPilotRoute,assertPilotProject};
+function assertPilotPreviewBuild(env) {
+  if (env.VERCEL_ENV !== 'preview') {
+    throw new Error('This cutover can only build for Vercel Preview.');
+  }
+  assertPilotProject(env);
+  if (/^(sk|rk)_live_/i.test(String(env.STRIPE_SECRET_KEY || '').trim())) {
+    throw new Error('The nonpayable cutover cannot build with a live Stripe key.');
+  }
+}
+module.exports={STAGING_REF,denyPilotRoute,assertPilotProject,assertPilotPreviewBuild};

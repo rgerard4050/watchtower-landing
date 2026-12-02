@@ -416,9 +416,8 @@ test('the recovery release packages seven handlers including private commercial 
     'api/driver-connect-return.js',
     'api/pay-driver.js',
     'api/stripe-webhook.js',
-    'apps/submittal-intelligence',
-    'sites/gate-repair',
-    'sites/watchtower-delay-brief',
+    '/apps/',
+    '/sites/',
   ];
   for (const file of requiredExclusions) assert.equal(ignored.has(file), true, file);
 

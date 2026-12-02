@@ -16,7 +16,7 @@ The integration branch is `integration/resident-pilot-commercial-foundation` in 
 
 The Operator Valuation view exports a standalone, printable HTML assessment with original photographs embedded, visible identification and condition, recovery recommendations and the approved pricing basis when supported. It uses the existing saved asset and validated valuation inputs. Customer exports omit supplier names, internal rates and margins. A missing approved quote appears as pending. Intake creation, regulated financial settlement, and priced offers remain separate.
 
-Staging has Operator-only documented quote intake, CSV import and audited revaluation with zero currently approved inputs and zero public pricing snapshots. Public-source permissions and completed-sale coverage remain open. Compass still requires verified yard asset records. Production-only App Rescue and Agent Hub/x402 sources must be reconciled during the release diff. Rosetta and downstream marketplace and settlement source remain preserved. Their hosted operation is outside this checkpoint.
+Staging has Operator-only documented quote intake, CSV import and audited revaluation with zero currently approved inputs and zero public pricing snapshots. Public-source permissions and completed-sale coverage remain open. Compass still requires verified yard asset records. Production-only Agent Hub/x402 sources must be reconciled during the release diff. Rosetta and downstream marketplace and settlement source remain preserved. Their hosted operation is outside this checkpoint.
 
 The candidate retains the six public canonical sitemap entries and adds privacy-scoped campaign attribution, scanner-entry measurement, and a business conversion event after the inquiry API confirms receipt. The live site returned 404 for both the sitemap and metrics script. Windsor returned no GA4 session rows during November 1–27 and zero impressions and clicks on the two Search Console dates returned. Verify a real canonical pageview and conversion after production cutover, then resubmit the sitemap.
 
@@ -28,7 +28,7 @@ Real cross-role acceptance requires a funded staging fixture through the existin
 
 ## Cutover and rollback
 
-1. Reconcile the five main-only commits, including the existing App Rescue and Agent Hub surfaces, against the tested release without importing obsolete demo or payment behavior. Keep Gate Repair, Submittals and Morrow separate.
+1. Reconcile the five main-only commits, including the existing Agent Hub surfaces, against the tested release without importing obsolete demo or payment behavior. Keep independent products separate.
 2. Complete protected, signed-in staging acceptance with the legitimate funding fixture. Verify Resident capture and notifications, Driver custody and Active Load, Operator evidence and the customer report, role isolation, and physical camera behavior.
 3. Verify production schema and environment compatibility without modifying live records. Review the minimum prerequisite SQL and rollback separately. Confirm 30/10/60 allocation, the $40 Resident threshold, company liquidity reservation, verified intake gates and historical records.
 4. After explicit founder approval, merge the reviewed release and use the verified Vercel project and canonical domain. Check legacy redirects, private authentication, valid XML sitemap and robots, commercial inquiry delivery, GA4 events and absence of unsupported services.
@@ -36,4 +36,4 @@ Real cross-role acceptance requires a funded staging fixture through the existin
 
 ## Worktree retirement
 
-The clean Resident pilot at `f3d15d3` is an ancestor of the integration branch and is the first retirement candidate after cutover approval. Keep its Git branch. The release audit at `0a47e42` is non-ancestral and had 17 dirty entries. The original landing at `afbaf7c` had 59 dirty entries. Preserve both until their local changes and unique commits are recorded and reconciled. The Submittal worktree is separate. Keep the integration worktree as the release workspace.
+The clean Resident pilot at `f3d15d3` is an ancestor of the integration branch and is the first retirement candidate after cutover approval. Keep its Git branch. The release audit at `0a47e42` is non-ancestral and had 17 dirty entries. The original landing at `afbaf7c` had 59 dirty entries. Preserve both until their local changes and unique commits are recorded and reconciled. Independent project worktrees remain separate. Keep the integration worktree as the release workspace.

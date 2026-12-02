@@ -15,7 +15,7 @@ Intended business workflow:
 INTAKE → REVIEW QUEUE → MANIFEST → DISPATCH → RECOVERY → LEDGER → MARKETPLACE
 ```
 
-Supabase project ref: `eypovuxuddiqgncjdpkq` (region ca-central-1, Postgres 17.6.1).
+Supabase project: Original production (ref recorded in `AGENTS.md`) (region ca-central-1, Postgres 17.6.1).
 
 ---
 
@@ -34,7 +34,7 @@ Supabase project ref: `eypovuxuddiqgncjdpkq` (region ca-central-1, Postgres 17.6
 
    Note: these are numbered 006–010, not 001–005, because `operations/migrations/001_operations_schema.sql` through `005_manifest_status_uppercase.sql` already existed in the repo before this session.
 
-4. **Supabase CLI installed and linked.** Installed via Scoop (`scoop install supabase`, v2.109.1, since Windows doesn't support the old `npm install -g supabase` path anymore). Authenticated with `supabase login --token ...` and linked with `supabase link --project-ref eypovuxuddiqgncjdpkq --password ...`. Confirmed working — `supabase migration list` shows 4 pre-existing remote migrations (2026-07-09 through 2026-07-11) that have no corresponding local files.
+4. **Supabase CLI installed and linked.** Installed via Scoop (`scoop install supabase`, v2.109.1, since Windows doesn't support the old `npm install -g supabase` path anymore). Authenticated with `supabase login --token ...` and linked with `supabase link --project-ref <original-project-ref> --password ...`. Confirmed working — `supabase migration list` shows 4 pre-existing remote migrations (2026-07-09 through 2026-07-11) that have no corresponding local files.
 
 ---
 

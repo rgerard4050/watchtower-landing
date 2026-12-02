@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 
 const canonicalOrigin = 'https://www.ocalaassetsecurity.com';
 const sitemapNamespace = 'http://www.sitemaps.org/schemas/sitemap/0.9';
-const publicPaths = ['/', '/business', '/boxes', '/marketplace', '/learn', '/journal', '/agents', '/app-rescue'];
+const publicPaths = ['/', '/business', '/boxes', '/marketplace', '/learn', '/journal', '/agents'];
 const privatePaths = ['/resident', '/scanner', '/app', '/driver-board', '/operator-scanner', '/terminal', '/operations/control'];
 const production = process.env.SEO_PRODUCTION === '1';
 const previewUrl = process.env.SEO_PREVIEW_URL;
@@ -71,9 +71,6 @@ test('each public page has unique metadata and the homepage identifies the Organ
 
   const expectedContent = new Map([
     ['/agents', { text: 'Do not submit payment until settlement and fulfillment are verified.' }],
-    ['/app-rescue', { text: '$149' }],
-    ['/agents', { text: 'Do not submit payment until settlement and fulfillment are verified.' }],
-    ['/app-rescue', { text: '$149' }],
     ['/', { text: '$40', destination: 'scanner.html' }],
     ['/business', { text: 'material recovery inquiry', destination: 'mailto:contact.watchtowerer@gmail.com?subject=Material%20recovery%20inquiry' }],
     ['/boxes', { text: 'clean, dry container you already own', destination: 'learn.html#local-options' }],

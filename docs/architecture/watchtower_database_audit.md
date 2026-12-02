@@ -1,6 +1,6 @@
 # Watchtower Protocol — Complete Database & Application Audit
 
-Project ref: `eypovuxuddiqgncjdpkq` (Supabase, region ca-central-1, Postgres 17.6.1)
+Project: Original production project (ref recorded in `AGENTS.md`) (Supabase, region ca-central-1, Postgres 17.6.1)
 
 Read-only audit. No policies, tables, schema, or data were modified in the course of producing this report.
 

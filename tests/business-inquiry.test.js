@@ -11,7 +11,8 @@ const body = {
 function inquiryFixture(t) {
   const previous = process.env;
   process.env = {
-    SUPABASE_URL: 'https://fixture.supabase.co',
+    SUPABASE_URL: 'https://mxfpeayghriqoctjzqlz.supabase.co',
+    SUPABASE_EXPECTED_PROJECT_REF: 'mxfpeayghriqoctjzqlz',
     SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture',
     SUPABASE_SECRET_KEY: 'sb_secret_fixture',
   };
@@ -49,7 +50,7 @@ test('acknowledges storage success and uses a stable idempotency key', async (t)
   });
   assert.deepEqual((await send()).data, { received: true });
   assert.equal((await send()).status, 202);
-  assert.equal(requests[0].url, 'https://fixture.supabase.co/rest/v1/commercial_material_inquiries?on_conflict=id');
+  assert.equal(requests[0].url, 'https://mxfpeayghriqoctjzqlz.supabase.co/rest/v1/commercial_material_inquiries?on_conflict=id');
   assert.equal(requests[0].options.headers.Authorization, undefined);
   assert.match(requests[0].options.headers.Prefer, /ignore-duplicates/);
   assert.equal(requests[0].options.body, requests[1].options.body);

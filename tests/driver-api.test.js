@@ -187,6 +187,12 @@ test('Driver verification uploads immutable evidence and invokes the server-only
   pilot=savedPilot;
   const copied=createRes();await handler({method:'POST',query:{resource:'verify'},headers,body:{...body,pickupEvidence:[frame(evidenceId,'wide',original),body.pickupEvidence[1]]}},copied);assert.equal(copied.statusCode,422);assert.ok(!calls.some(({url})=>url.includes('api.anthropic.com')));
   const res=createRes();await handler({method:'POST',query:{resource:'verify'},headers,body},res);assert.equal(res.statusCode,200,JSON.stringify(res.body));assert.equal(res.body.job.job_status,'PICKUP_VERIFIED');
+  const completion = createRes();
+  await handler({ method: 'POST', query: { resource: 'complete' }, headers, body }, completion);
+  assert.equal(completion.statusCode, 405);
+  assert.deepEqual(calls.filter(({ url }) => url.includes('/rest/v1/rpc/')).map(({ url }) => new URL(url).pathname), [
+    '/rest/v1/rpc/job_verify_pickup_multi',
+  ]);
   const uploads=calls.filter(call=>call.url.includes('/object/driver-pickup-evidence/'));assert.equal(uploads.length,2);assert.ok(uploads.every(u=>u.options.headers['x-upsert']==='false'));
   const rpc=calls.find(call=>call.url.endsWith('/rest/v1/rpc/job_verify_pickup_multi'));const rpcBody=JSON.parse(rpc.options.body);assert.equal(rpcBody.p_driver_user_id,driver);assert.equal(rpcBody.p_captures.length,2);assert.equal(rpcBody.p_ai_verification.report.items[0].assetId,item);assert.equal(rpcBody.p_ai_verification.visually_distinct,true);
   const replay=createRes();await handler({method:'POST',query:{resource:'verify'},headers,body},replay);assert.equal(replay.statusCode,200);assert.equal(calls.filter(({url})=>url.endsWith('/rest/v1/rpc/job_verify_pickup_multi')).length,1);

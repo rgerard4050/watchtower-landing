@@ -8,7 +8,7 @@ Updated: 2026-12-01. Source baseline 6bc5c53; production 12e7a2f; isolated QA 6f
 - Standard regression: 211 passed, 2 hosted checks skipped.
 - Additional desktop home/operations: 15 passed, 1 failed on outdated check_classification fixture.
 - SCN-011: original recovery plan regression and new classification rejection/retry/history test passed after fixture and selector corrections; QA commit 6fb9563. No production application changes.
-- Read-only Supabase catalog inspection: production eypovuxuddiqgncjdpkq lacks resident_collection_lock, scan_capture_analyses, material_events, operator classification/recovery RPCs and job_verify_pickup. authenticated has table-level INSERT/UPDATE grants on scans; actual RLS access not yet established. Staging mxfpeayghriqoctjzqlz has these dependencies and denies those grants.
+- Read-only Supabase catalog inspection: the Original production project lacks resident_collection_lock, scan_capture_analyses, material_events, operator classification/recovery RPCs and job_verify_pickup. authenticated has table-level INSERT/UPDATE grants on scans; actual RLS access not yet established. Staging mxfpeayghriqoctjzqlz has these dependencies and denies those grants.
 
 ## Release gates
 - SCN-001 P0: map migration prerequisites and rehearse against isolated production-shaped schema; review grants/RLS and rollback. No live migration without explicit approval.

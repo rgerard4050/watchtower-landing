@@ -10,13 +10,10 @@ api/transactions.js
 api/resident-collection.js
 api/resident-pickup.js
 api/compass.py.backup
-api/delay-brief-lead.js
-api/delay-brief-status.js
-api/delay-brief-webhook.js
 api/generate-listing.js
 
-# Preview 001 stops at verified pickup / Active Load. Financial source remains
-# in the repository but is not uploaded, so Preview cannot invoke live Stripe.
+# The Preview stops at verified pickup / Active Load. Payment handlers
+# are excluded from the deployment package.
 api/create-business-checkout.js
 api/create-checkout.js
 api/driver-connect-onboarding.js
@@ -24,10 +21,9 @@ api/driver-connect-return.js
 api/pay-driver.js
 api/stripe-webhook.js
 
-# Independent businesses are preserved locally and excluded from Watchtower.
-apps/submittal-intelligence
-sites/gate-repair
-sites/watchtower-delay-brief
+# Independent application and site directories are excluded from Watchtower.
+/apps/
+/sites/
 
 # Recovery evidence, tests, generated artifacts, and local configuration.
 .agents

@@ -10,9 +10,6 @@ This is the safest base because it preserves the two local recovery commits and 
 
 | Commit | Intent | Reconciliation action |
 |---|---|---|
-| `c5d69e9` | Install Submittal runtime dependencies | Compare dependency intent with current `package.json`; manually add only still-required packages. |
-| `af26d1c` | Route Submittal pilot | Compare route behavior with current root/public deployment model. Do not assume the historical `/pilot` route is still correct. |
-| `200b8bf` | Expose Submittal routes | Review each rewrite/API mapping against current `.vercelignore` and function limits. |
 
 ## Known conflict surface
 

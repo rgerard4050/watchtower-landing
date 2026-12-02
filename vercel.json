@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "buildCommand": "node -e \"require('./server/pilot-isolation').assertPilotPreviewBuild(process.env)\"",
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
@@ -239,7 +240,8 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "pilot/consolidated-scanner-cutover": false
+      "pilot/consolidated-scanner-cutover": false,
+      "cutover/watchtower-slice-1-clean": true
     }
   }
 }

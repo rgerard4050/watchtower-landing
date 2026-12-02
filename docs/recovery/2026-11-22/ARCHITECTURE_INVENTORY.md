@@ -26,27 +26,7 @@ Production Slice 1 ends at `PICKUP_VERIFIED → Active Load`. Collection, bounty
 - **DOCUMENTED:** Yard, receiving, settlement, and payout behavior remain outside Slice 1.
 - **VERIFIED:** Resident API tests passed 26/28. The two failures omit the newly required `acceptOffer` signal; source behavior is fail-closed, but the suite is not green.
 
-## Gate Repair
-
-- **VERIFIED:** Nested repository `sites/gate-repair` is clean at `eac0480001ec3db605cb8c557543275a2cfac2b2`.
-- **VERIFIED:** Intake uses real form validation, D1 persistence, private R2 photo storage, access tokens, triage, notifications, and optional photo analysis.
-- **VERIFIED:** Quote acceptance and Checkout are server-authoritative. `app/api/checkout/route.ts` verifies accepted scope, reserves checkout/capacity, derives amount from stored data, and uses Stripe idempotency.
-- **VERIFIED:** `app/api/webhooks/stripe/route.ts` verifies raw signed events, records event IDs, validates session/amount/currency/metadata, releases failed/expired reservations, and activates a work commitment only after successful payment.
-- **VERIFIED:** The 72-hour promise is a conditional start-of-authorized-work commitment, not a permanent-completion guarantee (`lib/work-commitment.ts`).
-- **VERIFIED:** Build succeeded and isolated unit tests passed 25/25.
-- **VERIFIED:** Lint is not green: one React state-in-effect error and four warnings.
-- **VERIFIED:** The status UI calls `/api/change-orders/accept`, but no matching route exists. Change-order acceptance is incomplete.
-- **UNVERIFIED:** Hosted D1 migration state, real customer acceptance, scheduling, field fulfillment, and customer completion evidence.
-
-## Submittal Intelligence
-
-- **VERIFIED:** `apps/submittal-intelligence/server/offers.js` defines a $9 automatic screen and $49 AI-assisted review. No $42 or $500 offer exists in current source.
-- **VERIFIED:** Checkout fails closed on payment-mode/key mismatch and analysis readiness; offer/price selection is server-authoritative.
-- **VERIFIED:** Review retrieval checks the paid Checkout Session and uses a metadata claim, but fulfillment is not driven by a durable signed webhook ledger.
-- **VERIFIED:** `api/webhook.js` handles refund attribution only; it does not create paid work or durable report delivery records.
-- **VERIFIED:** Test suite result is 24/25. `tests/earn-rule.test.js` expects duplicate attribution to be idempotent, while `server/earn-rule.js` rejects duplicates with `DUPLICATE_PAYMENT_ATTRIBUTION`. This is unresolved financial semantics and was not changed.
-- **VERIFIED:** The public root is reachable and `/api/config` reports live $9/$49 offers as ready. The historical `/pilot` route returns 404.
-- **UNVERIFIED:** Successful paid fulfillment, durable delivery, Procore routing, and a completed customer transaction.
+Independent product evidence remains in the [original audit](https://github.com/rgerard4050/watchtower-landing/blob/1aa2b84c14d11810522a2fa274567f5969ee10a6/docs/recovery/2026-11-22/ARCHITECTURE_INVENTORY.md).
 
 ## Compass
 
