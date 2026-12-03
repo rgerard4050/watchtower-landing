@@ -102,6 +102,9 @@ export async function handler(req, env, request = fetch) {
     return new Response(null,{status:503});
   if (!await authorized(req.headers.get("Authorization"),env.WT_BI_SCHEDULER_TOKEN,env.WT_BI_SCHEDULER_VERIFIER))
     return new Response(null,{status:401});
+  if (new URL(req.url).searchParams.get("probe") === "auth") {
+    return Response.json({state:"authenticated",project:"mxfpeayghriqoctjzqlz"});
+  }
   const rpc = async (name, body) => {
     const key = env.SUPABASE_SERVICE_ROLE_KEY;
     const r = await request(origin + "/rest/v1/rpc/" + name, {method:"POST", headers:{

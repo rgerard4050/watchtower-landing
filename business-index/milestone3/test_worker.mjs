@@ -15,6 +15,10 @@ test("rejects unauthenticated or wrong-project invocation before requests", asyn
   assert.equal(await authorized("Bearer "+"b".repeat(43),undefined,verifier),false);
   assert.equal(await authorized("Bearer "+verifier,undefined,verifier),false);
   assert.equal((await handler(new Request(website,{method:"POST"}),env)).status,401);
+  const probe = await handler(new Request(website+"?probe=auth",{
+    method:"POST",headers:{Authorization:"Bearer "+token},
+  }),env,()=>{throw new Error("Authentication probe must not contact staging RPCs");});
+  assert.deepEqual(await probe.json(),{state:"authenticated",project:"mxfpeayghriqoctjzqlz"});
   assert.equal((await handler(new Request(website,{method:"POST"}),{...env,SUPABASE_URL:website})).status,503);
 });
 
