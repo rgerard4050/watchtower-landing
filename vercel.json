@@ -87,5 +87,10 @@
       "source": "/api/resident-progression.js",
       "destination": "/api/resident?resource=progression"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "work/business-index-milestone-3": false
+    }
+  }
 }

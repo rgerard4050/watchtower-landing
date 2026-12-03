@@ -1,0 +1,126 @@
+const origin = "https://mxfpeayghriqoctjzqlz.supabase.co";
+const domains = new Set([
+  "www.idrhvac.com", "www.palsocalaautorepair.com", "ocalaheatingandair.com",
+  "www.cfeocala.com", "www.ocalalandscape.com", "www.stevensroofinginc.com",
+]);
+const encoder = new TextEncoder();
+const cap = 65536;
+const agent = "WatchtowerBusinessIndex";
+const asHex = (bytes) => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,"0")).join("");
+const digest = async (s) => asHex(await crypto.subtle.digest("SHA-256", encoder.encode(s)));
+
+export async function authorized(header, token) {
+  if (!token || token.length < 43 || !header || header.length > 256) return false;
+  const a = await digest(header);
+  const b = await digest("Bearer " + token);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export async function inspect(website, request = fetch, pause = () => new Promise(r => setTimeout(r,1000))) {
+  const url = new URL(website);
+  if (!domains.has(url.hostname) || url.href !== url.origin + "/" || url.protocol !== "https:") throw new Error("Unapproved target");
+  let requests = 0, bytes = 0;
+  async function probe(path) {
+    if (requests) await pause();
+    requests++;
+    const target = new URL(path, url);
+    try {
+      const response = await request(target, { redirect: "manual", headers: { "User-Agent": agent }, signal: AbortSignal.timeout(6000) });
+      const reader = response.body?.getReader();
+      const chunks = [];
+      let used = 0, truncated = false;
+      if (reader) {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          const remaining = cap - used;
+          chunks.push(value.subarray(0,remaining));
+          used += Math.min(remaining,value.length);
+          if (value.length > remaining || used === cap) { truncated = true; await reader.cancel(); break; }
+        }
+      }
+      bytes += used;
+      const decoder = new TextDecoder();
+      const body = chunks.map(c => decoder.decode(c,{stream:true})).join("") + decoder.decode();
+      let redirect = null;
+      if ([301,302,303,307,308].includes(response.status)) {
+        const location = response.headers.get("location");
+        if (location) {
+          const dest = new URL(location, target);
+          if (["http:","https:"].includes(dest.protocol) && !dest.username && !dest.password)
+            redirect = dest.origin + dest.pathname;
+        }
+      }
+      const record = { url: target.href, status:response.status, redirect, truncated,
+        transport:response.headers.has("x-mitmproxy-blocked-reason")?"unavailable":"https",
+        robotsHeader:response.headers.get("x-robots-tag")?.slice(0,400) ?? null };
+      return { record, body, type: response.headers.get("content-type") || "" };
+    } catch {
+      return { record: { url: target.href, status: null, transport: "unavailable" }, body: "", type: "" };
+    }
+  }
+  const robots = await probe("/robots.txt");
+  const evidence = { robots: robots.record, home: null, sitemap: null, sample: null };
+  const code = robots.record.status;
+  // Avoid ambiguous directives on a new scheduling path. The richer offline crawler
+  // remains available after operator review of robots rules.
+  const rules = robots.body.split(/\r?\n/).map(line=>line.split("#")[0].trim()).filter(Boolean);
+  const admits = robots.record.transport === "https" && ([404,410].includes(code) ||
+    (code===200 && !robots.record.truncated && !robots.type.includes("html") &&
+      rules.every(line=>/^(?:user-agent\s*:|allow\s*:\s*\/?\s*$|disallow\s*:\s*$|sitemap\s*:)/i.test(line))));
+  if (!admits) return { complete:false,evidence,requests,bytes };
+  const home = await probe("/");
+  evidence.home = home.record;
+  if (home.record.transport!=="https" || home.record.status!==200 || !home.type.includes("html")) return {complete:false,evidence,requests,bytes};
+  evidence.title = home.body.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1].trim().slice(0,300) ?? null;
+  const meta = home.body.match(/<meta\b[^>]*>/gi) ?? [];
+  const metaContent = (name) => {
+    const tag = meta.find(entry => new RegExp("\\bname\\s*=\\s*[\"']" + name + "[\"']", "i").test(entry));
+    return tag?.match(/\bcontent\s*=\s*["']([^"']*)["']/i)?.[1].slice(0,400) ?? null;
+  };
+  evidence.description = metaContent("description");
+  evidence.robotsMeta = [metaContent("robots"),metaContent("googlebot")].filter(Boolean).join(", ");
+  evidence.canonicalMarkup = (home.body.match(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i)?.[0] ?? "").slice(0,400);
+  evidence.jsonLdBlocks = (home.body.match(/<script\b[^>]*application\/ld\+json/gi) ?? []).length;
+  const sitemap = await probe("/sitemap.xml");
+  evidence.sitemap = {...sitemap.record, xmlSignature:/<(?:urlset|sitemapindex)(?:\s|>)/i.test(sitemap.body)};
+  const candidate = home.body.match(/<a\b[^>]*\bhref=["'](\/[a-z0-9][a-z0-9/-]{0,100})["']/i)?.[1];
+  if (candidate && !["/sitemap.xml","/robots.txt"].includes(candidate)) evidence.sample = (await probe(candidate)).record;
+  const complete = evidence.sitemap.transport === "https" && evidence.sitemap.status !== null
+    && (!evidence.sample || (evidence.sample.transport === "https" && evidence.sample.status !== null));
+  return {complete,evidence,requests,bytes};
+}
+
+export async function handler(req, env, request = fetch) {
+  if (req.method !== "POST") return new Response(null, {status:405});
+  if (env.SUPABASE_URL !== origin || !env.SUPABASE_SERVICE_ROLE_KEY || env.WT_BI_ENABLED !== "true")
+    return new Response(null,{status:503});
+  if (!await authorized(req.headers.get("Authorization"),env.WT_BI_SCHEDULER_TOKEN))
+    return new Response(null,{status:401});
+  const rpc = async (name, body) => {
+    const key = env.SUPABASE_SERVICE_ROLE_KEY;
+    const r = await request(origin + "/rest/v1/rpc/" + name, {method:"POST", headers:{
+      "Authorization":"Bearer "+key, apikey:key, "Content-Type":"application/json",
+    }, body:JSON.stringify(body),signal:AbortSignal.timeout(5000)});
+    if (!r.ok) throw new Error("Staging RPC unavailable");
+    return r.json();
+  };
+  try {
+    const [job] = await rpc("wt_bi_claim_website_check",{});
+    if (!job) return Response.json({state:"idle"});
+    let check;
+    try { check = await inspect(job.website,request); }
+    catch { check={complete:false,evidence:{error:"target_requires_review"},requests:0,bytes:0}; }
+    const state = await rpc("wt_bi_finish_website_check", {
+      p_lease:job.lease_id,p_complete:check.complete,p_fingerprint:await digest(JSON.stringify(check.evidence)),
+      p_evidence:check.evidence,p_requests:check.requests,p_bytes:check.bytes,
+    });
+    if (["incomplete","stale_lease"].includes(state)) console.warn("business-index check:",state,job.lease_id);
+    return Response.json({state});
+  } catch {
+    console.error("business-index staging RPC failure");
+    return Response.json({state:"runner_error"},{status:502});
+  }
+}
