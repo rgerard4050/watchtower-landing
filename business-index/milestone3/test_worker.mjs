@@ -9,6 +9,11 @@ test("rejects unauthenticated or wrong-project invocation before requests", asyn
   const token = "a".repeat(43);
   const env={SUPABASE_URL:"https://mxfpeayghriqoctjzqlz.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"test",WT_BI_ENABLED:"true", WT_BI_SCHEDULER_TOKEN:token};
   assert.equal(await authorized("Bearer "+token,token),true);
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("Bearer " + token));
+  const verifier = Buffer.from(bytes).toString("hex");
+  assert.equal(await authorized("Bearer "+token,undefined,verifier),true);
+  assert.equal(await authorized("Bearer "+"b".repeat(43),undefined,verifier),false);
+  assert.equal(await authorized("Bearer "+verifier,undefined,verifier),false);
   assert.equal((await handler(new Request(website,{method:"POST"}),env)).status,401);
   assert.equal((await handler(new Request(website,{method:"POST"}),{...env,SUPABASE_URL:website})).status,503);
 });

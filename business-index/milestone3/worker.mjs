@@ -9,10 +9,13 @@ const agent = "WatchtowerBusinessIndex";
 const asHex = (bytes) => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,"0")).join("");
 const digest = async (s) => asHex(await crypto.subtle.digest("SHA-256", encoder.encode(s)));
 
-export async function authorized(header, token) {
-  if (!token || token.length < 43 || !header || header.length > 256) return false;
+export async function authorized(header, token, verifier) {
+  if (!header?.startsWith("Bearer ") || header.length < 50 || header.length > 256) return false;
+  if (!token || token.length < 43) {
+    if (!/^[a-f0-9]{64}$/.test(verifier || "")) return false;
+  }
   const a = await digest(header);
-  const b = await digest("Bearer " + token);
+  const b = token && token.length >= 43 ? await digest("Bearer " + token) : verifier;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
@@ -97,7 +100,7 @@ export async function handler(req, env, request = fetch) {
   if (req.method !== "POST") return new Response(null, {status:405});
   if (env.SUPABASE_URL !== origin || !env.SUPABASE_SERVICE_ROLE_KEY || env.WT_BI_ENABLED !== "true")
     return new Response(null,{status:503});
-  if (!await authorized(req.headers.get("Authorization"),env.WT_BI_SCHEDULER_TOKEN))
+  if (!await authorized(req.headers.get("Authorization"),env.WT_BI_SCHEDULER_TOKEN,env.WT_BI_SCHEDULER_VERIFIER))
     return new Response(null,{status:401});
   const rpc = async (name, body) => {
     const key = env.SUPABASE_SERVICE_ROLE_KEY;
