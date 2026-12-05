@@ -1,0 +1,14 @@
+{
+  "metadata": {"batch":"Gemini Batch 01","publication_authorized":false,"reported_observed_at":"2026-01-02"},
+  "businesses": [
+    {"business_id":"B01-001","legal_name":"Fixture Roofing LLC","registration_number":"L26000000001","source_type":"official_sunbiz","state":"FL","city":"Example","source_url":"https://search.sunbiz.org/example","official_website":"https://fixture.example/","registration_status":"ACTIVE","observed_at":"2026-01-02"},
+    {"business_id":"B01-002","legal_name":"Fixture Roofing LLC","registration_number":"L26000000002","source_type":"official_sunbiz_pdf","state":"FL","postal_code":"00000","source_url":"https://search.sunbiz.org/example2","registration_status":"ACTIVE","observed_at":"2026-01-02"},
+    {"business_id":"B01-003","record_type":"individual_license_review","observed_at":"2026-01-02"},
+    {"business_id":"B01-004","legal_name":"Invalid date","observed_at":"2026-99-99"}
+  ],
+  "licenses": [{"business_id":"B01-003","issuer":"Florida DBPR","license_number":"CBC0000001","observed_at":"2026-01-02","source_url":"https://example.test/fixture-license"}],
+  "evidence":[{"business_id":"B01-001","observed_at":"2026-01-02","source_url":"https://example.test/evidence","discrepancy_flag":"true"}],
+  "historical_changes":[{"business_id":"B01-001","event_date":"2026-01-01"}],
+  "website_observations":[], "website_audits":[], "commercial_opportunities":[{"business_id":"B01-002","opportunity":"Fixture lead"}],
+  "audit_opportunities":[], "unresolved":[], "property":[], "sources":[]
+}
