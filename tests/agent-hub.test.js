@@ -115,16 +115,17 @@ test('schema sanitizer removes unsupported model controls', () => {
   assert.equal('unevaluatedProperties' in schema, false);
 });
 
-test('public catalog is reachable without payment', async () => {
+test('public Recovery catalog explains that cataloged tools cannot be executed', async () => {
   await withServer(async origin => {
     const response = await requestJson(`${origin}/api/v1/catalog`);
     assert.equal(response.status, 200);
     const body = response.json();
-    assert.equal(body.status, 'production');
+    assert.equal(body.status, 'nonpayable_preview');
+    assert.equal(body.execution_allowed, false);
   });
 });
 
-test('paid provider work fails closed when x402 credentials are absent', async () => {
+test('paid provider work is denied by the nonpayable pilot before x402 configuration', async () => {
   const previous = {
     payTo: process.env.X402_PAY_TO,
     id: process.env.CDP_API_KEY_ID,
@@ -141,9 +142,9 @@ test('paid provider work fails closed when x402 credentials are absent', async (
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: 'Fluke 87V' }),
       });
-      assert.equal(response.status, 503);
+      assert.equal(response.status, 403);
       const body = response.json();
-      assert.equal(body.code, 'X402_NOT_CONFIGURED');
+      assert.match(body.error, /nonpayable/i);
     });
   } finally {
     if (previous.payTo) process.env.X402_PAY_TO = previous.payTo;
@@ -152,15 +153,20 @@ test('paid provider work fails closed when x402 credentials are absent', async (
   }
 });
 
-test('malformed JSON is rejected before provider or payment work', async () => {
+test('nonpayable pilot denial runs before malformed JSON parsing or provider work', async () => {
   await withServer(async origin => {
     const response = await requestJson(`${origin}/api/v1/refine-data`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{not-json',
     });
-    assert.equal(response.status, 400);
+    assert.equal(response.status, 403);
     const body = response.json();
-    assert.equal(body.code, 'INVALID_JSON');
+    assert.match(body.error, /nonpayable/i);
   });
+});
+
+test('x402-agent does not eagerly load @coinbase/cdp-sdk on catalog cold start', () => {
+  const loadedCdp = Object.keys(require.cache).filter(entry => entry.includes('@coinbase') && entry.includes('cdp-sdk'));
+  assert.deepEqual(loadedCdp, []);
 });
