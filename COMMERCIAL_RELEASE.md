@@ -115,6 +115,19 @@ https://watchtower-landing-6szccpw4a-gerard-2859s-projects.vercel.app/api/operat
 - Email template OTP check (`{{ .Token }}`): **Blocked / unverified** remotely because the local Supabase CLI access token is invalid/expired (`Invalid access token`). Password verification does not depend on the email template; if the secondary 6-digit OTP fallback is needed, verify `{{ .Token }}` in the Supabase Dashboard Magic Link template for `mxfpeayghriqoctjzqlz` and add the new callback URL (`https://watchtower-landing-lzpgnfa1p-gerard-2859s-projects.vercel.app/api/operator-email-callback`) to Staging Auth Redirect URLs.
 - Founder sign-in with the actual staging operator credentials remains the final step to verify the live operator proof cookie on staging before authorizing the SQL migration (`20261206055609_commercial_services_order_ledger.sql`).
 
+## $49 Website Conversion & Technical Audit SKU & Preview
+
+[Storefront](https://watchtower-landing-5mhcxryn2-gerard-2859s-projects.vercel.app/) · [Operator console](https://watchtower-landing-5mhcxryn2-gerard-2859s-projects.vercel.app/?view=operator) · [Vercel deployment](https://vercel.com/gerard-2859s-projects/watchtower-landing/AKj9svTdaqdYpUNwJBDZpu9WgP2r)
+
+- Commit `775603546da177ba207173fd21f1c174fde4f5d1` on `feat/commercial-services-staging` adds the `$49` **Website Conversion & Technical Audit** SKU (`OAS-SVC-049-AUD`, `4900` cents) across `apps/commercial-services/packages.jsx`, `apps/commercial-services/Storefront.jsx`, `apps/commercial-services/api/commercial.js`, `apps/commercial-services/commercial.test.cjs`, `apps/commercial-services/test-mobile.cjs`, and companion migration `supabase/migrations/20261206200500_commercial_services_add_49_audit_sku.sql`.
+- Local verification (`7756035`):
+  - `node --test apps/commercial-services/commercial.test.cjs`: **9/9 passed** (including full 8-state `$49` `OAS-SVC-049-AUD` quote-to-delivered workflow).
+  - `node apps/commercial-services/build.mjs` + `node apps/commercial-services/test-mobile.cjs`: **Passed** (`vite v8.2.1` built in `2.30s`; Chromium 320 px verified all 4 package headings, 4 illustrative samples, `$49` SKU intake selection, multi-tab/reload persistence, and horizontal fit).
+- Hosted verification (`dpl_AKj9svTdaqdYpUNwJBDZpu9WgP2r`, READY, `target: preview`, scoped `SUPABASE_URL=https://mxfpeayghriqoctjzqlz.supabase.co`):
+  - Protected `GET /` and `GET /?view=operator`: **200**.
+  - Protected `GET /api/commercial?resource=orders` (unauthenticated): **401**.
+  - Protected `POST /api/commercial?resource=intake` (`sku: OAS-SVC-049-AUD`, synthetic `a6b5cb78-028c-47f9-9797-92e3a6d85468`): **503** (`Intake could not be saved. Try again.`), confirming `OAS-SVC-049-AUD` passes API validation while staging database `mxfpeayghriqoctjzqlz` still awaits execution of `20261206055609_commercial_services_order_ledger.sql` + `20261206200500_commercial_services_add_49_audit_sku.sql` + `oas_service_staff` authorization (`chrome_devtools` MCP unavailable, local Supabase CLI token expired, `psql`/staging `DATABASE_URL` absent).
+
 ## Reproduction
 
 Run from the commercial worktree. Use an empty artifact path. The dependency path below reuses the existing installation without modifying the canonical checkout.
