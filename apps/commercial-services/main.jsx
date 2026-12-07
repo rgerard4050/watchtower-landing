@@ -112,15 +112,39 @@ function Order({order,save,pending}) {
   </article>;
 }
 
-function Operator() {
+function Operator({verifyOnly=false}) {
   const [orders,setOrders]=useState(null);
+  const [verified,setVerified]=useState(false);
   const [status,setStatus]=useState('');
   const [pending,setPending]=useState(false);
   async function load() {
     const result=await api('orders');
     setOrders(result.orders);
   }
-  useEffect(()=>{load().catch(error=>{if(error.status!==401)setStatus(error.message);});},[]);
+  function markVerified() {
+    setVerified(true);
+    setStatus('Verified staging identity: Watchtower Operator.');
+    if(new URLSearchParams(location.search).has('email')) {
+      history.replaceState(null,'','/?view=operator&verify=operator');
+    }
+  }
+  useEffect(()=>{
+    if(!verifyOnly) {
+      load().catch(error=>{if(error.status!==401)setStatus(error.message);});
+    } else {
+      const retry=new URLSearchParams(location.search).get('email')==='retry';
+      api('email-identity').then(result=>{
+        if(result.verified) markVerified();
+        else if(retry) setStatus('This sign-in link could not be verified. Use password sign-in below or complete the code in this tab.');
+      }).catch(error=>{
+        if(error.status===401) {
+          if(retry) setStatus('This sign-in link could not be verified. Use password sign-in below or complete the code in this tab.');
+        } else {
+          setStatus(error.message);
+        }
+      });
+    }
+  },[verifyOnly]);
   async function run(operation) {
     setPending(true);
     setStatus('');
@@ -131,18 +155,76 @@ function Operator() {
     } finally {setPending(false);}
   }
   return <main className="mx-auto max-w-5xl p-4 sm:p-8 space-y-5">
-    <h1 className="text-2xl font-bold">Private fulfillment console</h1>
-    <p role="status">{status}</p>
-    {orders===null ? <form className={panel} onSubmit={event=>{
-      event.preventDefault();
-      const fields=Object.fromEntries(new FormData(event.currentTarget));
-      event.currentTarget.reset();
-      run(async()=>{await api('session',fields);await load();});
-    }}>
-      <FormField label="Operator email" name="email" type="email" maxLength={254}/>
-      <FormField label="Password" name="password" type="password" maxLength={512}/>
-      <button className={button} disabled={pending}>Sign in</button>
-    </form> : <>
+    <h1 className="text-2xl font-bold">{verifyOnly?'Verify your existing staging operator account':'Private fulfillment console'}</h1>
+    {verifyOnly && <p>Sign in with the existing staging account in a standalone browser. This confirms the Watchtower Operator role and persists across reloads without enabling commercial access.</p>}
+    <p role="status" className={verified ? 'rounded-lg border border-emerald-700 bg-emerald-950/60 p-3 text-emerald-200' : ''}>{status}</p>
+    {verifyOnly && verified && <div className={panel}>
+      <p className="text-emerald-300 font-semibold">Staging operator session active in this browser.</p>
+      <button className={button} disabled={pending} onClick={()=>run(async()=>{
+        await api('session',{action:'logout'});
+        setVerified(false);
+        setStatus('Signed out of staging identity check.');
+      })}>Sign out</button>
+    </div>}
+    {orders===null ? <>
+      <form className={panel} onSubmit={event=>{
+        event.preventDefault();
+        const fields=Object.fromEntries(new FormData(event.currentTarget));
+        event.currentTarget.reset();
+        run(async()=>{
+          if(verifyOnly) {
+            const result=await api('session',{...fields,action:'verify_existing_operator'});
+            if(result.verified!==true || result.role!=='Watchtower Operator') throw new Error('Operator verification was unavailable.');
+            markVerified();
+          } else {
+            await api('session',fields);
+            await load();
+          }
+        });
+      }}>
+        {verifyOnly && <div className="space-y-1">
+          <h2 className="text-lg font-bold">Password verification (recommended)</h2>
+          <p className="text-sm text-slate-300">Works directly in one browser tab with no Gmail switching or redirect cookies.</p>
+        </div>}
+        <FormField label="Operator email" name="email" type="email" maxLength={254}/>
+        <FormField label="Password" name="password" type="password" maxLength={512}/>
+        <button className={button} disabled={pending}>{verifyOnly?'Verify existing account':'Sign in'}</button>
+      </form>
+      {verifyOnly && <details className={panel}>
+        <summary className="cursor-pointer font-semibold text-cyan-300">Email sign-in fallback (same-tab code or pasted link)</summary>
+        <div className="space-y-5 pt-3">
+          <form className="space-y-4" onSubmit={event=>{
+            event.preventDefault();
+            const email=new FormData(event.currentTarget).get('email');
+            run(async()=>{
+              await api('email-start',{email});
+              setStatus('Sign-in email requested. Keep this tab open and enter the 6-digit code or paste the link below.');
+            });
+          }}>
+            <FormField label="Verified operator email" name="email" type="email" maxLength={254}/>
+            <button className={button} disabled={pending}>Email me a sign-in link</button>
+          </form>
+          <form className="space-y-4 border-t border-slate-800 pt-4" onSubmit={event=>{
+            event.preventDefault();
+            const form=event.currentTarget;
+            const fields=Object.fromEntries(new FormData(form));
+            run(async()=>{
+              const result=await api('email-verify',fields);
+              if(result.verified!==true || result.role!=='Watchtower Operator') throw new Error('Operator verification was unavailable.');
+              form.reset();
+              markVerified();
+            });
+          }}>
+            <h3 className="font-semibold">Complete email verification in this tab</h3>
+            <p className="text-sm text-slate-300">No need to click out of Gmail: enter the 6-digit code from the email with your operator email, or paste the sign-in link here.</p>
+            <FormField label="Operator email for code" name="email" type="email" maxLength={254} required={false}/>
+            <FormField label="6-digit verification code" name="token" type="text" maxLength={8} required={false}/>
+            <FormField label="Or paste full sign-in link" name="callbackUrl" type="url" maxLength={2000} required={false}/>
+            <button className={button} disabled={pending}>Complete email verification</button>
+          </form>
+        </div>
+      </details>}
+    </> : <>
       <div className="flex flex-wrap gap-2">
         <button className={button} disabled={pending} onClick={()=>run(load)}>Refresh orders</button>
         <button className={button} disabled={pending} onClick={()=>run(async()=>{await api('session',{action:'logout'});setOrders(null);})}>Sign out</button>
@@ -159,7 +241,8 @@ function App() {
   const [sku,setSku]=useState(SERVICE_PACKAGES[0].sku);
   const [sample,setSample]=useState(null);
   const section=useRef(null);
-  const operator=new URLSearchParams(location.search).get('view')==='operator';
+  const params=new URLSearchParams(location.search);
+  const operator=params.get('view')==='operator';
   return <>
     <p className="bg-amber-950 px-4 py-2 text-sm text-amber-200">Protected staging preview · Manual invoicing only</p>
     <header className="border-b border-slate-800 bg-slate-900">
@@ -168,7 +251,7 @@ function App() {
         <a className="text-cyan-300 underline" href={operator?'/':'/?view=operator'}>{operator?'Storefront':'Operator sign-in'}</a>
       </div>
     </header>
-    {operator ? <Operator/> : <Storefront onSelect={value=>{
+    {operator ? <Operator verifyOnly={params.get('verify')==='operator'}/> : <Storefront onSelect={value=>{
       setSku(value);section.current.scrollIntoView({block:'start'});
     }} onSample={setSample}><Intake sku={sku} setSku={setSku} section={section}/></Storefront>}
     {sample && <Samples pkg={sample} close={()=>setSample(null)}/>}

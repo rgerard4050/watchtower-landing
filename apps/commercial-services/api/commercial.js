@@ -1,4 +1,11 @@
+const {createHash, randomBytes} = require('node:crypto');
 const STAGING = 'https://mxfpeayghriqoctjzqlz.supabase.co';
+const OPERATOR_ID = 'ec2c7e60-c705-4306-889a-fcefc1cc382b';
+const CALLBACK = '/api/operator-email-callback';
+const PROOF = '__Host-oas-operator-proof';
+const VERIFIER = '__Host-oas-email-verifier';
+const COOKIE_FLAGS = '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=';
+const VERIFY_PAGE = '/?view=operator&verify=operator';
 const PRICES = Object.freeze({
   'OAS-SVC-099-WBR': 9900,
   'OAS-SVC-149-VBI': 14900,
@@ -14,7 +21,61 @@ const ACTIONS = {
   deliver: ['verified','delivered']
 };
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const VERIFIER_PATTERN = /^[\w-]{43}$/;
+const CODE_PATTERN = /^[\w-]{20,128}$/;
+const OTP_PATTERN = /^\d{6,8}$/;
+const COOKIE_TTL = '1800';
 const COOKIE = 'oas_commercial_session';
+
+function parseVerifiers(raw) {
+  const seen = new Set();
+  const list = [];
+  for (const part of String(raw || '').split('.')) {
+    if (VERIFIER_PATTERN.test(part) && !seen.has(part)) {
+      seen.add(part);
+      list.push(part);
+    }
+  }
+  return list;
+}
+
+function mergeVerifiers(raw, nextVerifier) {
+  const list = parseVerifiers(raw).filter(item => item !== nextVerifier);
+  list.push(nextVerifier);
+  return list.slice(-3).join('.');
+}
+
+function extractPkceCode(body) {
+  if (typeof body.code === 'string' && CODE_PATTERN.test(body.code.trim())) {
+    return body.code.trim();
+  }
+  if (typeof body.callbackUrl === 'string' && body.callbackUrl.trim()) {
+    try {
+      const parsed = new URL(body.callbackUrl.trim(), 'https://commercial.invalid');
+      const code = parsed.searchParams.get('code')?.trim() || '';
+      if (CODE_PATTERN.test(code)) return code;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+async function exchangePkceWithVerifiers(authCall, code, verifiers) {
+  let lastStatus = 400;
+  for (const verifier of [...verifiers].reverse()) {
+    const result = await authCall('/auth/v1/token?grant_type=pkce', {
+      method: 'POST',
+      body: JSON.stringify({auth_code: code, code_verifier: verifier})
+    });
+    if (result.ok) {
+      const data = await result.json();
+      return {ok: true, access_token: data.access_token};
+    }
+    lastStatus = result.status;
+  }
+  return {ok: false, status: lastStatus};
+}
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -64,11 +125,13 @@ function handlerFor(env = process.env, request = fetch) {
     try {
       const method = req.method;
       if (!['GET','POST'].includes(method)) return send(405, {error:'Method unavailable.'});
-      const section = new URL(req.url, 'https://commercial.invalid').searchParams.get('resource');
+      const parsedRequest = new URL(req.url, 'https://commercial.invalid');
+      const section = parsedRequest.pathname === CALLBACK ? 'email-callback' : parsedRequest.searchParams.get('resource');
       const authHeader = req.headers.authorization;
-      const cookieToken = (req.headers.cookie || '').split(';').map(x=>x.trim())
-        .find(x=>x.startsWith(COOKIE + '='))?.slice(COOKIE.length+1);
-      const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : cookieToken;
+      const cookieValue = name => (req.headers.cookie || '').split(';').map(x=>x.trim())
+        .find(x=>x.startsWith(name + '='))?.slice(name.length+1);
+      const cookieToken = cookieValue(COOKIE);
+      const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : cookieToken || cookieValue(PROOF);
       const staffOnly = section === 'orders';
       if (staffOnly && !token) return send(401, {error:'Sign in to view commercial orders.'});
       if (method === 'POST' && !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
@@ -77,21 +140,155 @@ function handlerFor(env = process.env, request = fetch) {
       if (method === 'POST' && (!body || typeof body !== 'object' || Array.isArray(body) || JSON.stringify(body).length > 8192))
         return send(400, {error:'Invalid request body.'});
       if (section === 'session' && method === 'POST' && body.action === 'logout') {
-        res.setHeader('Set-Cookie', COOKIE + '=; Path=/api/commercial; HttpOnly; Secure; SameSite=Strict; Max-Age=0');
+        res.setHeader('Set-Cookie', [
+          COOKIE + '=; Path=/api/commercial; HttpOnly; Secure; SameSite=Strict; Max-Age=0',
+          PROOF + '=' + COOKIE_FLAGS + '0',
+          VERIFIER + '=' + COOKIE_FLAGS + '0'
+        ]);
         return send(200, {signedIn:false});
       }
-      const key = env.SUPABASE_SERVICE_ROLE_KEY;
+      const key = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
       if (env.VERCEL_ENV === 'production' || env.SUPABASE_URL !== STAGING || !key)
         return send(503,{error:'Commercial staging storage is unavailable.'});
-      const call = (path, opts = {}, bearer = key) => request(STAGING + path, {
-        ...opts, headers: { apikey: key, Authorization: 'Bearer ' + bearer,
-          'Content-Type': 'application/json', ...opts.headers }, signal: AbortSignal.timeout(7500)
-      });
-      async function staff(access) {
-        const auth = await call('/auth/v1/user', {}, access);
+      const authKey = env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || key;
+      const call = (path, opts = {}) => {
+        const {apiKey = key, accessToken, headers, ...init} = opts;
+        const bearer = accessToken || (apiKey.startsWith('eyJ') ? apiKey : undefined);
+        return request(STAGING + path, {
+          ...init, headers: {apikey:apiKey, ...(bearer && {Authorization:'Bearer ' + bearer}),
+            'Content-Type':'application/json', ...headers}, signal:AbortSignal.timeout(7500)
+        });
+      };
+      const authCall = (path, opts = {}) => call(path, {...opts,apiKey:authKey});
+      async function authenticatedUserId(access) {
+        const auth = await authCall('/auth/v1/user', {accessToken:access});
         if (!auth.ok) throw new HttpError(401, 'Session expired or invalid.');
         const {id} = await auth.json();
         if (!UUID.test(id)) throw new HttpError(401, 'Session expired or invalid.');
+        return id;
+      }
+      async function verifyExistingOperator(access) {
+        const id = await authenticatedUserId(access);
+        if (id !== OPERATOR_ID) throw new HttpError(403, 'This is not the designated staging account.');
+        const lookup = await call('/rest/v1/operators?select=id&id=eq.' + id);
+        if (!lookup.ok) throw new HttpError(503, 'Operator verification is unavailable.');
+        const matches = await lookup.json();
+        if (matches.length !== 1 || matches[0].id !== id)
+          throw new HttpError(403, 'This account is not an existing staging operator.');
+        return {verified:true,role:'Watchtower Operator'};
+      }
+      if (section === 'email-identity' && method === 'GET') {
+        const proof = cookieValue(PROOF);
+        if (!proof) return send(401,{error:'No verified email session.'});
+        return send(200,await verifyExistingOperator(proof));
+      }
+      if (section === 'email-start' && method === 'POST') {
+        if (env.VERCEL_ENV !== 'preview' ||
+            !/^watchtower-landing-[a-z0-9-]+-gerard-2859s-projects\.vercel\.app$/.test(env.VERCEL_URL || '') ||
+            req.headers.origin !== 'https://' + env.VERCEL_URL)
+          throw new HttpError(403,'Use the protected Commercial Services preview.');
+        const submitted = bounded(body.email,254).toLowerCase();
+        const owner = await call('/auth/v1/admin/users/' + OPERATOR_ID);
+        if (!owner.ok) {
+          console.warn('Commercial staging operator lookup rejected', {status:owner.status});
+          throw new HttpError(503,'Staging operator email verification is unavailable.');
+        }
+        const existing = await owner.json();
+        if (existing.id !== OPERATOR_ID || !existing.email_confirmed_at || existing.email?.toLowerCase() !== submitted)
+          throw new HttpError(403,'Enter the existing verified staging operator email.');
+        const verifier = randomBytes(32).toString('base64url');
+        const challenge = createHash('sha256').update(verifier).digest('base64url');
+        const redirect = 'https://' + env.VERCEL_URL + CALLBACK;
+        const otp = await authCall('/auth/v1/otp?redirect_to=' + encodeURIComponent(redirect), {
+          method:'POST',body:JSON.stringify({email:existing.email,create_user:false,code_challenge:challenge,code_challenge_method:'s256'})
+        });
+        if (!otp.ok) {
+          console.warn('Commercial staging email request rejected', {status:otp.status});
+          throw new HttpError(otp.status === 429 ? 429 : 503,
+            otp.status === 429 ? 'Email requests are rate-limited. Check your inbox for the latest sign-in email.' : 'Supabase could not send the staging sign-in email.');
+        }
+        const rollingVerifiers = mergeVerifiers(cookieValue(VERIFIER), verifier);
+        res.setHeader('Set-Cookie', VERIFIER+'='+rollingVerifiers+COOKIE_FLAGS+COOKIE_TTL);
+        return send(202,{requested:true});
+      }
+      if (section === 'email-verify' && method === 'POST') {
+        const hasToken = typeof body.token === 'string' && body.token.trim().length > 0;
+        if (hasToken) {
+          const tokenCode = body.token.trim();
+          if (!OTP_PATTERN.test(tokenCode))
+            throw new HttpError(400, 'Enter the 6-digit verification code from your email.');
+          const submitted = bounded(body.email, 254).toLowerCase();
+          const owner = await call('/auth/v1/admin/users/' + OPERATOR_ID);
+          if (!owner.ok) {
+            console.warn('Commercial staging operator lookup rejected', {status:owner.status});
+            throw new HttpError(503, 'Staging operator email verification is unavailable.');
+          }
+          const existing = await owner.json();
+          if (existing.id !== OPERATOR_ID || !existing.email_confirmed_at || existing.email?.toLowerCase() !== submitted)
+            throw new HttpError(403, 'Enter the existing verified staging operator email.');
+          const verifyRes = await authCall('/auth/v1/verify', {
+            method: 'POST',
+            body: JSON.stringify({email: existing.email, token: tokenCode, type: 'email'})
+          });
+          if (!verifyRes.ok) {
+            console.warn('Commercial staging OTP verification rejected', {status: verifyRes.status});
+            throw new HttpError(
+              verifyRes.status === 429 ? 429 : 401,
+              verifyRes.status === 429
+                ? 'Too many verification attempts. Wait a moment before retrying.'
+                : 'Verification code is invalid or expired.'
+            );
+          }
+          const {access_token: access} = await verifyRes.json();
+          if (!/^[\w.-]+$/.test(access || '')) throw new HttpError(401, 'Verification failed.');
+          const verified = await verifyExistingOperator(access);
+          res.setHeader('Set-Cookie', PROOF + '=' + access + COOKIE_FLAGS + COOKIE_TTL);
+          return send(200, verified);
+        }
+        const code = extractPkceCode(body);
+        if (!code)
+          throw new HttpError(400, 'Enter the 6-digit verification code or paste the full sign-in link.');
+        const verifiers = parseVerifiers(cookieValue(VERIFIER));
+        if (!verifiers.length)
+          throw new HttpError(400, 'No pending sign-in request was found in this browser. Request a new code or use password verification.');
+        const exchanged = await exchangePkceWithVerifiers(authCall, code, verifiers);
+        if (!exchanged.ok) {
+          console.warn('Commercial staging same-tab code exchange rejected', {status: exchanged.status});
+          throw new HttpError(401, 'This sign-in link is invalid or expired.');
+        }
+        const access = exchanged.access_token;
+        if (!/^[\w.-]+$/.test(access || '')) throw new HttpError(401, 'Verification failed.');
+        const verified = await verifyExistingOperator(access);
+        res.setHeader('Set-Cookie', [VERIFIER + '=' + COOKIE_FLAGS + '0', PROOF + '=' + access + COOKIE_FLAGS + COOKIE_TTL]);
+        return send(200, verified);
+      }
+      if (section === 'email-callback' && method === 'GET') {
+        const redirect = success => {
+          res.setHeader('Location', VERIFY_PAGE + (success ? '' : '&email=retry'));
+          return res.status(303).end();
+        };
+        const verifiers = parseVerifiers(cookieValue(VERIFIER));
+        const code = parsedRequest.searchParams.get('code');
+        const hasVerifier = verifiers.length > 0;
+        const hasCode = CODE_PATTERN.test(code || '');
+        // A rejected callback may belong to an earlier link. Keep the verifier for the pending attempt.
+        if (!hasVerifier || !hasCode) {
+          console.warn('Commercial staging callback missing sign-in state', {hasVerifier,hasCode});
+          return redirect(false);
+        }
+        const exchanged = await exchangePkceWithVerifiers(authCall, code, verifiers);
+        if (!exchanged.ok) {
+          console.warn('Commercial staging code exchange rejected', {status:exchanged.status});
+          return redirect(false);
+        }
+        const access = exchanged.access_token;
+        if (!/^[\w.-]+$/.test(access || '')) return redirect(false);
+        await verifyExistingOperator(access);
+        res.setHeader('Set-Cookie',[VERIFIER+'='+COOKIE_FLAGS+'0',PROOF+'='+access+COOKIE_FLAGS+COOKIE_TTL]);
+        return redirect(true);
+      }
+      async function staff(access) {
+        const id = await authenticatedUserId(access);
         const roles = await call('/rest/v1/oas_service_staff?select=user_id&enabled=eq.true&user_id=eq.' + id);
         if (!roles.ok) throw new HttpError(503, 'Commercial access verification is unavailable.');
         if (!(await roles.json()).length) throw new HttpError(403, 'Commercial access is required.');
@@ -102,10 +299,16 @@ function handlerFor(env = process.env, request = fetch) {
         if (typeof body.password !== 'string' || !body.password.length || body.password.length > 512)
           throw new HttpError(400, 'Enter a password.');
         const password = body.password;
-        const login = await call('/auth/v1/token?grant_type=password', {method:'POST',body:JSON.stringify({email,password})});
+        const login = await authCall('/auth/v1/token?grant_type=password', {method:'POST',body:JSON.stringify({email,password})});
         if (!login.ok) throw new HttpError(401, 'Sign-in failed.');
         const session = await login.json();
         if (!/^[\w.-]+$/.test(session.access_token || '')) throw new HttpError(401, 'Sign-in failed.');
+        if (body.action === 'verify_existing_operator') {
+          const verified = await verifyExistingOperator(session.access_token);
+          const proofTtl = String(Math.min(Number(COOKIE_TTL), Number(session.expires_in) || Number(COOKIE_TTL)));
+          res.setHeader('Set-Cookie', PROOF + '=' + session.access_token + COOKIE_FLAGS + proofTtl);
+          return send(200, verified);
+        }
         await staff(session.access_token);
         res.setHeader('Set-Cookie', COOKIE + '=' + session.access_token +
           '; Path=/api/commercial; HttpOnly; Secure; SameSite=Strict; Max-Age=' + Math.min(3600, session.expires_in || 3600));

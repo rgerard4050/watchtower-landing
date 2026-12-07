@@ -23,4 +23,5 @@ await build({root, configFile:false, resolve:{alias},
   build:{outDir:destination, emptyOutDir:false}});
 await mkdir(join(destination,'api'));
 await copyFile(join(root,'api/commercial.js'),join(destination,'api/commercial.js'));
+await copyFile(join(root,'api/operator-email-callback.js'),join(destination,'api/operator-email-callback.js'));
 await copyFile(join(root,'vercel.json'),join(destination,'vercel.json'));
