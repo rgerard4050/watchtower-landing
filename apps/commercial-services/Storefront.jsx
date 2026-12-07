@@ -65,11 +65,11 @@ export default function Storefront({onSelect: handleSelectPackageForIntake, onSa
                 </p>
               </div>
               <span className="text-xs font-mono text-slate-400">
-                3 Active Fixed-Scope SKUs | Manual Invoicing
+                {SERVICE_PACKAGES.length} Active Fixed-Scope SKUs | Manual Invoicing
               </span>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
               {SERVICE_PACKAGES.map((pkg) => {
                 const IconComponent = pkg.icon;
                 return (

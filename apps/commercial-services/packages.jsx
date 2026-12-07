@@ -1,5 +1,58 @@
-import {Wrench, Building2, Database} from 'lucide-react';
+import {FileText, Wrench, Building2, Database} from 'lucide-react';
 export const SERVICE_PACKAGES = [
+  {
+    sku: 'OAS-SVC-049-AUD',
+    name: 'Website Conversion & Technical Audit',
+    price: 49,
+    sla: '24–48 Hours',
+    tagline: 'Focused conversion, mobile UX, TLS/HTTP health, and prioritized fix checklist for one target site.',
+    icon: FileText,
+    accent: 'cyan',
+    scope: [
+      'Full public-route HTTP, TLS, canonical metadata, and mobile viewport inspection',
+      'Lead-capture path, CTA clarity, and form conversion friction review',
+      'Ranked defect & quick-win remediation matrix with exact reproduction notes',
+      'Customer-ready audit brief suitable for immediate operator or developer execution'
+    ],
+    exclusions: [
+      'Direct code edits, full page rebuilds, or DNS cutovers (covered under Website Rescue or separate scope)',
+      'Unauthenticated access to private admin panels or paid third-party SEO subscriptions',
+      'Unverified traffic or revenue guarantees'
+    ],
+    intakeRequirements: [
+      'Target website URL and primary conversion goal (calls, quote form, or bookings)',
+      'Any known broken page, form, or mobile display concern',
+      'Contact email for written audit delivery'
+    ],
+    acceptanceCriteria: [
+      'Primary landing URL and lead-capture path tested across desktop and 320px mobile viewports',
+      'Observed HTTP status, header, and conversion blockers documented with exact evidence',
+      'Prioritized fix plan ranked by customer conversion impact and implementation effort',
+      'Written audit brief delivered within 48-hour SLA'
+    ],
+    sampleDeliverable: {
+      docId: 'OAS-SAMPLE-AUD-001',
+      title: 'Website Conversion & Technical Audit: Example Lead-Path Diagnostic',
+      targetSubject: 'Public Service Business Landing & Quote Intake Route',
+      preparedDate: '2026-12-06',
+      executiveSummary:
+        'Illustrative diagnostic brief documenting mobile CTA visibility, form validation clarity, canonical metadata, and TLS/HTTP response hygiene across primary customer entry routes.',
+      evidenceRows: [
+        {
+          check: 'GET / HTTP, TLS & Canonical Metadata',
+          before: 'Missing canonical tag and ambiguous above-the-fold CTA',
+          after: 'Documented exact header/meta remediation & primary CTA hierarchy'
+        },
+        {
+          check: '320px Mobile Lead Form Flow',
+          before: 'Unlabeled validation failure causing silent drop-off',
+          after: 'Actionable field-level fix checklist ranked by conversion impact'
+        }
+      ],
+      remediationSnippet: 'Prioritized 3-step fix checklist delivered without mutating live production.',
+      verificationVerdict: 'SAMPLE — Illustrative audit report format.'
+    }
+  },
   {
     sku: 'OAS-SVC-099-WBR',
     name: 'Website Rescue',

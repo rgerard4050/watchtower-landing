@@ -143,6 +143,23 @@ test('advances through all manual gates and rejects skips or stale updates',asyn
   assert.equal(final.history.length,8);
   assert.equal(final.history.at(-1).actor,operator);
 });
+test('advances $49 audit SKU through full manual invoice and delivery workflow',async()=>{
+  const db=fixture();
+  const h=handlerFor(env,db.request);
+  const auditId='20000000-0000-4000-8000-000000000002';
+  const auditRow={...row,id:auditId,sku:'OAS-SVC-049-AUD',business:'TEST ONLY — $49 Audit',scope:'Verify $49 audit intake and manual invoice workflow.'};
+  const created=await call(h,'intake',auditRow);
+  assert.equal(created.status,202);
+  assert.deepEqual(created.data,{reference:auditId});
+  const advance=(action,version)=>call(h,'orders',{id:auditId,action,version,detail:'$49 audit step '+action},'test-staff');
+  const actions=['quote','record_approval','record_invoice','verify_payment','start','verify_delivery','deliver'];
+  for(const [version,action] of actions.entries()) assert.equal((await advance(action,version)).status,200);
+  const [final]=(await call(handlerFor(env,db.request),'orders',null,'test-staff')).data.orders;
+  assert.equal(final.sku,'OAS-SVC-049-AUD');
+  assert.equal(final.state,'delivered');
+  assert.equal(final.quote.amount_cents,4900);
+  assert.equal(final.history.length,8);
+});
 test('production and unexpected database URLs fail closed before network I/O',async()=>{
   for(const config of [{...env,VERCEL_ENV:'production'},{...env,SUPABASE_URL:'https://different.supabase.co'}]){
     const h=handlerFor(config,()=>{throw Error('Unexpected network call');});

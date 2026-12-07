@@ -7,6 +7,7 @@ const VERIFIER = '__Host-oas-email-verifier';
 const COOKIE_FLAGS = '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=';
 const VERIFY_PAGE = '/?view=operator&verify=operator';
 const PRICES = Object.freeze({
+  'OAS-SVC-049-AUD': 4900,
   'OAS-SVC-099-WBR': 9900,
   'OAS-SVC-149-VBI': 14900,
   'OAS-SVC-299-BAR': 29900

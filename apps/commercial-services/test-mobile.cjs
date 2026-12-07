@@ -50,20 +50,20 @@ const artifact=path.resolve(process.argv[2]);
       return fs.existsSync(file)?route.fulfill({path:file}):route.fulfill({status:404});
     });
     await page.goto('https://commercial.test/');
-    for(const name of ['Website Rescue','Verified Business Intelligence','Business Automation Repair'])
+    for(const name of ['Website Conversion & Technical Audit','Website Rescue','Verified Business Intelligence','Business Automation Repair'])
       await page.getByRole('heading',{name,exact:true}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'View Illustrative Sample'}).count(),3);
+    assert.equal(await page.getByRole('button',{name:'View Illustrative Sample'}).count(),4);
     await page.getByRole('button',{name:'View Illustrative Sample'}).first().click();
     await page.getByText('Illustrative sample',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Close sample'}).click();
-    await page.getByRole('button',{name:/Request Quote.*299/}).click();
-    assert.equal(await page.getByLabel('Service',{exact:true}).inputValue(),'OAS-SVC-299-BAR');
+    await page.getByRole('button',{name:/Request Quote \(\$49\)/}).click();
+    assert.equal(await page.getByLabel('Service',{exact:true}).inputValue(),'OAS-SVC-049-AUD');
     for(const [label,value] of [['Business name','TEST ONLY'],['Contact name','Tester'],['Contact email','test@example.test'],['Requested scope','Validate this form flow.']])
       await page.getByLabel(label).fill(value);
     await page.getByRole('checkbox').check();
     await page.getByRole('button',{name:'Submit quote request'}).click();
     await page.getByText(/mobile-test-reference/).waitFor();
-    assert.equal(intake.sku,'OAS-SVC-299-BAR');
+    assert.equal(intake.sku,'OAS-SVC-049-AUD');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.getByRole('link',{name:'Operator sign-in'}).click();
     await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
