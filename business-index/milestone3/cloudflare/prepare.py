@@ -1,0 +1,70 @@
+"""Package the accepted Business Index export in the existing Cloudflare workspace."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+from shutil import copy2
+
+ROOT = Path(__file__).resolve().parents[3]
+FILES = {'index.html', 'locations.html', 'industries.html', 'developers.html',
+         'sources.html', 'sitemap.xml', 'openapi.json', 'llms.txt'}
+GROUPS = {'assets': {'.css', '.js', '.json'}, 'profiles': {'.html'}, 'locations': {'.html'},
+          'industries': {'.html'}, 'sitemaps': {'.xml'}, 'licenses': {'.txt'}}
+
+
+def prepare(candidate, infrastructure, name):
+    if not re.fullmatch(r'business-index-[a-z0-9-]{1,60}', name):
+        raise ValueError('Use an isolated business-index-* directory name')
+    source = candidate / 'business-index'
+    baseline = json.loads((infrastructure / 'wrangler.json').read_bytes())
+    if not (infrastructure / 'toolchain/node_modules/wrangler/bin/wrangler.js').is_file():
+        raise ValueError('The existing Wrangler toolchain is required')
+    if not all((source / file).is_file() for file in FILES):
+        raise ValueError('The accepted public artifact is incomplete')
+    entries = []
+    for file in sorted(path for path in source.rglob('*') if path.is_file()):
+        relative = file.relative_to(source)
+        parts = relative.parts
+        if (file.is_symlink() or any(not re.fullmatch(r'[a-z0-9][a-z0-9._-]*', part) for part in parts)
+                or (parts[0] not in FILES if len(parts) == 1 else file.suffix not in GROUPS.get(parts[0], set()))):
+            raise ValueError(f'File outside the public artifact contract: {relative}')
+        entries.append((file, relative))
+    profiles = sum(relative.parts[0] == 'profiles' for _, relative in entries)
+    if profiles != 3265:
+        raise ValueError(f'The first-launch candidate has 3265 profiles, found {profiles}')
+
+    target = infrastructure / name
+    target.mkdir(exist_ok=False)
+    manifest = {'profiles': profiles, 'static_assets': len(entries), 'asset_bytes': 0, 'sha256': {}}
+    for file, relative in entries:
+        destination = target / 'assets/business-index' / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        copy2(file, destination)
+        with destination.open('rb') as data:
+            manifest['sha256'][relative.as_posix()] = hashlib.file_digest(data, 'sha256').hexdigest()
+        manifest['asset_bytes'] += destination.stat().st_size
+    copy2(Path(__file__).with_name('worker.mjs'), target / 'worker.mjs')
+    runtime = target / 'runtime'
+    runtime.mkdir()
+    for module in ('bi-api.cjs', 'bi-mcp.cjs'):
+        copy2(ROOT / 'lib' / module, runtime / module)
+    config = {
+        'name': 'watchtower-business-index', 'main': './worker.mjs',
+        'compatibility_date': baseline['compatibility_date'], 'compatibility_flags': baseline['compatibility_flags'],
+        'workers_dev': False, 'preview_urls': False,
+        'assets': {'directory': './assets', 'binding': baseline['assets']['binding'],
+                   'html_handling': 'none', 'run_worker_first': True},
+    }
+    (target / 'wrangler.json').write_text(json.dumps(config, indent=2) + '\n', encoding='utf-8')
+    (target / 'artifact-manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+    return {'directory': str(target), **{key: value for key, value in manifest.items() if key != 'sha256'}}
+
+
+if __name__ == '__main__':
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('candidate', type=Path)
+    cli.add_argument('infrastructure', type=Path)
+    cli.add_argument('name')
+    args = cli.parse_args()
+    print(json.dumps(prepare(args.candidate, args.infrastructure, args.name)))

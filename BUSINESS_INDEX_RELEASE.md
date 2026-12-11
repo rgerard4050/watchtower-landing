@@ -1,5 +1,7 @@
 # Watchtower Business Index release checkpoint
 
+The existing 3,265-profile candidate now has a [Cloudflare hosting adapter and launch handoff](business-index/milestone3/cloudflare/README.md).
+
 December 11 public launch, AI discovery and acceptance are recorded in
 [Public launch candidate](business-index/milestone3/PUBLIC_LAUNCH.md). The separate workbook and bulk deliveries are recorded in
 [Gemini intelligence and bulk acquisition handoff](business-index/ingestion/GEMINI_INTELLIGENCE_HANDOFF.md).
