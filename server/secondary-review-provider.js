@@ -13,7 +13,7 @@ const instructions = `${prompt} Independently check all photographs, including w
 const identificationRequest = 'Review the original asset evidence and any requested follow-up.';
 
 function selectReviewProvider(captureId, env = process.env) {
-  const name = env.WATCHTOWER_SECONDARY_REVIEW_PROVIDER || 'anthropic';
+  const name = env.WATCHTOWER_SECONDARY_REVIEW_PROVIDER?.trim().toLowerCase();
   if (name === 'gemini') {
     if (env.VERCEL_ENV !== 'preview' || env.SUPABASE_EXPECTED_PROJECT_REF !== 'mxfpeayghriqoctjzqlz'
       || env.WATCHTOWER_GEMINI_FREE_TIER_CONFIRMED !== 'true' || captureId !== SYNTHETIC_CAPTURE_ID) {

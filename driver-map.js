@@ -96,13 +96,13 @@
     }).addTo(map);
   }
 
-  function renderActiveLoad(load) {
-    const box = document.getElementById('activeLoad');
-    if (!load?.count) {
+  function renderVerifiedPickups(pickups) {
+    const box = document.getElementById('verifiedPickups');
+    if (!pickups?.count) {
       box.style.display = 'none';
       return;
     }
-    document.getElementById('activeLoadText').textContent = `${load.count} ${load.count === 1 ? 'pickup' : 'pickups'} · ${money(load.estimatedDriverOfferUsd)} estimated Driver offer · not payment`;
+    document.getElementById('verifiedPickupsText').textContent = `${pickups.count} verified ${pickups.count === 1 ? 'pickup' : 'pickups'} · subsequent custody transfer not recorded`;
     box.style.display = 'block';
   }
 
@@ -137,7 +137,7 @@
 
     const [payload, position] = await Promise.all([driverApi('map'), getPosition(false)]);
     if (revision !== jobRevision || !accessToken) return;
-    renderActiveLoad(payload.activeLoad);
+    renderVerifiedPickups(payload.verifiedPickups);
     (payload.bounties || []).forEach((bounty) => {
       bounty.distanceMiles = position
         ? distanceMiles(position.coords.latitude, position.coords.longitude, bounty.latitude, bounty.longitude)
@@ -226,8 +226,8 @@
       const result=await driverApi('verify',{method:'POST',body:JSON.stringify(pickupSubmission)});
       if(revision!==jobRevision)return;
       if(result.job?.job_status!=='PICKUP_VERIFIED')throw new Error('Pickup verification not confirmed.');
-      pickupSubmission=null;pickupFrames=[];stopCamera();renderActiveLoad(result.activeLoad);
-      history.replaceState(null,'',location.pathname);showToast('Pickup verified and added to Active Load');await showMap();
+      pickupSubmission=null;pickupFrames=[];stopCamera();renderVerifiedPickups(result.verifiedPickups);
+      history.replaceState(null,'',location.pathname);showToast('Pickup verified. Further custody is not recorded here.');await showMap();
     } catch(error) {
       if(revision!==jobRevision)return;
       showToast(error.message,true);

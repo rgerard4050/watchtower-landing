@@ -28,30 +28,50 @@
 
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    body { margin: 0; min-height: 100vh; background: var(--black); color: var(--text); }
-    header {
-      display: flex; justify-content: space-between; align-items: center; gap: 16px;
-      padding: 16px 20px; border-bottom: 1px solid var(--border); background: var(--dark);
-    }
-    header strong { color: var(--green); font: 14px "Share Tech Mono", monospace; letter-spacing: .12em; }
+    body { margin: 0; min-height: 100vh; overflow: hidden; background: var(--black); color: var(--text); }
     a { color: var(--green); }
-    .context-switch { display:flex; align-items:center; gap:8px; }
-    .context-switch a { padding:8px 10px; border:1px solid var(--border); border-radius:999px; font-size:11px; text-decoration:none; white-space:nowrap; }
-    .context-switch a[aria-current="page"] { color:var(--black); background:var(--green); border-color:var(--green); font-weight:700; }
-    main { width: min(100% - 32px, 520px); margin: 24px auto 48px; }
-    h1 { margin: 0 0 8px; color: #fff; font-size: 25px; }
-    .intro, .notice { color: var(--muted); line-height: 1.55; }
+    main { position: relative; width: 100%; height: 100dvh; min-height: 420px; }
     .camera {
-      position: relative; overflow: hidden; aspect-ratio: 4 / 3; margin: 20px 0 12px;
-      border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
+      position: absolute; inset: 0; overflow: hidden; background: #000;
     }
     video, #preview { width: 100%; height: 100%; object-fit: cover; }
     #preview { position: absolute; inset: 0; }
-    .reticle {
-      position: absolute; inset: 18%; border: 1px dashed var(--green); border-radius: 8px;
-      pointer-events: none;
+    .reticle { display: none; }
+    .camera-controls { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+    .camera-controls button { pointer-events: auto; }
+    .top-controls {
+      position: absolute; inset: max(16px, env(safe-area-inset-top)) 16px auto;
+      display: flex; justify-content: space-between; align-items: center;
     }
-    .actions { display: grid; gap: 10px; }
+    .icon-button, .menu-close {
+      width: 48px; height: 48px; padding: 0; border: 1px solid #ffffff44; border-radius: 50%;
+      background: #080c0fcc; color: #fff; font-size: 20px;
+    }
+    #capture-btn {
+      position: absolute; left: 50%; bottom: max(24px, calc(env(safe-area-inset-bottom) + 18px));
+      width: 76px; height: 76px; padding: 0; transform: translateX(-50%);
+      border: 5px solid #fff; border-radius: 50%; background: #ffffff33; color: transparent;
+      box-shadow: inset 0 0 0 3px #0008;
+    }
+    #capture-btn:disabled { opacity: .6; }
+    #capture-btn:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+    .menu-backdrop {
+      position: fixed; inset: 0; z-index: 5; border: 0; border-radius: 0;
+      background: #0009;
+    }
+    .menu-drawer {
+      position: fixed; inset: 0 0 0 auto; z-index: 6; width: min(440px, 92vw); height: 100dvh;
+      overflow: auto; padding: max(18px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
+      border-left: 1px solid var(--border); background: var(--dark);
+    }
+    .menu-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .menu-heading strong { color: var(--green); font: 14px "Share Tech Mono", monospace; letter-spacing: .12em; }
+    .menu-close { width: 40px; height: 40px; font-size: 16px; }
+    .context-switch { display: grid; gap: 8px; margin-block: 18px; }
+    .context-switch a { padding: 12px; border: 1px solid var(--border); border-radius: 8px; text-decoration: none; }
+    .context-switch a[aria-current="page"] { color: var(--black); background: var(--green); border-color: var(--green); font-weight: 700; }
+    h1 { margin: 20px 0 8px; color: #fff; font-size: 25px; }
+    .intro, .notice { color: var(--muted); line-height: 1.55; }
     .valuation-form { display: grid; gap: 12px; margin: 12px 0; }
     .valuation-form label { display: grid; gap: 4px; }
     .valuation-form input, .valuation-form select {
@@ -67,15 +87,32 @@
     button.secondary { border-color: var(--border); color: var(--text); }
     button:disabled { cursor: not-allowed; opacity: .48; }
     #status {
-      min-height: 44px; margin: 12px 0; padding: 12px; border: 1px solid var(--border);
-      border-radius: 8px; background: var(--dark); color: var(--amber); line-height: 1.45;
+      position: absolute; z-index: 3; left: 16px; right: 16px;
+      bottom: max(116px, calc(env(safe-area-inset-bottom) + 108px));
+      width: fit-content; max-width: min(520px, calc(100vw - 32px)); margin: 0 auto;
+      padding: 10px 14px; border: 1px solid #ffffff44; border-radius: 12px;
+      background: #080c0fcc; color: var(--amber); line-height: 1.45; text-align: center;
     }
     #status.error { color: var(--red); }
-    #result { margin-top: 16px; }
+    #result {
+      position: absolute; z-index: 4; inset: auto 0 0; max-height: 78dvh; overflow: auto;
+      padding: 20px 18px max(24px, env(safe-area-inset-bottom));
+      border-top: 1px solid #ffffff33; border-radius: 24px 24px 0 0;
+      background: #0d1318f5; backdrop-filter: blur(16px);
+    }
     #result[hidden], #analyze-btn[hidden], #retake-btn[hidden] { display: none; }
     .card { margin-top: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--dark); }
     .card h2 { margin: 0 0 10px; color: var(--green); font-size: 14px; letter-spacing: .08em; }
     .card p { margin: 0; line-height: 1.55; }
+    #summary { margin-bottom: 8px; color: #fff; font-size: 18px; font-weight: 650; }
+    #estimate { color: var(--green); font-size: clamp(42px, 12vw, 64px); font-weight: 800; line-height: 1; }
+    #estimate-notice { margin-top: 6px; font-size: 12px; }
+    #tip { margin-top: 12px; color: var(--text); font-size: 14px; }
+    .scan-badges { display: flex; gap: 8px; margin-top: 12px; }
+    .scan-badge { padding: 6px 9px; border: 1px solid #00ff8866; border-radius: 999px; color: var(--green); font-size: 11px; }
+    .scan-badge.god-offer { border-color: var(--amber); color: var(--amber); font-weight: 800; }
+    .quick-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+    .quick-actions button { min-height: 48px; }
     #items { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     #items span { padding: 6px 10px; border: 1px solid var(--border); border-radius: 99px; color: var(--text); font-size: 13px; }
     #safety { border-color: var(--red); }
@@ -85,47 +122,35 @@
     .review-activity { margin-block: 16px; }
     .review-activity a, .review-activity button { margin-inline-start: 12px; }
     #collection-support-form { margin-block: 12px; }
+    #collection-items { max-height: 260px; overflow: auto; }
+    #start-camera-btn { margin-top: 18px; }
+    @media (min-width: 700px) {
+      .menu-drawer { border-radius: 18px 0 0 18px; }
+      #result { left: 50%; right: auto; width: min(620px, 100%); transform: translateX(-50%); }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <strong>WATCHTOWER / ASSET SCANNER</strong>
+  <button id="menu-backdrop" class="menu-backdrop" type="button" aria-label="Close menu" hidden></button>
+  <aside id="scan-menu" class="menu-drawer" aria-label="Resident scanner menu" hidden>
+    <div class="menu-heading">
+      <strong>WATCHTOWER / ASSET SCANNER</strong>
+      <button id="menu-close-btn" class="menu-close" type="button" aria-label="Close menu">×</button>
+    </div>
     <nav class="context-switch" aria-label="Watchtower context">
       <a href="/">HOME</a>
       <a href="/resident.html">RESIDENT DASHBOARD</a>
       <a href="/scanner.html" aria-current="page">SCANNER</a>
       <a id="driver-mode-link" href="/job.html" hidden>DRIVER PRIVILEGE</a>
     </nav>
-  </header>
-  <main>
     <h1>Resident asset collection</h1>
     <p id="scanner-sign-in" hidden><a href="/?return=scanner#resident-sign-in">Sign in to scan</a></p>
+    <p class="intro">Use your camera to document supported metals, electronics, circuit boards, and industrial components. Contact Watchtower about commercial surplus.</p>
+    <p class="notice">Only approved Resident offers count toward the $40 staging minimum. Instant estimates are nonbinding.</p>
     <section class="card">
       <button id="collection-history-btn" type="button" aria-controls="collection-history" aria-expanded="false" disabled>MY COLLECTIONS</button>
       <div id="collection-history" hidden></div>
     </section>
-    <p class="intro">Use your camera to document supported metals, electronics, circuit boards, and industrial components. Contact Watchtower about commercial surplus.</p>
-    <p class="notice">Saving records private inventory. Only approved Resident offers count toward the $40 staging minimum.</p>
-
-    <div class="camera">
-      <video id="webcam" autoplay playsinline muted aria-label="Live camera preview"></video>
-      <img id="preview" alt="Captured photo for review" hidden>
-      <div class="reticle" aria-hidden="true"></div>
-    </div>
-
-    <div class="actions">
-      <button id="start-camera-btn" type="button" disabled>Enable camera</button>
-      <button id="capture-btn" type="button" disabled>Capture photo</button>
-      <button id="analyze-btn" type="button" hidden>Retry analysis</button>
-      <button id="save-item-btn" type="button" hidden>Accept and add to collection</button>
-      <button id="add-photo-btn" type="button" hidden>Add another photograph</button>
-      <button id="correct-id-btn" type="button" hidden>Correct identification</button>
-      <button id="request-pickup-btn" type="button" hidden>Request Driver pickup</button>
-      <button id="retake-btn" class="secondary" type="button" hidden>Discard and return to camera</button>
-    </div>
-    <p id="status" role="status" aria-live="polite">Checking your Resident sign-in...</p>
-    <button id="leave-review-btn" type="button" class="secondary" hidden>Return to ordinary scanning</button>
-
     <section id="collection-panel" class="card" hidden aria-labelledby="collection-title">
       <h2 id="collection-title">YOUR PRIVATE COLLECTION</h2>
       <p id="collection-status"></p>
@@ -137,6 +162,7 @@
       <p id="collection-activity-unread" role="status"></p>
       <div id="collection-activity" aria-label="Collection updates" hidden></div>
       <button id="stage-btn" type="button" hidden>Stage my collection</button>
+      <button id="request-pickup-btn" type="button" hidden>Request Driver pickup</button>
       <button id="add-staging-photo-btn" type="button" class="secondary" hidden>Add staging angle</button>
       <button id="cancel-staging-btn" type="button" class="secondary" hidden>Return to scanning</button>
       <button id="new-collection-btn" type="button" hidden>Start a new collection</button>
@@ -155,59 +181,86 @@
         <p id="collection-support-status" role="status"></p>
       </details>
     </section>
-
+    <button id="start-camera-btn" type="button" disabled>Enable camera</button>
+  </aside>
+  <main id="scanner-root">
+    <div class="camera">
+      <video id="webcam" autoplay playsinline muted aria-label="Live camera preview"></video>
+      <img id="preview" alt="Captured photo for review" hidden>
+      <div class="reticle" aria-hidden="true"></div>
+      <div class="camera-controls">
+        <div class="top-controls">
+          <button id="flashlight-btn" class="icon-button" type="button" aria-label="Turn flashlight on" aria-pressed="false">⚡</button>
+          <button id="menu-toggle-btn" class="icon-button" type="button" aria-label="Open scanner menu" aria-controls="scan-menu" aria-expanded="false">☰</button>
+        </div>
+        <button id="capture-btn" type="button" disabled aria-label="Shutter">Capture photo</button>
+      </div>
+    </div>
+    <p id="status" role="status" aria-live="polite" hidden>Checking your Resident sign-in...</p>
+    <button id="leave-review-btn" type="button" class="secondary" hidden>Return to ordinary scanning</button>
     <section id="result" hidden aria-labelledby="result-title">
-      <article class="card">
-        <h2 id="result-title">SCAN ANALYSIS</h2>
-        <p id="summary"></p>
-        <p id="asset-details"></p>
-        <p id="asset-pathway"></p>
-        <p id="asset-evidence"></p>
-        <p id="acquisition-status"></p>
-        <button id="acquisition-review-link" type="button" hidden>Request a handling review</button>
-        <p id="handling-review-status" role="status"></p>
-        <div id="items" aria-label="Identified materials"></div>
-      </article>
-      <article class="card">
-        <h2>YOUR CONFIRMED OFFER</h2>
-        <p id="estimate"></p>
-        <p id="estimate-notice" class="notice"></p>
-        <button id="check-approved-offer" class="secondary" type="button" hidden>Check for a confirmed offer</button>
-        <p id="approved-offer-details" aria-live="polite"></p>
-      </article>
-      <article class="card" id="valuation-card" hidden>
-        <h2>YOUR ESTIMATED OFFER</h2>
-        <p id="valuation-material" class="notice"></p>
-        <p id="valuation-availability" class="notice"></p>
-        <form id="valuation-form" class="valuation-form" hidden>
-          <label>Weight source
-            <select id="valuation-basis">
-              <option value="resident_estimate">My estimated range</option>
-              <option value="resident_scale">My scale reading</option>
-            </select>
-          </label>
-          <div class="valuation-weights">
-            <label>Low weight (lb) <input id="valuation-weight-low" type="number" min=".01" max="10000" step="any" inputmode="decimal" required></label>
-            <label id="valuation-weight-high-label">High weight (lb) <input id="valuation-weight-high" type="number" min=".01" max="10000" step="any" inputmode="decimal" required></label>
-          </div>
-          <label>Weight method or evidence (optional)
-            <input id="valuation-weight-evidence" type="text" maxlength="160" placeholder="Scale reading or dimensions used">
-          </label>
-          <label>Estimated non-payable material (%)
-            <input id="valuation-contamination" type="number" min="0" max="99.99" step="any" inputmode="decimal" required>
-          </label>
-          <button type="submit" id="calculate-valuation">Calculate indicative estimate</button>
-        </form>
-        <div id="valuation-result" aria-live="polite"></div>
-      </article>
-      <article class="card" id="tip-card" hidden>
-        <h2>PREPARATION TIP</h2>
-        <p id="tip"></p>
-      </article>
-      <article class="card" id="safety" hidden>
-        <h2>SAFETY NOTE</h2>
-        <p id="safety-text"></p>
-      </article>
+      <p id="summary"></p>
+      <p id="estimate"></p>
+      <p id="estimate-notice" class="notice"></p>
+      <p id="tip"></p>
+      <div class="scan-badges">
+        <span id="streak-badge" class="scan-badge" hidden></span>
+        <span id="god-offer-badge" class="scan-badge god-offer" hidden>GOD OFFER · DISCOVERY BONUS</span>
+      </div>
+      <div class="quick-actions">
+        <button id="save-item-btn" type="button" hidden>Save to collection</button>
+        <button id="retake-btn" class="secondary" type="button" hidden>Retake</button>
+      </div>
+      <details id="result-details">
+        <summary>Scan details</summary>
+        <article class="card">
+          <h2 id="result-title">SCAN ANALYSIS</h2>
+          <p id="asset-details"></p>
+          <p id="asset-pathway"></p>
+          <p id="asset-evidence"></p>
+          <p id="acquisition-status"></p>
+          <button id="acquisition-review-link" type="button" hidden>Request a handling review</button>
+          <p id="handling-review-status" role="status"></p>
+          <div id="items" aria-label="Identified materials"></div>
+        </article>
+        <article class="card">
+          <h2>OFFER DETAILS</h2>
+          <button id="check-approved-offer" class="secondary" type="button" hidden>Check for a confirmed offer</button>
+          <p id="approved-offer-details" aria-live="polite"></p>
+        </article>
+        <article class="card" id="valuation-card" hidden>
+          <h2>REFERENCE ESTIMATE</h2>
+          <p id="valuation-material" class="notice"></p>
+          <p id="valuation-availability" class="notice"></p>
+          <form id="valuation-form" class="valuation-form" hidden>
+            <label>Weight source
+              <select id="valuation-basis">
+                <option value="resident_estimate">My estimated range</option>
+                <option value="resident_scale">My scale reading</option>
+              </select>
+            </label>
+            <div class="valuation-weights">
+              <label>Low weight (lb) <input id="valuation-weight-low" type="number" min=".01" max="10000" step="any" inputmode="decimal" required></label>
+              <label id="valuation-weight-high-label">High weight (lb) <input id="valuation-weight-high" type="number" min=".01" max="10000" step="any" inputmode="decimal" required></label>
+            </div>
+            <label>Weight method or evidence (optional)
+              <input id="valuation-weight-evidence" type="text" maxlength="160" placeholder="Scale reading or dimensions used">
+            </label>
+            <label>Estimated non-payable material (%)
+              <input id="valuation-contamination" type="number" min="0" max="99.99" step="any" inputmode="decimal" required>
+            </label>
+            <button type="submit" id="calculate-valuation">Calculate reference estimate</button>
+          </form>
+          <div id="valuation-result" aria-live="polite"></div>
+        </article>
+        <article class="card" id="safety" hidden>
+          <h2>SAFETY NOTE</h2>
+          <p id="safety-text"></p>
+        </article>
+        <button id="analyze-btn" class="secondary" type="button" hidden>Retry analysis</button>
+        <button id="add-photo-btn" type="button" hidden>Add another photograph</button>
+        <button id="correct-id-btn" type="button" hidden>Correct identification</button>
+      </details>
     </section>
   </main>
   <script src="/scanner-camera.js"></script>

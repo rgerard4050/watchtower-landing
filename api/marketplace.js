@@ -320,17 +320,35 @@ async function operatorJobEvidence(jobId) {
     collection ? loadCollectionEvidence(readRecoveryRows, collection) : null,
     uuid.test(job.driver_id || '') && uuid.test(job.scan_id || '')
       ? readRecoveryRows(`job_pickup_evidence?job_id=eq.${jobId}&scan_id=eq.${job.scan_id}&driver_user_id=eq.${job.driver_id}`
-        + '&verification_status=eq.VERIFIED&select=id,object_path,captured_at&limit=1') : [],
-    Number.isSafeInteger(job.intake_id) && job.intake_id > 0
+        + '&verification_status=eq.VERIFIED&select=id,object_path,captured_at,capture_angle,sha256_hex,ai_verification'
+        + '&order=captured_at.asc&limit=4') : [],
+    uuid.test(job.intake_id || '')
       ? readRecoveryRows(`intakes?id=eq.${job.intake_id}&select=id,intake_number,weight_lb&limit=1`) : [],
   ]);
-  const [pickup] = pickupRows;
-  const pickupPhoto = pickup && evidencePath(pickup.object_path, `${job.driver_id}/${jobId}/`)
-    ? await signedPreview(pickup.object_path, { bucket: 'driver-pickup-evidence' }) : null;
+  if (pickupRows.some((pickup) => !evidencePath(pickup.object_path, `${job.driver_id}/${jobId}/`))) {
+    throw new HttpError(503, 'PICKUP_EVIDENCE_INTEGRITY', 'Verified pickup evidence could not be safely opened.');
+  }
+  const pickupEvidence = await Promise.all(pickupRows.map(async (pickup) => ({
+    id: pickup.id,
+    captureAngle: pickup.capture_angle || null,
+    capturedAt: pickup.captured_at,
+    sha256: pickup.sha256_hex || null,
+    photo: await signedPreview(pickup.object_path, { bucket: 'driver-pickup-evidence' }),
+  })));
+  const verification = pickupRows[0]?.ai_verification;
+  const pickupComparison = verification && typeof verification === 'object'
+    ? {
+      verified: verification.verified === true,
+      visuallyDistinct: verification.visually_distinct === true,
+      pairs: Array.isArray(verification.pairs) ? verification.pairs : [],
+      report: verification.report && typeof verification.report === 'object' ? verification.report : null,
+    } : null;
   return {
     jobId: job.id, scanId: job.scan_id, status: job.status,
     collection: context ? await presentCollectionEvidence(context) : null,
-    pickup: pickup ? { id: pickup.id, capturedAt: pickup.captured_at, photo: pickupPhoto } : null,
+    pickup: pickupEvidence[0] ?? null,
+    pickupEvidence,
+    pickupComparison,
     intake: intakeRows[0] ?? null, passportId: job.passport_id ?? null,
   };
 }
@@ -390,7 +408,8 @@ async function handleRecovery(body, user) {
       p_operator_id: user.id, p_request_id: body.requestId, p_status: body.status,
     }) };
   }
-  if (body.action === 'jobs') return { jobs: await readRecoveryRows('jobs?select=id,status,created_at&order=created_at.desc&limit=50') };
+  if (body.action === 'jobs') return { jobs: await readRecoveryRows('jobs?select=id,source_type,scan_id,driver_id,status,created_at,pickup_verified_at&order=created_at.desc&limit=50') };
+  if (body.action === 'bounties') return { jobs: await readRecoveryRows('jobs?source_type=eq.bounty&select=id,scan_id,driver_id,status,created_at,pickup_verified_at&order=created_at.desc&limit=50') };
   if (body.action === 'job_evidence') return operatorJobEvidence(body.jobId);
   const fields = 'id,resident_id,resident_user_id,created_at,staged_scan_id,item_count,final_staging_photo_path';
   if (body.action === 'list') {
@@ -572,7 +591,20 @@ async function handleValuation(body, user) {
   }
   const context = await valuationRpc('operator_saved_asset_valuation_context', { p_operator_id: user.id, p_item_id: body.itemId });
   if (!context) throw new HttpError(404, 'SAVED_ASSET_NOT_FOUND', 'Saved inventory was not found.');
-  const correction = await valuationRpc("operator_read_asset_classification",{p_operator_id:user.id,p_item_id:body.itemId}); const eligible = correction?.request_id && context.available ? await valuationRpc("operator_check_classification_eligibility",{p_operator_id:user.id,p_item_id:body.itemId}) : false; const resolvedIdentification = correctedIdentification(context.identification,eligible === true ? correction : null); const effectiveIdentification = correction?.request_id && resolvedIdentification === context.identification ? null : resolvedIdentification;
+  const correction = await valuationRpc('operator_read_asset_classification', {
+    p_operator_id: user.id, p_item_id: body.itemId,
+  });
+  const eligible = correction?.request_id && context.available
+    ? await valuationRpc('operator_check_classification_eligibility', {
+      p_operator_id: user.id, p_item_id: body.itemId,
+    }) : false;
+  const resolvedIdentification = correctedIdentification(context.identification, eligible === true ? correction : null);
+  const effectiveIdentification = correction?.request_id && resolvedIdentification === context.identification
+    ? null : resolvedIdentification;
+  const allowedMaterials = matchingMaterials(effectiveIdentification);
+  const classificationStatus = !context.available ? 'asset_unavailable'
+    : correction?.request_id && eligible !== true ? 'correction_needs_reverification'
+      : allowedMaterials.length ? 'matched' : 'no_compatible_category';
   if (manual) {
     const review = reviewedQuote(body.quote || {}, user.id, body.requestId);
     const retry = apply && context.recorded?.request_id === body.requestId.toLowerCase();
@@ -605,7 +637,8 @@ async function handleValuation(body, user) {
         expiresAt: offer.expiresAt, estimatedResidentUsd: offer.residentHighUsd } : null,
     };
     return { summary: context.summary, expectedVersion: context.version, offer, photo, additionalPhoto, assessment,
-      available: context.available, allowedMaterials: matchingMaterials(effectiveIdentification), correction };
+      available: context.available, allowedMaterials, classificationStatus,
+      correctionEligible: correction?.request_id ? eligible === true : null, correction };
   }
 
   const retry = context.recorded?.request_id === body.requestId.toLowerCase();

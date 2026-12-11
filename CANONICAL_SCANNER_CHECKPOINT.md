@@ -2,7 +2,7 @@
 
 Audit date: 2026-11-11
 Canonical surface: root `scanner.html`
-Scope: Resident-to-Driver pickup flow through `PICKUP_VERIFIED → Active Load`; yard, receiving, settlement, and payment remain out of scope.
+Scope: Resident-to-Driver pickup flow through `PICKUP_VERIFIED`. This status records verified pickup evidence only; no later Active Load custody transition is established by this checkpoint. Yard, receiving, settlement, and payment remain out of scope.
 
 ## Current checkpoint (2026-11-11)
 

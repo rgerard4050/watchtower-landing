@@ -10,7 +10,7 @@ const { prepareBuyerRateImport } = require('../server/buyer-rate-import');
 const { parseCatalog, observeCatalog } = require('../server/buyer-public-catalog');
 const { referenceRates } = require('../server/buyer-catalog-service');
 const { calculateRecovery } = require('../server/recovery-economics');
-const { referenceOptions, indicativeValuation, approvedValuation } = require('../server/resident-valuation');
+const { referenceOptions, indicativeValuation, approvedValuation, discoveryValuation } = require('../server/resident-valuation');
 const { parseIdentification } = require('../server/asset-identification');
 
 const now = Date.parse('2026-11-25T12:00:00Z');
@@ -107,6 +107,7 @@ test('supplier imports reject duplicate, stale, malformed and unauthorized input
     [{ expiresAt: '2026-11-25T00:00:00Z' }, 'RATE_EXPIRED'],
     [{ unit: 'cwt' }, 'UNSUPPORTED_RATE_UNIT'],
     [{ pricePerLb: '=2+2' }, 'INCOMPLETE_RATE'],
+    [{ expiresAt: '2027-02-30T12:00:00-05:00' }, 'INCOMPLETE_RATE'],
   ]) {
     assert.deepEqual(prepareBuyerRateImport({ ...input, rows: [{ ...row, ...fields }] }, now).errors, [{ row: 1, reason }]);
   }
@@ -286,6 +287,18 @@ test('buyer grade scenarios cover representative metals, electronics and motors'
   }
 });
 
+test('a computer motherboard uses a board grade even when copper is visible', () => {
+  const { matchingMaterials } = require('../server/resident-valuation');
+  const asset = parseIdentification({
+    recoverable_object: true, object_name: 'computer motherboard', primary_material: 'copper',
+    evidence_origin: 'camera_scene', acquisition_category: 'electronics',
+    handling_observation: 'ordinary_component_risk', assembly_state: 'assembly',
+    confidence: 0.88, recovery_pathway: 'component_recovery',
+  });
+  assert.equal(asset.pricingMaterialId, 'circuit_board');
+  assert.deepEqual(matchingMaterials(asset), ['circuit_board']);
+});
+
 test('ordinary solder or unknown chemistry does not exclude a printed circuit board', () => {
   const board = { recoverable_object: true, object_name: 'Printed circuit board',
     evidence_origin: 'camera_scene', acquisition_category: 'circuit_board', handling_observation: 'ordinary_component_risk',
@@ -327,4 +340,24 @@ test('legacy electronic assemblies use a whole-object quote category, never cons
     assert.deepEqual(matchingMaterials({ ...asset, acquisition: { inventoryAllowed: false } }), []);
   }
   assert.deepEqual(matchingMaterials({ ...base, objectName: 'Unknown copper assembly', pricingMaterialId: 'copper_scrap' }), []);
+});
+
+test('discovery valuation is deterministic, bounded, and keeps streak and God-roll feedback non-cash', () => {
+  const asset = {
+    acquisitionCategory: 'raw_metal', pricingMaterialId: 'copper_scrap',
+    primaryMaterial: 'Copper', assemblyState: 'loose_material',
+  };
+  const first = discoveryValuation(asset, 'capture-one', 1);
+  const streak = discoveryValuation(asset, 'capture-two', 4);
+  const godOffer = discoveryValuation(asset, '127', 4);
+
+  assert.equal(first.residentLowUsd, 8.8);
+  assert.equal(first.residentHighUsd, first.residentLowUsd);
+  assert.equal(first.countsTowardThreshold, false);
+  assert.equal(first.estimateSource, 'material_component_rules_v1');
+  assert.equal(streak.streakMultiplier, 1.25);
+  assert.equal(streak.residentLowUsd, first.residentLowUsd);
+  assert.equal(godOffer.godOffer, true);
+  assert.equal(godOffer.residentLowUsd, first.residentLowUsd);
+  assert.equal(discoveryValuation({}, 'unknown').residentLowUsd, 1);
 });

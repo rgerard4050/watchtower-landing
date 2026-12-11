@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .models import AgentResult, Event, VerifiedAssetContext
+from .models import AgentResult, CompassRecommendation, Event, VerifiedAssetContext
 
 
 def _missing_information(context: VerifiedAssetContext) -> list[str]:
@@ -56,6 +56,35 @@ def build_observations(context: VerifiedAssetContext) -> dict[str, Any]:
     }
 
 
+class VerifiedAssetReasoning:
+    provider = "Watchtower"
+    model = "verified-asset-rules-v1"
+
+    def synthesize(self, *, context, observations, question):
+        market = observations["marketplace_readiness"]
+        missing = observations["missing_information"]
+        if market["existing_listing"]:
+            action = "HOLD"
+            summary = "This asset already has a marketplace record."
+            reason = "Review the existing listing or transaction before preparing a new listing."
+            steps = ["Review the existing marketplace record."]
+        elif market["ready"] and not missing:
+            action = "PREPARE_FOR_MARKET"
+            summary = "The verified asset is ready for marketplace review."
+            reason = "The record includes verified yard custody, material, grade, weight, value, and evidence."
+            steps = ["Review the verified asset record and buyer requirements before listing."]
+        else:
+            action = "NEEDS_REVIEW"
+            summary = "This asset needs more verification before marketplace review."
+            reason = "Marketplace review requires a verified asset in yard custody with complete evidence."
+            steps = [f"Verify {field}." for field in missing] or ["Review verification status and yard custody."]
+
+        return CompassRecommendation(
+            asset_id=context.asset_id, summary=summary, recommended_action=action,
+            reason=reason, confidence=1.0, missing_information=missing, next_steps=steps,
+        )
+
+
 class MarketplaceRecommendationAgent:
     """Read-only adaptation of the marketplace specialist boundary."""
 
@@ -82,7 +111,7 @@ class MarketplaceRecommendationAgent:
                 "recommendation": recommendation.model_dump(mode="json"),
                 "context": context.model_dump(mode="json"),
                 "observations": observations,
-                "model_provider": "Anthropic",
+                "model_provider": getattr(self.reasoning_model, "provider", "Unspecified"),
                 "model_name": self.reasoning_model.model,
             },
             causation_id=event.id,

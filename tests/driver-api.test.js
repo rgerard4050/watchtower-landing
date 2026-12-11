@@ -61,7 +61,7 @@ test('Driver map rejects a missing session', async (context) => {
   assert.equal(res.body.error.code, 'unauthorized');
 });
 
-test('Driver map returns only persisted open, located bounties and Active Load', async (context) => {
+test('Driver map keeps verified pickups separate from active loads', async (context) => {
   const calls = [];
   driverFixture(context, { SUPABASE_SECRET_KEY: 'sb_secret_test-only' });
   global.fetch = async (url, options = {}) => {
@@ -88,13 +88,14 @@ test('Driver map returns only persisted open, located bounties and Active Load',
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.bounties.length, 1);
   assert.equal(res.body.bounties[0].jobId, 9);
-  assert.equal(res.body.activeLoad.count, 1);
-  assert.equal(res.body.activeLoad.estimatedDriverOfferUsd, 2);
+  assert.equal(res.body.verifiedPickups.count, 1);
+  assert.equal(res.body.verifiedPickups.estimatedDriverOfferUsd, 2);
+  assert.equal('activeLoad' in res.body, false);
   assert.equal(res.body.bounties[0].estimatedDriverOfferUsd, 1.2);
   assert.equal('estimatedRecoverableUsd' in res.body.bounties[0], false);
   assert.equal('residentOfferUsd' in res.body.bounties[0], false);
   assert.equal('watchtowerShareUsd' in res.body.bounties[0], false);
-  assert.equal('est_high' in res.body.activeLoad.pickups[0].scan, false);
+  assert.equal('est_high' in res.body.verifiedPickups.pickups[0].scan, false);
   assert.equal(calls[0].options.headers.apikey, 'anon-key');
   assert.equal(calls[0].options.headers.Authorization, 'Bearer driver-token');
   assert.equal(calls[1].options.headers.apikey, 'sb_secret_test-only');

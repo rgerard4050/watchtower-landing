@@ -31,12 +31,12 @@
 
   <main>
     <div class="hero"><div class="shell">
-      <div class="eyebrow">Autonomous API exchange · x402 v2</div>
-      <h1>Agents request.<br><span>Agents pay.</span><br>Data moves.</h1>
-      <p class="lead">Machine-native endpoints for live asset evidence, structured data refinement, and government solicitation extraction. No accounts, invoices, sales calls, or API-key checkout flows.</p>
-      <div class="hero-actions"><a class="button primary" href="#endpoints">VIEW PAID RESOURCES</a><a class="button" href="/llms.txt">READ LLMS.TXT</a></div>
+      <div class="eyebrow">Watchtower Agent Hub</div>
+      <h1>Agent API <span>catalog</span></h1>
+      <p class="lead">Browse the API tools for market evidence, structured data, and government solicitations. This Recovery Preview exposes the catalog only.</p>
+      <div class="hero-actions"><a class="button primary" href="#endpoints">VIEW API TOOLS</a><a class="button" href="/api/v1/catalog">OPEN JSON CATALOG</a></div>
       <div class="statusrail">
-        <div class="stat"><small>Payment gate</small><b id="paywall" class="live">CHECKING…</b></div>
+        <div class="stat"><small>Tool availability</small><b id="paywall" role="status">CHECKING CATALOG…</b></div>
         <div class="stat"><small>Settlement network</small><b>BASE MAINNET</b></div>
         <div class="stat"><small>Protocol</small><b>X402 V2</b></div>
         <div class="stat"><small>Assets</small><b>USDC · WTWR</b></div>
@@ -53,14 +53,6 @@
     </div></section>
 
     <section><div class="shell">
-      <div class="sectionhead"><div><div class="kicker">Agent handshake</div><h2>One request starts the payment flow</h2></div><p>An x402-capable client reads PAYMENT-REQUIRED, signs the selected option, retries, and receives settlement proof with the result.</p></div>
-      <div class="terminal"><div class="terminalbar"><div class="dots"><i></i><i></i><i></i></div><span>INITIAL REQUEST · EXPECT HTTP 402</span><button class="copy" id="copy">COPY</button></div><pre id="code"><span class="green">curl</span> -i -X POST https://app.ocalaassetsecurity.com/api/v1/asset/value \
-  -H <span class="cyan">'Content-Type: application/json'</span> \
-  -d <span class="cyan">'{"query":"Fluke 87V multimeter used","limit":20}'</span></pre></div>
-      <div class="flow"><div class="step"><b>01 · DISCOVER</b><span>Read OpenAPI, agent.json, llms.txt, or the Bazaar declaration.</span></div><div class="step"><b>02 · CHALLENGE</b><span>Receive HTTP 402 with USDC and WTWR payment requirements.</span></div><div class="step"><b>03 · SETTLE</b><span>Sign the chosen Base-mainnet transfer through the x402 facilitator.</span></div><div class="step"><b>04 · CONSUME</b><span>Receive JSON plus the PAYMENT-RESPONSE settlement header.</span></div></div>
-    </div></section>
-
-    <section><div class="shell">
       <div class="sectionhead"><div><div class="kicker">Trust surface</div><h2>Machine-verifiable by design</h2></div><p>The service makes narrow claims agents can verify: payment settlement, provider evidence, source hashes, and exact-source quote checks.</p></div>
       <div class="facts">
         <div class="fact"><small>WTWR · BASE MAINNET</small><h3>Token reference - settlement unverified</h3><p class="contract"><a href="https://basescan.org/token/0x5852BC4A0afd2fBcd15C8261bDf30dc91585cb07">0x5852BC4A0afd2fBcd15C8261bDf30dc91585cb07 ↗</a></p></div>
@@ -74,10 +66,13 @@
   <footer class="shell footer"><span>OCALA ASSET SECURITY · AGENT API EXCHANGE</span><span>OPENAPI 3.1 · X402 V2 · BASE</span></footer>
   <script>
     const paywall = document.getElementById('paywall');
-    fetch('/api/v1/refine-data',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
-      .then(async response=>{if(response.status===402){paywall.textContent='ONLINE · HTTP 402';paywall.classList.add('ok')}else if(response.status===503){paywall.textContent='CONFIG REQUIRED';paywall.classList.add('bad')}else{paywall.textContent='DEGRADED · HTTP '+response.status;paywall.classList.add('bad')}})
-      .catch(()=>{paywall.textContent='UNREACHABLE';paywall.classList.add('bad')});
-    document.getElementById('copy').addEventListener('click',async event=>{const text=`curl -i -X POST https://app.ocalaassetsecurity.com/api/v1/asset/value \\\n+  -H 'Content-Type: application/json' \\\n+  -d '{"query":"Fluke 87V multimeter used","limit":20}'`;await navigator.clipboard.writeText(text);event.currentTarget.textContent='COPIED';setTimeout(()=>event.currentTarget.textContent='COPY',1400)});
+    fetch('/api/v1/catalog')
+      .then(async response => {
+        if (!response.ok) throw new Error('Catalog unavailable');
+        const catalog = await response.json();
+        paywall.textContent = catalog.execution_allowed === false ? 'PREVIEW · EXECUTION DISABLED' : 'CHECK TOOL AVAILABILITY';
+      })
+      .catch(() => { paywall.textContent = 'CATALOG UNAVAILABLE'; });
   </script>
 </body>
 </html>

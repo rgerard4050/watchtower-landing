@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
+
 from .anthropic_reasoning import AnthropicReasoningAdapter
+from .compass_agents import VerifiedAssetReasoning
 from .models import CompassRecommendation, Event, VerifiedAssetContext
 from .orchestrator import Orchestrator
 
@@ -14,7 +17,15 @@ class CompassRuntime:
 
     def __init__(self, repository, reasoning_model=None):
         self.repository = repository
-        self.reasoning_model = reasoning_model or AnthropicReasoningAdapter()
+        if reasoning_model is None:
+            provider = os.environ.get("COMPASS_REASONING_PROVIDER", "").strip().lower() or "rules"
+            if provider == "rules":
+                reasoning_model = VerifiedAssetReasoning()
+            elif provider == "anthropic":
+                reasoning_model = AnthropicReasoningAdapter()
+            else:
+                raise CompassRuntimeError("Compass reasoning provider is not configured.")
+        self.reasoning_model = reasoning_model
         self.orchestrator = Orchestrator(
             repository,
             recommendation_model=self.reasoning_model,

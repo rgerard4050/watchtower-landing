@@ -160,6 +160,33 @@ class FakeTransport:
 
 
 class CompassBridgeTests(unittest.TestCase):
+    def test_default_compass_uses_specialists_without_calling_anthropic(self):
+        repository = MemoryRepository()
+        with patch.dict("os.environ", {"ANTHROPIC_API_KEY": "stale-key"}, clear=True), patch(
+            "watchtower.anthropic_reasoning.urlopen", side_effect=AssertionError("unexpected inference")
+        ):
+            result = CompassRuntime(repository).recommend(
+                context=context(), actor_id="operator-test", question="What can I do with this?"
+            )
+
+        self.assertEqual(result.recommended_action, "PREPARE_FOR_MARKET")
+        self.assertIsNone(result.estimated_upside)
+        self.assertIsNone(result.proposed_tool)
+        self.assertEqual(repository.mutations, [])
+        self.assertEqual(repository.hypotheses[0].payload["model_provider"], "Watchtower")
+
+    def test_default_compass_explains_missing_evidence_without_proposing_a_listing(self):
+        asset = context().model_copy(update={"custody_status": None, "weight_lb": None})
+        with patch.dict("os.environ", {}, clear=True):
+            result = CompassRuntime(MemoryRepository()).recommend(
+                context=asset, actor_id="operator-test", question="Can I list this?"
+            )
+
+        self.assertEqual(result.recommended_action, "NEEDS_REVIEW")
+        self.assertIn("verified weight", result.missing_information)
+        self.assertIn("verified custody", result.missing_information)
+        self.assertIsNone(result.proposed_tool)
+
     def test_preview_repository_requires_matching_explicit_project_ref(self):
         base_environment = {
             "VERCEL_ENV": "preview",

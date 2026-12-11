@@ -49,7 +49,7 @@ async function loadDriverOffersByScanIds(ids) {
   return new Map(rows.map((row) => [row.scan_id, Number(row.driver_offer_usd)]));
 }
 
-async function activeLoad(driverId) {
+async function verifiedPickups(driverId) {
   const jobs = await request(`/rest/v1/jobs?driver_id=eq.${encodeURIComponent(driverId)}&status=eq.PICKUP_VERIFIED&select=id,scan_id,status,pickup_verified_at&order=pickup_verified_at.desc`);
   const scans = await loadScansByIds(jobs.map((job) => job.scan_id));
   const offers = await loadDriverOffersByScanIds(jobs.map((job) => job.scan_id));
@@ -64,9 +64,9 @@ async function activeLoad(driverId) {
 }
 
 async function mapPayload(user) {
-  const [jobs, load] = await Promise.all([
+  const [jobs, pickups] = await Promise.all([
     request('/rest/v1/jobs?status=eq.PENDING&source_type=eq.bounty&select=id,scan_id,status&order=created_at.asc'),
-    activeLoad(user.id),
+    verifiedPickups(user.id),
   ]);
   const allowed = [];
   for (const job of jobs) if (await activePilot(job.scan_id, user.id)) allowed.push(job);
@@ -84,7 +84,7 @@ async function mapPayload(user) {
       longitude: Number(scan.pickup_lng),
       residentEvidencePreviewUrl: await signedPreview(scan.pickup_photo_url),
     })));
-  return { bounties, activeLoad: load };
+  return { bounties, verifiedPickups: pickups };
 }
 
 async function uploadEvidence(path, bytes) {
@@ -156,7 +156,7 @@ async function verify(req, res, user) {
   if (job.status === 'PICKUP_VERIFIED') {
     const rows = await recoveryRows('job_pickup_evidence?job_id=eq.'+jobId+'&driver_user_id=eq.'+encodeURIComponent(user.id)+'&verification_status=eq.VERIFIED&select=id,sha256_hex,capture_angle,object_path');
     if (!Array.isArray(rows) || rows.length !== captures.length || !captures.every(f=>rows.some(r=>r.id===f.captureId&&r.sha256_hex===f.hash&&r.capture_angle===f.captureAngle&&r.object_path===f.objectPath))) return fail(res,409,'job_already_verified','Pickup already verified with different evidence.');
-    return res.status(200).json({job:{...job,job_status:job.status},activeLoad:await activeLoad(user.id)});
+    return res.status(200).json({job:{...job,job_status:job.status},verifiedPickups:await verifiedPickups(user.id)});
   }
   const collection=await collectionForScan(recoveryRows,job.scan_id);
   if(!collection) return fail(res,409,'collection_evidence_unavailable','Verified collection required.');
@@ -165,9 +165,9 @@ async function verify(req, res, user) {
   if(!report.visuallyMatched) return invalid('Each staged asset must be matched.');
   const pairs=checkVisualDistinctness({captures,referenceBytes});
   for(const f of captures) await uploadEvidence(f.objectPath,f.bytes);
-  // Slice 1 stops after pickup verification; this job stays in Active Load.
+  // Verified pickup is not proof of a later custody transfer into an Active Load.
   const result=await request('/rest/v1/rpc/job_verify_pickup_multi',{method:'POST',body:JSON.stringify({p_job_id:jobId,p_driver_user_id:user.id,p_ai_verification:{verified:true,visually_distinct:true,pairs,report,collectionId:collection.id,stagingHash},p_captures:captures.map(f=>({capture_id:f.captureId,object_path:f.objectPath,sha256_hex:f.hash,capture_angle:f.captureAngle,latitude:f.latitude,longitude:f.longitude,gps_accuracy_m:f.gpsAccuracyM,captured_at:new Date().toISOString()}))})});
-  return res.status(200).json({job:result,activeLoad:await activeLoad(user.id)});
+  return res.status(200).json({job:result,verifiedPickups:await verifiedPickups(user.id)});
 }
 
 module.exports = async function handler(req, res) {

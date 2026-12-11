@@ -55,12 +55,13 @@ function installOperatorFetch(finalBody, finalStatus = 200) {
 
 function marketplaceFixture(t) {
   const config = {
-    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_URL: 'https://mxfpeayghriqoctjzqlz.supabase.co',
     SUPABASE_ANON_KEY: 'test-anon-key',
     SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
     SUPABASE_PUBLISHABLE_KEY: undefined,
     SUPABASE_SECRET_KEY: undefined,
-    SUPABASE_EXPECTED_PROJECT_REF: undefined,
+    SUPABASE_EXPECTED_PROJECT_REF: 'mxfpeayghriqoctjzqlz',
+    VERCEL: undefined,
     VERCEL_ENV: undefined,
   };
   const applyEnv = (values) => {
@@ -78,20 +79,20 @@ function marketplaceFixture(t) {
   applyEnv(config);
 }
 
-test('all legacy route forms rewrite to the correct marketplace resource', () => {
+test('legacy purchase and listing routes rewrite to the hard-denied pilot handler', () => {
   const config = JSON.parse(fs.readFileSync(path.join(repositoryRoot, 'vercel.json'), 'utf8'));
   const actual = new Map(config.rewrites.map(({ source, destination }) => [source, destination]));
   const expected = {
-    '/api/buyers': '/api/marketplace?resource=buyers',
-    '/api/buyers.js': '/api/marketplace?resource=buyers',
-    '/api/listings': '/api/marketplace?resource=listings',
-    '/api/listings.js': '/api/marketplace?resource=listings',
-    '/api/offers': '/api/marketplace?resource=offers',
-    '/api/offers.js': '/api/marketplace?resource=offers',
-    '/api/generate-listing': '/api/agent-hub?resource=legacy-listing',
-    '/api/generate-listing.js': '/api/agent-hub?resource=legacy-listing',
-    '/api/transactions': '/api/marketplace?resource=transactions',
-    '/api/transactions.js': '/api/marketplace?resource=transactions',
+    '/api/buyers': '/api/pilot-denied',
+    '/api/buyers.js': '/api/pilot-denied',
+    '/api/listings': '/api/pilot-denied',
+    '/api/listings.js': '/api/pilot-denied',
+    '/api/offers': '/api/pilot-denied',
+    '/api/offers.js': '/api/pilot-denied',
+    '/api/generate-listing': '/api/pilot-denied',
+    '/api/generate-listing.js': '/api/pilot-denied',
+    '/api/transactions': '/api/pilot-denied',
+    '/api/transactions.js': '/api/pilot-denied',
     '/api/resident-collection': '/api/resident?resource=collection',
     '/api/resident-collection.js': '/api/resident?resource=collection',
     '/api/resident-pickup': '/api/resident?resource=pickup',
@@ -106,7 +107,7 @@ test('all legacy route forms rewrite to the correct marketplace resource', () =>
 
 test('method and same-origin CORS posture are preserved', async (t) => {
   marketplaceFixture(t);
-  const res = await invoke({ method: 'OPTIONS' });
+  const res = await invoke({ resource: 'recovery', method: 'OPTIONS' });
   assert.equal(res.statusCode, 405);
   assert.equal(res.headers.allow, 'POST');
   assert.equal(res.headers['access-control-allow-origin'], undefined);
@@ -124,6 +125,149 @@ test('private recovery queue authorizes the bearer identity and never publishes 
   assert.equal(allowed.body.collections[0].item_count, 16);
   assert.match(calls[2].url, /scan_collections\?status=eq\.STAGED_LOCKED/);
   assert.equal(calls[2].options.method,'GET');
+});
+
+test('Operator job evidence recovers the UUID-linked Intake and existing Passport identity', async (t) => {
+  marketplaceFixture(t);
+  const scanId = '00000000-0000-4000-8000-000000000011';
+  const driverId = '00000000-0000-4000-8000-000000000012';
+  const intakeId = '00000000-0000-4000-8000-000000000013';
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    const value = String(url);
+    calls.push({ url: value, options });
+    if (value.endsWith('/auth/v1/user')) return response(200, { id: 'operator-1' });
+    if (value.includes('/rest/v1/operators?')) return response(200, [{ id: 'operator-1' }]);
+    if (value.includes('/rest/v1/jobs?')) return response(200, [{
+      id: 17, scan_id: scanId, driver_id: driverId, status: 'COMPLETED',
+      intake_id: intakeId, passport_id: 41,
+    }]);
+    if (value.includes('/rest/v1/scan_collections?')) return response(200, []);
+    if (value.includes('/rest/v1/job_pickup_evidence?')) return response(200, []);
+    if (value.includes('/rest/v1/intakes?')) return response(200, [{
+      id: intakeId, intake_number: 'INT-00000041', weight_lb: 10,
+    }]);
+    throw new Error(`Unexpected recovery fixture request: ${value}`);
+  };
+
+  const result = await invoke({
+    resource: 'recovery',
+    headers: { authorization: 'Bearer operator-token' },
+    body: { action: 'job_evidence', jobId: 17 },
+  });
+
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(result.body.intake, {
+    id: intakeId, intake_number: 'INT-00000041', weight_lb: 10,
+  });
+  assert.equal(result.body.passportId, 41);
+  assert.ok(calls.some(({ url }) => url.includes(`/rest/v1/intakes?id=eq.${intakeId}`)));
+});
+
+test('Operator job evidence returns every verified Driver angle and the persisted comparison', async (t) => {
+  marketplaceFixture(t);
+  const scanId = '00000000-0000-4000-8000-000000000021';
+  const driverId = '00000000-0000-4000-8000-000000000022';
+  const comparison = {
+    verified: true, visually_distinct: true,
+    pairs: [{ left: 'wide', right: 'detail', distinct: true }],
+    report: { visuallyMatched: true, results: [{ assetId: 'asset-1', matched: true }] },
+  };
+  const expectedComparison = { ...comparison, visuallyDistinct: true };
+  delete expectedComparison.visually_distinct;
+  const angles = ['wide', 'detail', 'side'];
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    const value = String(url);
+    calls.push({ url: value, options });
+    if (value.endsWith('/auth/v1/user')) return response(200, { id: 'operator-1' });
+    if (value.includes('/rest/v1/operators?')) return response(200, [{ id: 'operator-1' }]);
+    if (value.includes('/rest/v1/jobs?')) return response(200, [{
+      id: 17, scan_id: scanId, driver_id: driverId, status: 'PICKUP_VERIFIED',
+      intake_id: null, passport_id: null,
+    }]);
+    if (value.includes('/rest/v1/scan_collections?')) return response(200, []);
+    if (value.includes('/rest/v1/job_pickup_evidence?')) return response(200, angles.map((captureAngle, index) => ({
+      id: `evidence-${index + 1}`,
+      object_path: `${driverId}/17/capture-${index + 1}/image.jpg`,
+      captured_at: `2026-12-01T00:0${index}:00Z`,
+      capture_angle: captureAngle,
+      sha256_hex: String(index + 1).repeat(64),
+      ai_verification: comparison,
+    })));
+    if (value.includes('/storage/v1/object/sign/driver-pickup-evidence/')) {
+      return response(200, { signedURL: `/object/sign/driver-pickup-evidence/${calls.length}` });
+    }
+    throw new Error(`Unexpected recovery fixture request: ${value}`);
+  };
+
+  const result = await invoke({
+    resource: 'recovery',
+    headers: { authorization: 'Bearer operator-token' },
+    body: { action: 'job_evidence', jobId: 17 },
+  });
+
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.collection, null);
+  assert.deepEqual(result.body.pickupEvidence.map((capture) => capture.captureAngle), angles);
+  assert.deepEqual(result.body.pickupEvidence.map((capture) => capture.sha256), angles.map((_, index) => String(index + 1).repeat(64)));
+  assert.ok(result.body.pickupEvidence.every((capture) => capture.photo.includes('/storage/v1/object/sign/driver-pickup-evidence/')));
+  assert.deepEqual(result.body.pickupComparison, expectedComparison);
+  assert.equal(result.body.pickup.id, 'evidence-1');
+  const evidenceQuery = calls.find(({ url }) => url.includes('/rest/v1/job_pickup_evidence?'));
+  assert.match(evidenceQuery.url, /driver_user_id=eq\.[^&]+/);
+  assert.match(evidenceQuery.url, /verification_status=eq\.VERIFIED/);
+  assert.match(evidenceQuery.url, /order=captured_at\.asc/);
+  assert.equal(evidenceQuery.options.method, 'GET');
+});
+
+test('Operator job evidence rejects a verified pickup path outside its assigned driver and job', async (t) => {
+  marketplaceFixture(t);
+  const scanId = '00000000-0000-4000-8000-000000000031';
+  const driverId = '00000000-0000-4000-8000-000000000032';
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    const value = String(url);
+    calls.push({ url: value, options });
+    if (value.endsWith('/auth/v1/user')) return response(200, { id: 'operator-1' });
+    if (value.includes('/rest/v1/operators?')) return response(200, [{ id: 'operator-1' }]);
+    if (value.includes('/rest/v1/jobs?')) return response(200, [{
+      id: 17, scan_id: scanId, driver_id: driverId, status: 'PICKUP_VERIFIED',
+      intake_id: null, passport_id: null,
+    }]);
+    if (value.includes('/rest/v1/scan_collections?')) return response(200, []);
+    if (value.includes('/rest/v1/job_pickup_evidence?')) return response(200, [{
+      id: 'evidence-1', object_path: 'another-driver/17/capture/image.jpg',
+      captured_at: '2026-12-01T00:00:00Z', capture_angle: 'wide',
+    }]);
+    throw new Error(`Unexpected recovery fixture request: ${value}`);
+  };
+
+  const result = await invoke({
+    resource: 'recovery',
+    headers: { authorization: 'Bearer operator-token' },
+    body: { action: 'job_evidence', jobId: 17 },
+  });
+
+  assert.equal(result.statusCode, 503);
+  assert.equal(result.body.code, 'PICKUP_EVIDENCE_INTEGRITY');
+  assert.equal(calls.some(({ url }) => url.includes('/storage/v1/object/sign/')), false);
+});
+
+test('Operator Bounties route filters the canonical jobs table by bounty source', async (t) => {
+  marketplaceFixture(t);
+  const calls = installOperatorFetch([{ id: 21, scan_id: 'scan-21', status: 'PENDING' }]);
+
+  const result = await invoke({
+    resource: 'recovery',
+    headers: { authorization: 'Bearer operator-token' },
+    body: { action: 'bounties' },
+  });
+
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.jobs[0].id, 21);
+  assert.match(calls[2].url, /\/rest\/v1\/jobs\?source_type=eq\.bounty/);
+  assert.equal(calls[2].options.method, 'GET');
 });
 
 test('quote intake requires a bearer Operator and records only reviewed inactive candidates', async (t) => {
@@ -181,6 +325,33 @@ test('public catalog records are private to Operators, even with a known revisio
   assert.match(calls[2].url, /buyer_public_catalog_snapshots\?source_id=eq.cmc-orlando/);
 });
 
+test('catalog refresh cannot fetch or record an unapproved source', async (t) => {
+  marketplaceFixture(t);
+  const previousApprovals = process.env.BUYER_PUBLIC_SOURCE_APPROVALS;
+  process.env.BUYER_PUBLIC_SOURCE_APPROVALS = '{}';
+  t.after(() => {
+    if (previousApprovals === undefined) delete process.env.BUYER_PUBLIC_SOURCE_APPROVALS;
+    else process.env.BUYER_PUBLIC_SOURCE_APPROVALS = previousApprovals;
+  });
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith('/auth/v1/user')) return response(200, { id: 'operator-1' });
+    if (String(url).includes('/rest/v1/operators?')) return response(200, [{ id: 'operator-1' }]);
+    throw new Error('Unapproved source must not fetch or write.');
+  };
+
+  const result = await invoke({
+    resource: 'valuation',
+    headers: { authorization: 'Bearer operator-token' },
+    body: { action: 'refresh_catalog', sourceId: 'boardsort' },
+  });
+
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(result.body.result, { sourceId: 'boardsort', status: 'permission_pending' });
+  assert.equal(calls.length, 2);
+});
+
 test('saved asset revaluation derives the amount from approved inputs and replays the original audit', async (t) => {
   marketplaceFixture(t);
   const itemId = '00000000-0000-4000-8000-000000000001';
@@ -216,6 +387,7 @@ test('saved asset revaluation derives the amount from approved inputs and replay
   const preview = await invoke({ ...options, body: { action: 'preview_revaluation', itemId } });
   assert.equal(preview.body.offer.residentHighUsd, 45);
   assert.equal(preview.body.approval, undefined);
+  assert.equal(preview.body.classificationStatus, 'matched');
   const apply = { action: 'apply_revaluation', itemId, approvalId, requestId, expectedVersion: 4,
     reason: ' Verified weights. ', estimatedGrossUsd: 9999, operatorId: 'forged' };
   assert.equal((await invoke({ ...options, body: { ...apply, expectedVersion: 3 } })).statusCode, 409);
@@ -238,6 +410,11 @@ test('saved asset revaluation derives the amount from approved inputs and replay
     processingCostCents: 100, transportCostCents: 100, additionalCostCents: 0, minimumContributionCents: 100,
   };
   const manual = { ...apply, action: 'record_manual_revaluation', quote: quotation };
+  const invalidExpiry = await invoke({ ...options, body: {
+    ...manual, action: 'preview_manual_revaluation',
+    quote: { ...quotation, expiresAt: '2027-02-30T12:00:00-05:00' },
+  } });
+  assert.equal(invalidExpiry.statusCode, 422);
   const manualPreview = await invoke({ ...options, body: { ...manual, action: 'preview_manual_revaluation' } });
   assert.equal(manualPreview.body.offer.residentHighUsd, 45);
   assert.equal((await invoke({ ...options, body: { ...manual, quote: { ...quotation, confirmedQuote: false } } })).statusCode, 422);
@@ -250,6 +427,8 @@ test('saved asset revaluation derives the amount from approved inputs and replay
   assert.equal(stale.statusCode, 200);
   assert.equal(stale.body.offer, null);
   assert.deepEqual(stale.body.allowedMaterials, []);
+  assert.equal(stale.body.classificationStatus, 'correction_needs_reverification');
+  assert.equal(stale.body.correctionEligible, false);
   assert.equal((await invoke({ ...options, body: apply })).statusCode, 409);
   assert.equal((await invoke({ ...options, body: manual })).statusCode, 422);
 });
@@ -284,7 +463,7 @@ test('invalid resource and malformed JSON return normalized errors before Supaba
   const repeated = await invoke({ resource: ['buyers', 'offers'], body: {} });
   assert.equal(repeated.statusCode, 400);
 
-  const malformed = await invoke({ resource: 'buyers', body: '{bad json' });
+  const malformed = await invoke({ resource: 'recovery', body: '{bad json' });
   assert.equal(malformed.statusCode, 400);
   assert.equal(malformed.body.code, 'INVALID_JSON');
   assert.equal(fetchCalled, false);
@@ -293,7 +472,7 @@ test('invalid resource and malformed JSON return normalized errors before Supaba
 test('invalid session remains 401', async (t) => {
   marketplaceFixture(t);
   global.fetch = async () => response(401, { message: 'invalid token' });
-  const res = await invoke({ body: { access_token: 'invalid', action: 'list' } });
+  const res = await invoke({ resource: 'recovery', body: { access_token: 'invalid', action: 'list' } });
   assert.equal(res.statusCode, 401);
   assert.equal(res.body.error, 'Not signed in.');
   assert.equal(res.body.code, 'NOT_SIGNED_IN');
@@ -306,7 +485,11 @@ test('authenticated non-operator remains 403', async (t) => {
     call += 1;
     return call === 1 ? response(200, { id: 'user-1' }) : response(200, []);
   };
-  const res = await invoke({ body: { access_token: 'valid', action: 'list' } });
+  const res = await invoke({
+    resource: 'recovery',
+    headers: { authorization: 'Bearer valid' },
+    body: { action: 'list' },
+  });
   assert.equal(res.statusCode, 403);
   assert.equal(res.body.code, 'OPERATOR_REQUIRED');
 });
@@ -317,20 +500,20 @@ for (const scenario of [
   { resource: 'offers', key: 'offers', result: [{ id: 3 }], path: '/rest/v1/offers?select=' },
   { resource: 'transactions', key: 'transactions', result: [{ id: 4 }], path: '/rest/v1/marketplace_transactions?select=' },
 ]) {
-  test(`${scenario.resource} list preserves response shape and dispatch target`, async (t) => {
+  test(`${scenario.resource} route remains disabled in the nonpayable pilot`, async (t) => {
     marketplaceFixture(t);
     const calls = installOperatorFetch(scenario.result);
     const res = await invoke({
       resource: scenario.resource,
       body: { access_token: 'valid', action: 'list' },
     });
-    assert.equal(res.statusCode, 200);
-    assert.deepEqual(res.body, { [scenario.key]: scenario.result });
-    assert.match(calls[2].url, new RegExp(scenario.path.replace(/[?]/g, '\\?')));
+    assert.equal(res.statusCode, 403);
+    assert.deepEqual(res.body, { error: 'Nonpayable staging pilot: route disabled.' });
+    assert.equal(calls.length, 0);
   });
 }
 
-test('listing create uses the authenticated operator and preserves listing shape', async (t) => {
+test('listing creation remains disabled in the nonpayable pilot', async (t) => {
   marketplaceFixture(t);
   const calls = installOperatorFetch([{ id: 8, status: 'DRAFT' }]);
   const res = await invoke({
@@ -344,12 +527,12 @@ test('listing create uses the authenticated operator and preserves listing shape
       seller_id: 'attacker-controlled',
     },
   });
-  assert.deepEqual(res.body, { listing: { id: 8, status: 'DRAFT' } });
-  const inserted = JSON.parse(calls[2].options.body);
-  assert.equal(inserted.seller_id, 'operator-1');
+  assert.equal(res.statusCode, 403);
+  assert.deepEqual(res.body, { error: 'Nonpayable staging pilot: route disabled.' });
+  assert.equal(calls.length, 0);
 });
 
-test('offer accept preserves RPC name, actor, arguments, and response shape', async (t) => {
+test('offer acceptance remains disabled in the nonpayable pilot', async (t) => {
   marketplaceFixture(t);
   const transaction = { id: 9, status: 'PENDING' };
   const calls = installOperatorFetch(transaction);
@@ -357,15 +540,12 @@ test('offer accept preserves RPC name, actor, arguments, and response shape', as
     resource: 'offers',
     body: { access_token: 'valid', action: 'accept', offer_id: 12 },
   });
-  assert.deepEqual(res.body, { transaction });
-  assert.match(calls[2].url, /\/rest\/v1\/rpc\/accept_offer$/);
-  assert.deepEqual(JSON.parse(calls[2].options.body), {
-    p_operator_id: 'operator-1',
-    p_offer_id: 12,
-  });
+  assert.equal(res.statusCode, 403);
+  assert.deepEqual(res.body, { error: 'Nonpayable staging pilot: route disabled.' });
+  assert.equal(calls.length, 0);
 });
 
-test('transaction completion preserves RPC name, actor, arguments, and response shape', async (t) => {
+test('transaction completion remains disabled in the nonpayable pilot', async (t) => {
   marketplaceFixture(t);
   const transaction = { id: 9, status: 'COMPLETED' };
   const calls = installOperatorFetch(transaction);
@@ -373,24 +553,20 @@ test('transaction completion preserves RPC name, actor, arguments, and response 
     resource: 'transactions',
     body: { access_token: 'valid', action: 'complete', transaction_id: 9 },
   });
-  assert.deepEqual(res.body, { transaction });
-  assert.match(calls[2].url, /\/rest\/v1\/rpc\/complete_transaction$/);
-  assert.deepEqual(JSON.parse(calls[2].options.body), {
-    p_operator_id: 'operator-1',
-    p_transaction_id: 9,
-  });
+  assert.equal(res.statusCode, 403);
+  assert.deepEqual(res.body, { error: 'Nonpayable staging pilot: route disabled.' });
+  assert.equal(calls.length, 0);
 });
 
-test('stale offer rejection remains 409 with a string error', async (t) => {
+test('offer rejection remains disabled in the nonpayable pilot', async (t) => {
   marketplaceFixture(t);
   installOperatorFetch([]);
   const res = await invoke({
     resource: 'offers',
     body: { access_token: 'valid', action: 'reject', offer_id: 11 },
   });
-  assert.equal(res.statusCode, 409);
-  assert.equal(typeof res.body.error, 'string');
-  assert.equal(res.body.code, 'OFFER_NOT_PENDING');
+  assert.equal(res.statusCode, 403);
+  assert.deepEqual(res.body, { error: 'Nonpayable staging pilot: route disabled.' });
 });
 
 test('the recovery release packages seven handlers including private commercial inquiry intake', () => {
@@ -437,6 +613,7 @@ test('the recovery release packages seven handlers including private commercial 
     'api/business-inquiry.js',
     'api/driver.js',
     'api/marketplace.js',
+    'api/pilot-denied.js',
     'api/resident.js',
     'api/scan.js',
   ]);
@@ -479,7 +656,7 @@ test('malformed authorization cannot fall back to legacy credentials', async (t)
   marketplaceFixture(t);
   const calls = installOperatorFetch([]);
   for (const authorization of ['Basic attacker', '', 'Bearer two tokens']) {
-    const result = await invoke({ headers: { authorization }, body: { access_token: 'legacy-token', action: 'list' } });
+    const result = await invoke({ resource: 'recovery', headers: { authorization }, body: { access_token: 'legacy-token', action: 'jobs' } });
     assert.equal(result.statusCode, 401);
   }
   assert.equal(calls.length, 0);
@@ -488,7 +665,11 @@ test('malformed authorization cannot fall back to legacy credentials', async (t)
 test('marketplace bearer identity is forwarded and takes precedence over body token', async (t) => {
   marketplaceFixture(t);
   const calls = installOperatorFetch([]);
-  const result = await invoke({ headers: { authorization: 'Bearer header-token' }, body: { access_token: 'legacy-token', action: 'list' } });
+  const result = await invoke({
+    resource: 'recovery',
+    headers: { authorization: 'Bearer header-token' },
+    body: { access_token: 'legacy-token', action: 'jobs' },
+  });
   assert.equal(result.statusCode, 200);
   assert.equal(calls[0].options.headers.Authorization, 'Bearer header-token');
   const source = fs.readFileSync(path.join(repositoryRoot, 'operations', 'marketplace.html'), 'utf8');

@@ -16,7 +16,7 @@
           <div>
             <p class="text-xs uppercase tracking-[0.3em] text-amber-400">Operations</p>
             <h1 class="mt-2 text-3xl font-bold tracking-tight">JOBS</h1>
-            <p class="mt-2 text-sm text-slate-400">Observe, assign, assist, and resolve exceptions across the driver job pipeline. This view does not duplicate driver actions — every job links to the same job.html screen the driver uses.</p>
+            <p class="mt-2 text-sm text-slate-400">Read-only view of canonical jobs and custody status. It does not create or transition jobs. PICKUP_VERIFIED is shown separately from any later Active Load custody.</p>
           </div>
           <div class="flex flex-col items-start gap-2 md:items-end">
             <div class="flex gap-3">
@@ -50,6 +50,7 @@
                   <option value="CLAIMED">Claimed</option>
                   <option value="EN_ROUTE">En Route</option>
                   <option value="ARRIVED">Arrived</option>
+                  <option value="PICKUP_VERIFIED">Pickup verified</option>
                   <option value="SCANNING">Scanning</option>
                   <option value="INTAKE">Intake</option>
                   <option value="PASSPORT">Passport</option>
@@ -74,17 +75,15 @@
                 <tr class="border-b border-slate-800 text-left text-xs uppercase tracking-wide text-slate-500">
                   <th class="pb-2 pr-4">Job</th>
                   <th class="pb-2 pr-4">Status</th>
+                  <th class="pb-2 pr-4">Source</th>
+                  <th class="pb-2 pr-4">Scan</th>
                   <th class="pb-2 pr-4">Driver</th>
-                  <th class="pb-2 pr-4">Material</th>
-                  <th class="pb-2 pr-4">Resident / Source</th>
                   <th class="pb-2 pr-4">Created</th>
-                  <th class="pb-2 pr-4">Last Event</th>
-                  <th class="pb-2 pr-4">Passport</th>
-                  <th class="pb-2 pr-4">Marketplace</th>
+                  <th class="pb-2 pr-4">Pickup Verified</th>
                 </tr>
               </thead>
               <tbody id="jobsTable">
-                <tr><td colspan="9" class="py-4 text-slate-500">Loading…</td></tr>
+                <tr><td colspan="7" class="py-4 text-slate-500">Loading…</td></tr>
               </tbody>
             </table>
           </div>

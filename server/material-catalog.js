@@ -17,7 +17,7 @@ const MATERIALS = Object.freeze([
   { id: 'hdpe', family: 'plastic', name: 'HDPE plastic', aliases: ['hdpe', 'number 2 plastic'], safety: 'standard' },
   { id: 'pet', family: 'plastic', name: 'PET plastic', aliases: ['pet', 'number 1 plastic'], safety: 'standard' },
   { id: 'cardboard', family: 'fiber', name: 'Cardboard', aliases: ['cardboard', 'corrugated cardboard', 'occ'], safety: 'standard' },
-  { id: 'circuit_board', family: 'electronics', name: 'Circuit boards', aliases: ['circuit board', 'pcb', 'printed circuit board', 'motherboard', 'laptop motherboard', 'pc motherboard', 'cell phone board', 'daughterboard'], safety: 'specialist' },
+  { id: 'circuit_board', family: 'electronics', name: 'Circuit boards', aliases: ['circuit board', 'pcb', 'printed circuit board', 'motherboard', 'computer motherboard', 'laptop motherboard', 'pc motherboard', 'cell phone board', 'daughterboard'], safety: 'specialist' },
   { id: 'processor', family: 'electronics', name: 'Computer processors', aliases: ['cpu', 'cpu chip', 'processor', 'computer processor', 'computer cpu'], safety: 'specialist' },
   { id: 'computer_memory', family: 'electronics', name: 'Computer memory', aliases: ['ram', 'ram module', 'memory module', 'memory card', 'desktop ram', 'laptop ram'], safety: 'specialist' },
   { id: 'connector_scrap', family: 'electronics', name: 'Connector ends', aliases: ['connector end', 'gold connector ends', 'gold plated connector', 'gold finger scrap', 'clean gold fingers'], safety: 'specialist' },

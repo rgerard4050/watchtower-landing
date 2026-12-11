@@ -2,6 +2,15 @@
 
 const { getMaterial } = require('./material-catalog');
 
+function parseQuoteTimestamp(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return NaN;
+  const date = value.slice(0, 10);
+  const midnight = Date.parse(date + 'T00:00:00Z');
+  // Date.parse accepts dates such as February 30 and rolls them into March.
+  if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== date) return NaN;
+  return Date.parse(value);
+}
+
 function validateBuyerRateTerms(rate, now = Date.now()) {
   if (!rate || typeof rate !== 'object') {
     return { valid: false, reason: 'MISSING_RATE' };
@@ -74,4 +83,4 @@ function validateBuyerRate(rate, now = Date.now()) {
   return validateBuyerRateTerms(rate, now);
 }
 
-module.exports = { validateBuyerRate, validateBuyerRateTerms };
+module.exports = { parseQuoteTimestamp, validateBuyerRate, validateBuyerRateTerms };

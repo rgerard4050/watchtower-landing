@@ -20,18 +20,19 @@ function cameraReceipt(collectionId) {
 }
 
 test.beforeEach(()=>{
-  process.env.SUPABASE_URL='https://example.supabase.co';
+  process.env.SUPABASE_URL='https://mxfpeayghriqoctjzqlz.supabase.co';
   process.env.SUPABASE_ANON_KEY='anon';
   process.env.SUPABASE_SERVICE_ROLE_KEY='service';
   delete process.env.SUPABASE_PUBLISHABLE_KEY;
   delete process.env.SUPABASE_SECRET_KEY;
-  delete process.env.SUPABASE_EXPECTED_PROJECT_REF;
+  process.env.SUPABASE_EXPECTED_PROJECT_REF='mxfpeayghriqoctjzqlz';
   delete process.env.VERCEL_ENV;
+  process.env.VERCEL='';
 });
 
 test('Supabase configuration fails closed and browser config exposes only public values',async()=>{
   const {getSupabaseConfig}=require('../server/supabase-config');
-  assert.throws(()=>getSupabaseConfig({}),/SUPABASE_URL.*SUPABASE_ANON_KEY/);
+  assert.throws(()=>getSupabaseConfig({}),/Pilot requires the exact staging Supabase project/);
   const res=response();
   await fresh('../api/resident')({method:'GET',query:{resource:'config'},headers:{}},res);
   assert.deepEqual(Object.keys(res.body).sort(),['SUPABASE_ANON_KEY','SUPABASE_URL']);
@@ -65,8 +66,8 @@ test('Vercel Preview requires an explicit matching Supabase project ref',()=>{
     SUPABASE_URL:`https://${stagingProject}.supabase.co`,
     SUPABASE_ANON_KEY:'sb_publishable_test',
   };
-  assert.throws(()=>getBrowserSupabaseConfig(preview),/SUPABASE_EXPECTED_PROJECT_REF/);
-  assert.throws(()=>getBrowserSupabaseConfig({...preview,SUPABASE_EXPECTED_PROJECT_REF:'productionref'}),/does not match/);
+  assert.throws(()=>getBrowserSupabaseConfig(preview),/Pilot requires the exact staging Supabase project/);
+  assert.throws(()=>getBrowserSupabaseConfig({...preview,SUPABASE_EXPECTED_PROJECT_REF:'productionref'}),/Pilot requires the exact staging Supabase project/);
   assert.equal(
     getBrowserSupabaseConfig({...preview,SUPABASE_EXPECTED_PROJECT_REF:stagingProject}).SUPABASE_URL,
     preview.SUPABASE_URL
@@ -75,12 +76,12 @@ test('Vercel Preview requires an explicit matching Supabase project ref',()=>{
     ...preview,
     SUPABASE_URL:'https://productionref.supabase.co',
     SUPABASE_EXPECTED_PROJECT_REF:'productionref',
-  }),/Preview requires the Watchtower staging Supabase project/);
+  }),/Pilot requires the exact staging Supabase project/);
   assert.throws(()=>getBrowserSupabaseConfig({
     ...preview,
     VERCEL_ENV:'production',
     SUPABASE_EXPECTED_PROJECT_REF:stagingProject,
-  }),/Production requires a non-staging Supabase project/);
+  }),/Pilot requires the exact staging Supabase project/);
 });
 
 test('Browser configuration returns a visible JSON error instead of crashing the function',async()=>{
@@ -96,25 +97,27 @@ test('hosted environments fail closed on missing identity, invalid origins and m
   const {getBrowserSupabaseConfig,getSupabaseConfig}=require('../server/supabase-config');
   const valid={
     VERCEL:'1',
-    VERCEL_ENV:'production',
-    SUPABASE_URL:'https://example.supabase.co',
-    SUPABASE_EXPECTED_PROJECT_REF:'example',
+    VERCEL_ENV:'preview',
+    SUPABASE_URL:'https://mxfpeayghriqoctjzqlz.supabase.co',
+    SUPABASE_EXPECTED_PROJECT_REF:'mxfpeayghriqoctjzqlz',
     SUPABASE_PUBLISHABLE_KEY:'sb_publishable_test',
     SUPABASE_SECRET_KEY:'sb_secret_test',
   };
   assert.equal(getSupabaseConfig(valid).SUPABASE_URL,valid.SUPABASE_URL);
+  assert.throws(()=>getSupabaseConfig({...valid,VERCEL_ENV:'production'}),/Pilot requires the exact staging Supabase project/);
+  assert.throws(()=>getSupabaseConfig({...valid,VERCEL_ENV:'production',SUPABASE_URL:'https://productionref.supabase.co',SUPABASE_EXPECTED_PROJECT_REF:'productionref'}),/Pilot requires the exact staging Supabase project/);
   assert.throws(()=>getSupabaseConfig({...valid,VERCEL_ENV:''}),/recognized Vercel environment/);
-  assert.throws(()=>getSupabaseConfig({...valid,SUPABASE_EXPECTED_PROJECT_REF:''}),/SUPABASE_EXPECTED_PROJECT_REF/);
-  assert.throws(()=>getSupabaseConfig({...valid,SUPABASE_EXPECTED_PROJECT_REF:'other'}),/does not match/);
-  for(const SUPABASE_URL of ['http://example.supabase.co','https://example.supabase.co:9999','https://example.supabase.co/path','https://example.supabase.co.invalid']) {
-    assert.throws(()=>getBrowserSupabaseConfig({...valid,SUPABASE_URL}),/bare Supabase project origin/);
+  assert.throws(()=>getSupabaseConfig({...valid,SUPABASE_EXPECTED_PROJECT_REF:''}),/Pilot requires the exact staging Supabase project/);
+  assert.throws(()=>getSupabaseConfig({...valid,SUPABASE_EXPECTED_PROJECT_REF:'other'}),/Pilot requires the exact staging Supabase project/);
+  for(const SUPABASE_URL of ['http://mxfpeayghriqoctjzqlz.supabase.co','https://mxfpeayghriqoctjzqlz.supabase.co:9999','https://mxfpeayghriqoctjzqlz.supabase.co/path','https://mxfpeayghriqoctjzqlz.supabase.co.invalid']) {
+    assert.throws(()=>getBrowserSupabaseConfig({...valid,SUPABASE_URL}),/Pilot requires the exact staging Supabase project/);
   }
   assert.throws(()=>getBrowserSupabaseConfig({...valid,SUPABASE_PUBLISHABLE_KEY:'sb_secret_test'}),/key type/);
   assert.throws(()=>getSupabaseConfig({...valid,SUPABASE_SECRET_KEY:'sb_publishable_test'}),/key type/);
   const legacy = (role,ref) => 'header.'+Buffer.from(JSON.stringify({role,ref})).toString('base64url')+'.signature';
   assert.throws(()=>getBrowserSupabaseConfig({...valid,SUPABASE_PUBLISHABLE_KEY:legacy('anon','other')}),/role or project/);
-  assert.throws(()=>getBrowserSupabaseConfig({...valid,SUPABASE_PUBLISHABLE_KEY:legacy('service_role','example')}),/role or project/);
-  assert.doesNotThrow(()=>getBrowserSupabaseConfig({...valid,SUPABASE_PUBLISHABLE_KEY:legacy('anon','example')}));
+  assert.throws(()=>getBrowserSupabaseConfig({...valid,SUPABASE_PUBLISHABLE_KEY:legacy('service_role','mxfpeayghriqoctjzqlz')}),/role or project/);
+  assert.doesNotThrow(()=>getBrowserSupabaseConfig({...valid,SUPABASE_PUBLISHABLE_KEY:legacy('anon','mxfpeayghriqoctjzqlz')}));
 });
 
 test('Supabase publishable and secret key names are supported without exposing the secret',()=>{
@@ -286,6 +289,51 @@ test('Collection initialization rejects a null RPC contract instead of returning
   await fresh('../api/resident')(residentRequest({method:'GET',headers:{authorization:'Bearer resident-token'}}),res);
   assert.equal(res.statusCode,502);
   assert.equal(res.body.error.code,'invalid_collection_contract');
+});
+
+test('collection projections preserve only supported asset lifecycle states', async () => {
+  const collectionId = crypto.randomUUID();
+  let invalidItem = { id: crypto.randomUUID(), lifecycleStatus: 'CUSTODY_COMPLETED' };
+  global.fetch = async (url) => {
+    if (String(url).includes('/auth/v1/user')) return { ok: true, json: async () => ({ id: crypto.randomUUID() }) };
+    if (String(url).includes('/rpc/resident_collection_release_projection')) return {
+      ok: true,
+      json: async () => ({
+        collectionId, status: 'READY_TO_STAGE', version: 1, itemCount: 1,
+        estimatedResidentDollars: 42, meetsMinimumOffer: true,
+        items: [{ id: crypto.randomUUID(), lifecycleStatus: 'STAGING_ELIGIBLE', valuationStatus: 'approved', estimatedResidentDollars: 42 }],
+      }),
+    };
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  const res = response();
+  await fresh('../api/resident')({
+    method: 'GET', query: { resource: 'collection', collectionId }, headers: { authorization: 'Bearer resident-token' },
+  }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.items[0].lifecycleStatus, 'STAGING_ELIGIBLE');
+
+  global.fetch = async (url) => {
+    if (String(url).includes('/auth/v1/user')) return { ok: true, json: async () => ({ id: crypto.randomUUID() }) };
+    if (String(url).includes('/rpc/resident_collection_release_projection')) return {
+      ok: true,
+      json: async () => ({
+        collectionId, status: 'READY_TO_STAGE', version: 1, itemCount: 1,
+        estimatedResidentDollars: 42, meetsMinimumOffer: true,
+        items: [invalidItem],
+      }),
+    };
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  for (const item of [invalidItem, null]) {
+    invalidItem = item;
+    const invalid = response();
+    await fresh('../api/resident')({
+      method: 'GET', query: { resource: 'collection', collectionId }, headers: { authorization: 'Bearer resident-token' },
+    }, invalid);
+    assert.equal(invalid.statusCode, 502);
+    assert.equal(invalid.body.error.code, 'invalid_collection_contract');
+  }
 });
 
 test('First collection initialization retries one concurrent unique conflict',async()=>{
@@ -476,6 +524,38 @@ test('two unvalued assets remain open even when indicative value exceeds $40', a
   assert.equal(approved.body.approvedAssetCount, 1);
   assert.equal(approved.body.estimatedResidentDollars, 45);
   assert.equal(approved.body.stagingEligibility, 'eligible');
+});
+
+test('verified staging waits for every current approval even after reaching $40', async (context) => {
+  const flag = 'WATCHTOWER_STAGING_VERIFICATION_ENABLED';
+  const prior = process.env[flag];
+  process.env[flag] = 'true';
+  context.after(() => { if (prior === undefined) delete process.env[flag]; else process.env[flag] = prior; });
+  const collectionId = crypto.randomUUID();
+  const projection = { collectionId, status: 'READY_TO_STAGE', version: 2, itemCount: 2,
+    estimatedResidentDollars: 45, meetsMinimumOffer: true, items: [
+      { lifecycleStatus: 'VALUED', valuationStatus: 'approved', estimatedResidentDollars: 45 },
+      { lifecycleStatus: 'SCANNED', valuationStatus: 'unavailable' },
+    ] };
+  const calls = [];
+  global.fetch = async (url) => {
+    calls.push(String(url));
+    if (String(url).endsWith('/auth/v1/user')) return Response.json({ id: 'resident' });
+    if (/\/rpc\/resident_collection_(?:release_projection|open_release)$/.test(String(url))) return Response.json(projection);
+    throw new Error('Staging must not request verification or upload mixed inventory.');
+  };
+  const handler = fresh('../api/resident');
+  const headers = { authorization: 'Bearer resident-token' };
+  const get = response();
+  await handler(residentRequest({ method: 'GET', headers }), get);
+  assert.equal(get.body.meetsMinimumOffer, true);
+  assert.equal(get.body.stagingEligibility, 'awaiting_valuation');
+  const stage = response();
+  await handler(residentRequest({ method: 'POST', headers, body: { action: 'stage', collectionId, expectedVersion: 2,
+    finalStagingCaptureId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(), stageEvidence: [], confirmStage: true } }), stage);
+  assert.equal(stage.statusCode, 409);
+  assert.equal(stage.body.error.code, 'valuation_required');
+  assert.equal(calls.length, 4);
 });
 
 test('a targeted collection refresh uses the owner-bound read and hides expired approvals', async () => {

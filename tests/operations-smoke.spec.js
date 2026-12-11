@@ -20,18 +20,36 @@ async function installOperatorSandbox(page) {
         window.supabase = {
           createClient() {
             window.operatorClientCount = (window.operatorClientCount || 0) + 1;
-            const empty = { data: [], error: null, count: 0 };
-            const query = new Proxy({}, {
-              get(_target, property) {
+            const from = (table) => {
+              const state = { table, filters: [], operations: [] };
+              window.operatorQueries = window.operatorQueries || [];
+              window.operatorQueries.push(state);
+              const result = () => {
+                const fixture = window.operatorFixtures?.[table] || [];
+                let rows = Array.isArray(fixture) ? fixture.slice() : [];
+                for (const [column, value] of state.filters) rows = rows.filter((row) => row[column] === value);
+                const limit = state.operations.find((operation) => operation.method === 'limit')?.args[0];
+                if (Number.isSafeInteger(limit)) rows = rows.slice(0, limit);
+                const head = state.operations.find((operation) => operation.method === 'select')?.args[1]?.head;
+                return { data: head ? [] : rows, error: null, count: rows.length };
+              };
+              const query = new Proxy({}, {
+                get(_target, property) {
                 if (property === 'then') {
-                  return (resolve, reject) => Promise.resolve(empty).then(resolve, reject);
+                  return (resolve, reject) => Promise.resolve(result()).then(resolve, reject);
                 }
                 if (property === 'maybeSingle' || property === 'single') {
                   return async () => ({ data: { id: 'operator-test' }, error: null });
                 }
-                return () => query;
-              }
-            });
+                return (...args) => {
+                  state.operations.push({ method: property, args });
+                  if (property === 'eq') state.filters.push(args);
+                  return query;
+                };
+                }
+              });
+              return query;
+            };
             return {
               auth: {
                 getSession: async () => ({
@@ -44,7 +62,7 @@ async function installOperatorSandbox(page) {
                   return { data: { subscription: { unsubscribe() {} } } };
                 }
               },
-              from: () => query
+              from
             };
           }
         };
@@ -61,6 +79,7 @@ async function installOperatorSandbox(page) {
     const { action } = route.request().postDataJSON() || {};
     if (action === 'authorize') return route.fulfill({ json: { operator: { id: 'operator-test', email: 'verified@example.test' } } });
     if (action === 'list') return route.fulfill({ json: { collections: [{ id: 'fixture', item_count: 16, created_at: '2026-11-25T12:00:00Z' }] } });
+    if (action === 'bounties') return route.fulfill({ json: { jobs: [{ id: 21, status: 'PENDING', created_at: '2026-12-01T00:00:00Z' }] } });
     if (action === 'detail') return route.fulfill({ json: {
       collectionId: 'fixture', residentId: 'resident-fixture', itemCount: 16,
       estimate: { resident_offer_usd: 41.25 }, fundingStatus: 'Not verified', items: [], events: [],
@@ -68,6 +87,67 @@ async function installOperatorSandbox(page) {
     return route.fulfill({ json: { buyers: [], listings: [], offers: [], transactions: [] } });
   });
 }
+
+test('Command Center uses canonical job counts and events without treating pickups as Active Loads', async ({ page }) => {
+  await installOperatorSandbox(page);
+  await page.addInitScript(() => {
+    window.operatorFixtures = {
+      jobs: [
+        { id: 11, status: 'PICKUP_VERIFIED' },
+        { id: 12, status: 'PENDING' },
+      ],
+      job_events: [{ id: 5, job_id: 11, event_type: 'PICKUP_VERIFIED', created_at: '2026-12-01T12:00:00Z' }],
+    };
+  });
+  await page.goto('/operations/command.html');
+
+  await expect(page.locator('#statJobs')).toHaveText('2');
+  await expect(page.locator('#statVerifiedPickups')).toHaveText('1');
+  await expect(page.locator('#statActiveLoads')).toHaveText('Unavailable');
+  await expect(page.locator('#statActiveLoadsSub')).toContainText('verified pickup is separate');
+  await expect(page.locator('#activityFeed')).toContainText('Job #11 · PICKUP VERIFIED');
+  expect(await page.evaluate(() => window.operatorQueries.some((query) => query.table === 'job_events'))).toBe(true);
+  expect(await page.evaluate(() => window.operatorQueries.some((query) =>
+    query.table === 'jobs' && query.filters.some(([column, value]) => column === 'status' && value === 'PICKUP_VERIFIED')))).toBe(true);
+});
+
+test('Jobs page reads and filters canonical jobs including PICKUP_VERIFIED', async ({ page }) => {
+  await installOperatorSandbox(page);
+  await page.addInitScript(() => {
+    window.operatorFixtures = {
+      jobs: [
+        { id: 11, status: 'PICKUP_VERIFIED', source_type: 'bounty', scan_id: 'scan-11', driver_id: 'driver-11', created_at: '2026-12-01T12:00:00Z', pickup_verified_at: '2026-12-01T12:05:00Z' },
+        { id: 12, status: 'PENDING', source_type: 'bounty', scan_id: 'scan-12', driver_id: null, created_at: '2026-12-01T11:00:00Z', pickup_verified_at: null },
+      ],
+    };
+  });
+  await page.goto('/operations/jobs.html');
+  await expect(page.locator('#jobsTable')).toContainText('#11');
+  await expect(page.locator('#jobsTable')).toContainText('later custody not recorded');
+  await page.locator('#statusFilter').selectOption('PICKUP_VERIFIED');
+  await expect(page.locator('#jobsTable tr')).toHaveCount(1);
+  expect(await page.evaluate(() => window.operatorQueries.some((query) => query.table === 'jobs'))).toBe(true);
+  expect(await page.evaluate(() => window.operatorQueries.some((query) => query.table === 'vw_job_dashboard'))).toBe(false);
+});
+
+test('Operator Bounties tab uses filtered canonical bounty jobs', async ({ page }) => {
+  await installOperatorSandbox(page);
+  const actions = [];
+  await page.route('**/api/marketplace?resource=recovery', async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'authorize') return route.fallback();
+    actions.push(body.action);
+    if (body.action === 'bounties') return route.fulfill({ json: {
+      jobs: [{ id: 21, status: 'PENDING', created_at: '2026-12-01T00:00:00Z' }],
+    } });
+    return route.fallback();
+  });
+  await page.goto('/terminal.html?view=bounties');
+  await expect(page.getByRole('heading', { name: 'Canonical bounty jobs' })).toBeVisible();
+  await expect(page.getByText('Bounty job #21')).toBeVisible();
+  await page.getByRole('button', { name: 'Open job evidence' }).click();
+  expect(actions).toEqual(['bounties', 'job_evidence']);
+});
 
 test('operator lifecycle surfaces load with isolated runtime configuration', async ({ page }) => {
   await installOperatorSandbox(page);
@@ -135,7 +215,16 @@ test('Operator Evidence Scanner uses the assigned job lineage and stops its came
     if (body.action === 'job_evidence') return route.fulfill({ json: {
       jobId: 11, scanId: 'canonical-scan', status: 'PICKUP_VERIFIED',
       collection: { collectionId: 'same-collection', stagingPhoto: photo, items: [{ assetId: 'same-asset', summary: 'Recorded copper pipe', photos: [photo] }] },
-      pickup: { id: 'driver-evidence', photo }, intake: null,
+      pickupEvidence: [
+        { id: 'driver-wide', captureAngle: 'wide', capturedAt: '2026-11-28T00:01:00Z', sha256: 'a'.repeat(64), photo },
+        { id: 'driver-detail', captureAngle: 'detail', capturedAt: '2026-11-28T00:02:00Z', sha256: 'b'.repeat(64), photo },
+        { id: 'driver-side', captureAngle: 'side', capturedAt: '2026-11-28T00:03:00Z', sha256: 'c'.repeat(64), photo },
+      ],
+      pickupComparison: {
+        verified: true, visuallyDistinct: true,
+        report: { visuallyMatched: true, results: [{ assetId: 'same-asset', matched: true }] },
+      },
+      intake: null,
     } });
     return route.fallback();
   });
@@ -143,13 +232,58 @@ test('Operator Evidence Scanner uses the assigned job lineage and stops its came
   await page.getByRole('button', { name: 'Open job evidence' }).click();
   await expect(page.getByText('Collection same-collection')).toBeVisible();
   await expect(page.getByText('Asset same-asset')).toBeVisible();
-  await expect(page.getByAltText('Independent Driver pickup evidence')).toBeVisible();
+  await expect(page.getByAltText('Original Resident evidence')).toBeVisible();
+  for (const angle of ['wide', 'detail', 'side']) {
+    await expect(page.getByAltText(`Independent Driver pickup evidence · ${angle}`)).toBeVisible();
+  }
+  await expect(page.getByText('Persisted pickup comparison')).toBeVisible();
+  await expect(page.locator('#operator-panel')).toContainText('visually distinct: Yes');
+  await expect(page.locator('#operator-panel')).toContainText('"matched": true');
+  await expect(page.getByRole('button', { name: 'Ask Compass' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Enable inspection camera' }).click();
   await expect(page.getByRole('button', { name: 'Capture inspection preview' })).toBeEnabled();
   await page.getByRole('button', { name: 'Cashier' }).click();
   await expect(page.getByText(/Money movement is disabled/)).toBeVisible();
   expect(await page.evaluate(() => window.inspectionStops)).toBe(1);
   expect(actions).toEqual([{ action: 'jobs' }, { action: 'job_evidence', jobId: 11 }]);
+});
+
+test('Operator can ask Compass about a job with a verified asset record', async ({ page }) => {
+  await installOperatorSandbox(page);
+  await page.route('**/api/marketplace?resource=recovery', async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'jobs') return route.fulfill({ json: { jobs: [{ id: 17, status: 'PASSPORT' }] } });
+    if (body.action === 'job_evidence') return route.fulfill({ json: {
+      jobId: 17, status: 'PASSPORT', passportId: 41, intake: { intake_number: 'INT-41', weight_lb: 10 },
+    } });
+    return route.fallback();
+  });
+  const questions = [];
+  await page.route('**/api/compass', async (route) => {
+    questions.push({ body: route.request().postDataJSON(), auth: route.request().headers().authorization });
+    return route.fulfill({ json: {
+      summary: 'The verified asset is ready for marketplace review.', reason: 'Yard custody is recorded.',
+      missing_information: [], next_steps: ['Review the verified asset record and buyer requirements before listing.'],
+    } });
+  });
+  await page.goto('/terminal.html?view=scanner');
+  await page.getByRole('button', { name: 'Open job evidence' }).click();
+  await page.getByLabel('Question for Compass').fill('What should we do with this asset?');
+  await page.getByRole('button', { name: 'Ask Compass' }).click();
+  await expect(page.getByText('The verified asset is ready for marketplace review.')).toBeVisible();
+  await expect(page.getByText('Review the verified asset record and buyer requirements before listing.')).toBeVisible();
+  expect(questions).toEqual([{ body: { job_id: 17, question: 'What should we do with this asset?' }, auth: expect.stringMatching(/^Bearer \S+$/) }]);
+});
+
+test('Agent API Preview displays availability from the catalog without probing a paid tool', async ({ page }) => {
+  const requests = [];
+  await page.route('**/api/v1/**', async (route) => {
+    requests.push([route.request().method(), new URL(route.request().url()).pathname]);
+    return route.fulfill({ json: { status: 'nonpayable_preview', execution_allowed: false } });
+  });
+  await page.goto('/agent-api.html');
+  await expect(page.getByText('PREVIEW · EXECUTION DISABLED')).toBeVisible({ timeout: 4000 });
+  expect(requests).toEqual([['GET', '/api/v1/catalog']]);
 });
 
 test('Operator Valuation previews the approved amount and retries with the same request ID', async ({ page }) => {
@@ -219,6 +353,10 @@ test('Operator Purchasing shows private catalog history and unavailable source s
   await page.getByRole('button', { name: 'Purchasing', exact: true }).click();
   await expect(page.getByText('permission pending')).toBeVisible();
   await expect(page.getByText('stale', { exact: true })).toBeVisible();
+  const forumReference = page.getByRole('heading', { name: 'Gold Refining Forum' }).locator('..');
+  await expect(forumReference.getByRole('link', { name: 'Open reference' })).toHaveAttribute('href', 'https://goldrefiningforum.com/');
+  await expect(forumReference.getByRole('button')).toHaveCount(0);
+  await expect(forumReference).toContainText('require written permission');
   await page.getByRole('button', { name: 'Catalog history' }).click();
   await page.getByRole('button', { name: 'View observed catalog' }).click();
   await expect(page.getByText('Copper · Fixture Grade · 4.55/LB')).toBeVisible();
@@ -231,6 +369,7 @@ test('Operator Valuation shows assessment and a recovery route for blocked prici
     if (action === 'list') return route.fulfill({ json: { items: [{ id: 'blocked-fixture', summary: 'Mixed assembly fixture' }] } });
     if (action === 'preview_revaluation') return route.fulfill({ json: {
       summary: 'Mixed assembly fixture', available: true, allowedMaterials: [], offer: null,
+      classificationStatus: 'no_compatible_category',
       assessment: { identification: { objectName: 'Mixed assembly', visibleCondition: 'Visible fixture wear.' },
         recommendation: 'Review intact assembly.' },
     } });
@@ -241,11 +380,37 @@ test('Operator Valuation shows assessment and a recovery route for blocked prici
   await page.getByRole('button', { name: 'Mixed assembly fixture' }).click();
   await expect(page.getByRole('heading', { name: 'Asset assessment' })).toBeVisible();
   await expect(page.getByText('Visible fixture wear.')).toBeVisible();
+  await expect(page.getByText(/Classification mismatch: no supported buyer pricing category/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Valuation blocked' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Preview valuation' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open buyer pricing' })).toBeVisible();
   await page.getByRole('button', { name: 'Open operator review queue' }).click();
   await expect(page.getByRole('heading', { name: 'Private collections awaiting review' })).toBeVisible();
+});
+
+test('Operator Valuation surfaces an ineligible saved classification correction without pricing it', async ({ page }) => {
+  await installOperatorSandbox(page);
+  await page.route('**/api/marketplace?resource=valuation', async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'list') return route.fulfill({ json: { items: [{ id: 'stale-classification', summary: 'Motherboard fixture' }] } });
+    if (body.action === 'preview_revaluation') return route.fulfill({ json: {
+      summary: 'Motherboard fixture', expectedVersion: 4, available: true, allowedMaterials: [], offer: null,
+      classificationStatus: 'correction_needs_reverification', correctionEligible: false,
+      correction: { request_id: 'correction-1', corrected_object_name: 'Computer motherboard', material_id: 'circuit_board',
+        reason: 'Physical inspection', evidence_reference: 'Saved image' },
+      assessment: { identification: { objectName: 'Computer motherboard' }, recommendation: 'Inspect the full board.' },
+    } });
+    if (body.action === 'read_recovery_plans') return route.fulfill({ json: { plans: [] } });
+    if (body.action === 'check_classification') return route.fulfill({ json: { eligible: false } });
+    throw new Error('Unexpected valuation action: ' + body.action);
+  });
+  await page.goto('/terminal.html');
+  await page.getByRole('button', { name: 'Valuation', exact: true }).click();
+  await page.getByRole('button', { name: 'Motherboard fixture' }).click();
+  await expect(page.getByRole('heading', { name: 'Recorded operator classification correction' })).toBeVisible();
+  await expect(page.getByText('Not eligible for pricing until re-verified. Original AI identification retained.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Classification needs re-verification' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Preview valuation' })).toHaveCount(0);
 });
 
 test('Operator Valuation exposes manual quotation for compatible electronic parts', async ({ page }) => {
@@ -355,7 +520,7 @@ test('operator classification is guarded, retries unchanged and preserves origin
   await page.route('**/api/marketplace?resource=valuation',async route=>{
     const body=route.request().postDataJSON();
     if(body.action==='list')return route.fulfill({json:{items:[{id:'asset-classification',summary:'Classification fixture'}]}});
-    if(body.action==='preview_revaluation')return route.fulfill({json:{summary:'Classification fixture',expectedVersion:3,available:true,allowedMaterials:['electronics_parts'],correction}});
+    if(body.action==='preview_revaluation')return route.fulfill({json:{summary:'Classification fixture',expectedVersion:3,available:true,allowedMaterials:['electronics_parts'],correction,correctionEligible:Boolean(correction)}});
     if(body.action==='read_recovery_plans')return route.fulfill({json:{plans:[]}});
     if(body.action==='check_classification')return route.fulfill({json:{eligible}});
     if(body.action==='record_classification'){

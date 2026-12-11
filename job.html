@@ -70,9 +70,9 @@
         #stateScreen { display:none; text-align:center; margin-top:30px; }
         #stateScreen p { font-size:14px; color:var(--text); line-height:1.6; }
         #stateScreen a { color:var(--green); }
-        .active-load { display:none; margin-bottom:10px; padding:11px 13px; border:1px solid var(--green); border-radius:10px; background:rgba(0,255,136,.07); }
-        .active-load strong { display:block; color:var(--green); font-family:'Share Tech Mono',monospace; font-size:11px; letter-spacing:.12em; }
-        .active-load span { display:block; margin-top:3px; color:#fff; font-size:14px; }
+        .verified-pickups { display:none; margin-bottom:10px; padding:11px 13px; border:1px solid var(--green); border-radius:10px; background:rgba(0,255,136,.07); }
+        .verified-pickups strong { display:block; color:var(--green); font-family:'Share Tech Mono',monospace; font-size:11px; letter-spacing:.12em; }
+        .verified-pickups span { display:block; margin-top:3px; color:#fff; font-size:14px; }
         .target-sheet { display:none; position:relative; margin-top:-34px; z-index:500; border:1px solid var(--green); border-radius:16px 16px 10px 10px; background:var(--panel); padding:14px; box-shadow:0 -10px 30px rgba(0,0,0,.45); }
         .target-sheet.open { display:block; }
         .resident-photo { display:block; width:100%; max-height:180px; object-fit:cover; border-radius:9px; margin:8px 0 10px; background:#000; }
@@ -91,7 +91,7 @@
 
     <div class="wrap" id="mapView" style="display:none">
         <p class="friendly-sub">DRIVER PRIVILEGE · Your verified Driver capability on your Resident account. Hunt only Resident-posted bounties here. This mode does not let you scan, list, or offer your personal material.</p>
-        <div class="active-load" id="activeLoad"><strong>ACTIVE LOAD</strong><span id="activeLoadText"></span></div>
+        <div class="verified-pickups" id="verifiedPickups"><strong>VERIFIED PICKUPS</strong><span id="verifiedPickupsText"></span></div>
         <div id="map"></div>
         <div class="target-sheet" id="targetSheet"></div>
         <div id="openList" class="empty"></div>

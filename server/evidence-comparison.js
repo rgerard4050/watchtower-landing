@@ -1,5 +1,7 @@
 'use strict';
 
+const { analyzeWithOpenRouter, MODEL: FREE_VISION_MODEL } = require('./openrouter-vision');
+
 const OUTCOMES = Object.freeze([
   'matched', 'additional_evidence_required', 'possible_substitution', 'missing_material',
   'unexpected_material', 'restricted_material', 'verification_inconclusive',
@@ -7,6 +9,8 @@ const OUTCOMES = Object.freeze([
 const ID = /^[a-z0-9_-]{1,80}$/i;
 const FINDINGS = new Set(OUTCOMES.slice(1));
 const DEFAULT_MODEL = 'claude-haiku-4-5-20251001';
+const COMPARISON_MAX_TOKENS = 2400;
+const COMPARISON_TIMEOUT_MS = 25_000;
 const itemProperties = {
   assetId: { type: 'string' }, photoIds: { type: 'array', items: { type: 'string' } },
   outcome: { enum: OUTCOMES }, confidence: { type: 'number' }, apparentQuantity: { type: ['integer','null'] },
@@ -83,27 +87,45 @@ async function compareEvidencePhotos(manifest, evidence, phase) {
     && (phase !== 'pickup' || row.stagingPhotoIds.length)) || !evidence.some((entry) => entry.phase === phase)) {
     return baseline;
   }
-  if (!process.env.ANTHROPIC_API_KEY) throw new Error('Photographic verification is not configured.');
   let inputSize = 0;
-  const supplied = evidence.flatMap(({ id, phase: sourcePhase, imageBase64 }) => {
+  const images = evidence.map(({ id, phase: sourcePhase, imageBase64 }) => {
     if (typeof imageBase64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) throw new TypeError('Invalid photographic evidence.');
     inputSize += imageBase64.length;
-    return [{ type: 'text', text: `${sourcePhase} photo ${id}` },
-      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imageBase64 } }];
+    return { label: `${sourcePhase} photo ${id}`, base64: imageBase64 };
   });
   if (inputSize > 12_000_000) return baseline;
+  const task = JSON.stringify({
+    checkpoint: phase, assets: baseline.items.map(({ assetId, originalPhotoIds, stagingPhotoIds }) => ({
+      assetId, originalPhotoIds, stagingPhotoIds, expectedQuantity: manifest.find((item) => item.assetId === assetId).expectedQuantity,
+    })),
+  });
+  const provider = process.env.WATCHTOWER_EVIDENCE_VISION_PROVIDER?.trim().toLowerCase()
+    || (process.env.VERCEL_ENV === 'preview' ? '' : 'anthropic');
+  const unavailable = () => Object.assign(new Error('Photographic verification is unavailable. Keep the photos and contact Watchtower for evidence review.'), {
+    status: 503, code: 'evidence_provider_unavailable',
+  });
+
+  if (provider === 'openrouter') {
+    const model = process.env.SCANNER_VISION_MODEL?.trim() || FREE_VISION_MODEL;
+    if (model !== FREE_VISION_MODEL && !model.endsWith(':free')) throw unavailable();
+    const { text, usage } = await analyzeWithOpenRouter({
+      images, prompt, schema, task, model, zeroDataRetention: true,
+      maxTokens: COMPARISON_MAX_TOKENS, timeoutMs: COMPARISON_TIMEOUT_MS,
+    });
+    return { ...evaluateComparison(manifest, evidence, JSON.parse(text), phase), model,
+      usage: { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens } };
+  }
+  if (provider !== 'anthropic' || !process.env.ANTHROPIC_API_KEY) throw unavailable();
+  const supplied = images.flatMap(({ label, base64 }) => [{ type: 'text', text: label },
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } }]);
   const model = process.env.ANTHROPIC_VISION_MODEL?.trim() || DEFAULT_MODEL;
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-    signal: AbortSignal.timeout(25_000),
-    body: JSON.stringify({ model, max_tokens: 2400, system: prompt,
+    signal: AbortSignal.timeout(COMPARISON_TIMEOUT_MS),
+    body: JSON.stringify({ model, max_tokens: COMPARISON_MAX_TOKENS, system: prompt,
       output_config: { format: { type: 'json_schema', schema } },
-      messages: [{ role: 'user', content: [{ type: 'text', text: JSON.stringify({
-        checkpoint: phase, assets: baseline.items.map(({ assetId, originalPhotoIds, stagingPhotoIds }) => ({
-          assetId, originalPhotoIds, stagingPhotoIds, expectedQuantity: manifest.find((item) => item.assetId === assetId).expectedQuantity,
-        })),
-      }) }, ...supplied] }],
+      messages: [{ role: 'user', content: [{ type: 'text', text: task }, ...supplied] }],
     }),
   });
   const data = await response.json();

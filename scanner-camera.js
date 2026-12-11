@@ -17,6 +17,18 @@
       && !video.paused && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
   }
 
+  function supportsTorch(stream) {
+    const track = stream?.getVideoTracks()[0];
+    return track?.getCapabilities?.().torch === true;
+  }
+
+  async function setTorch(stream, enabled) {
+    const track = stream?.getVideoTracks()[0];
+    if (!track || !supportsTorch(stream)) return false;
+    await track.applyConstraints({ advanced: [{ torch: Boolean(enabled) }] });
+    return true;
+  }
+
   function toJpeg(source, width, height, maxEdge = 1600, quality = 0.82) {
     const canvas = document.createElement('canvas');
     const scale = Math.min(1, maxEdge / Math.max(width, height));
@@ -119,6 +131,6 @@
   }
 
   window.WatchtowerScannerCamera = Object.freeze({
-    openStream, stopStream, hasLiveFrame, waitForFrame, toJpeg: encodePhoto, createSession,
+    openStream, stopStream, hasLiveFrame, supportsTorch, setTorch, waitForFrame, toJpeg: encodePhoto, createSession,
   });
 })();

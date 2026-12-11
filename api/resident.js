@@ -9,6 +9,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3
 const MINIMUM_RESIDENT_OFFER_USD = 40;
 const COLLECTION_STATUSES = new Set(['open', 'staged', 'DRAFT', 'READY_TO_STAGE', 'STAGED_LOCKED']);
 const LOCKED_STATUSES = new Set(['staged', 'STAGED_LOCKED']);
+const ITEM_LIFECYCLE_STATUSES = new Set(['SCANNED', 'VALUED', 'STAGING_ELIGIBLE', 'PICKUP_VERIFIED']);
 
 function requireCollectionProjection(projection) {
   if (!projection || typeof projection !== 'object' || Array.isArray(projection)
@@ -18,7 +19,9 @@ function requireCollectionProjection(projection) {
     || !Number.isInteger(projection.itemCount) || projection.itemCount < 0
     || (projection.estimatedResidentDollars !== null
       && (!Number.isFinite(projection.estimatedResidentDollars) || projection.estimatedResidentDollars < 0))
-    || !Array.isArray(projection.items)) {
+    || !Array.isArray(projection.items)
+    || projection.items.some((item) => !item || typeof item !== 'object' || Array.isArray(item)
+      || (item.lifecycleStatus != null && !ITEM_LIFECYCLE_STATUSES.has(item.lifecycleStatus)))) {
     throw Object.assign(new Error('Resident collection response is invalid.'), {
       status: 502,
       code: 'invalid_collection_contract',
@@ -40,6 +43,9 @@ function requireCollectionProjection(projection) {
   const estimatedResidentDollars = locked || !projection.itemCount || (approvedAssetCount && trustedAggregate)
     ? projection.estimatedResidentDollars : null;
   const meetsMinimumOffer = estimatedResidentDollars !== null && estimatedResidentDollars >= MINIMUM_RESIDENT_OFFER_USD;
+  const hasLifecycle = projection.items.some((item) => item.lifecycleStatus != null);
+  const needsCurrentValuation = staging.enabled() && (approvedAssetCount !== projection.itemCount
+    || (hasLifecycle && meetsMinimumOffer && projection.items.some((item) => item.lifecycleStatus !== 'STAGING_ELIGIBLE')));
   const currentReferences = projection.items.filter((item) => !isCurrentApproval(item)).map((item) => item.identification?.indicativeValuation)
     .filter((quote) => quote?.kind === 'indicative_market' && Date.parse(quote.expiresAt) > now
       && Number.isFinite(quote.residentLowUsd) && Number.isFinite(quote.residentHighUsd)
@@ -70,12 +76,14 @@ function requireCollectionProjection(projection) {
     estimatedResidentDollars, meetsMinimumOffer,
     approvedAssetCount, awaitingValuationCount, historicalEstimateCount, indicativeResidentEstimate,
     stagingEligibility: locked ? 'locked' : !projection.itemCount ? 'empty'
-      : meetsMinimumOffer ? 'eligible' : awaitingValuationCount ? 'awaiting_valuation' : 'below_minimum',
+      : needsCurrentValuation ? 'awaiting_valuation'
+        : meetsMinimumOffer ? 'eligible' : awaitingValuationCount ? 'awaiting_valuation' : 'below_minimum',
   };
 }
 
 async function collectionResponse(projection, { signPhotos = true } = {}) {
-  const collection = requireCollectionProjection(signPhotos ? await projectPreviews(projection) : projection);
+  const validated = requireCollectionProjection(projection);
+  const collection = signPhotos ? await projectPreviews(validated) : validated;
   return staging.enabled() ? { ...collection, stagingVerificationEnabled: true } : collection;
 }
 
@@ -153,6 +161,9 @@ async function collection(req, res) {
         if (!current.meetsMinimumOffer) return fail(res, 422, 'validation_error', 'Estimated Resident offer must reach $40.00.');
         if (current.version !== body.expectedVersion) return fail(res, 409, 'version_conflict', 'Collection version conflict.');
         if (automatic) {
+          if (current.stagingEligibility !== 'eligible') {
+            return fail(res, 409, 'valuation_required', 'Current confirmed valuation is required for every item.');
+          }
           verification = staging.residentStatus(await staging.runStagingVerification(user.id, body));
           if (!verification.visuallyMatched) {
             return res.status(200).json({

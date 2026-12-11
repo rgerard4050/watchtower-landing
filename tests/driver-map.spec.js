@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-test('verified Driver sees persisted bounties, Resident evidence, and Active Load', async ({ page }) => {
+test('verified Driver sees persisted bounties and distinguishes verified pickups from custody transfer', async ({ page }) => {
   await page.addInitScript(() => {
     window.__supabaseCreateClientCalls = 0;
     const query = (table) => {
@@ -46,18 +46,21 @@ test('verified Driver sees persisted bounties, Resident evidence, and Active Loa
       jobId: 9, scanId: 'scan-9', material: 'Copper, Aluminum', estimatedDriverOfferUsd: 18.5,
       latitude: 29.1872, longitude: -82.1401, residentEvidencePreviewUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
     }],
-    activeLoad: { count: 2, estimatedDriverOfferUsd: 42.25, pickups: [] },
+    verifiedPickups: { count: 2 },
   } }));
 
   await page.goto('/job.html');
   expect(await page.evaluate(() => window.__supabaseCreateClientCalls)).toBe(1);
-  await expect(page.locator('#activeLoad')).toBeVisible();
+  await expect(page.locator('#verifiedPickups')).toBeVisible();
+  await expect(page.locator('#verifiedPickups')).toContainText('VERIFIED PICKUPS');
   await expect(page.getByRole('navigation', { name: 'Watchtower context' }).getByRole('link', { name: 'DRIVER PRIVILEGE' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('navigation', { name: 'Watchtower context' }).getByRole('link', { name: 'RESIDENT' })).toHaveAttribute('href', '/scanner.html');
   await expect(page.locator('#jobView')).toContainText('DRIVER VERIFICATION SCANNER');
   await expect(page.locator('#jobView')).toContainText('cannot add to your Resident bucket or create a personal bounty');
   await expect(page.locator('#jobView')).not.toContainText('Analyze Resident materials');
-  await expect(page.locator('#activeLoadText')).toContainText('2 pickups');
+  await expect(page.locator('#verifiedPickupsText')).toContainText('2 verified pickups');
+  await expect(page.locator('#verifiedPickupsText')).toContainText('subsequent custody transfer not recorded');
+  await expect(page.locator('#activeLoad')).toHaveCount(0);
   await expect(page.getByLabel('Available bounty marker')).toBeVisible();
   await page.getByLabel('Available bounty marker').click();
   await expect(page.locator('#targetSheet')).toContainText('Copper, Aluminum');
@@ -100,14 +103,14 @@ for (const retry of [false,true,'transient']) {
   await page.route('**/cdn.jsdelivr.net/**',r=>r.fulfill({contentType:'application/javascript',body:''}));
   await page.route('**/unpkg.com/**',r=>r.fulfill({contentType:r.request().url().endsWith('.css')?'text/css':'application/javascript',body:''}));
   await page.route('**/api/resident?resource=config',r=>r.fulfill({json:{SUPABASE_URL:'https://example.supabase.co',SUPABASE_ANON_KEY:'anon-key'}}));
-  await page.route('**/api/driver?resource=map',r=>r.fulfill({json:{bounties:[],activeLoad:{count:1,estimatedDriverOfferUsd:15,pickups:[]}}}));
+  await page.route('**/api/driver?resource=map',r=>r.fulfill({json:{bounties:[],verifiedPickups:{count:1}}}));
   await page.route('**/api/driver?resource=evidence&*',r=>r.fulfill({json:{ready:true,itemCount:1,collectionId:'fixture',stagingPhoto:null,items:[]}}));
   await page.route('**/api/driver?resource=verify',async r=>{
    const body=r.request().postDataJSON(); submissions.push(body);
    if(retry==='transient'&&submissions.length===1)return r.fulfill({status:503,json:{error:{message:'Temporary outage'}}});
    if(retry&&submissions.length===1)return r.fulfill({status:422,json:{error:{message:'Duplicate visual evidence'}}});
    await page.evaluate(()=>{window.fixtureJob.status='PICKUP_VERIFIED';});
-   return r.fulfill({json:{job:{job_status:'PICKUP_VERIFIED'},activeLoad:{count:1,estimatedDriverOfferUsd:15}}});
+   return r.fulfill({json:{job:{job_status:'PICKUP_VERIFIED'},verifiedPickups:{count:1}}});
   });
   await page.goto('/job.html?job=22');
   await expect(page.getByRole('button',{name:'CAPTURE WIDE VIEW'})).toBeVisible();

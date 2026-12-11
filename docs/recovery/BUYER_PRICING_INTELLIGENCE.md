@@ -18,7 +18,19 @@ Watchtower already has a material catalog, buyer-rate validation, a recovery cal
 | [Rockaway](https://rockawayrecycling.com/scrap-metal-prices/) | Public schedule, adapter ready for an authorized source | Publisher asserts copyright over price information. Record authorization before collection. [Policy](https://rockawayrecycling.com/policy/) |
 | [BoardSort](https://www.boardsort.com/payout.php) | Public catalog, disabled source registration | Obtain written permission and verify the adapter from an authorized sample. [Terms, section 14](https://boardsort.com/terms.php) |
 
+Additional electronics sources remain manual references until their publishers authorize the exact retrieval cadence, retention, and commercial use. Robots directives alone do not provide that authorization.
+
+| Publisher | Access decision | Current integration |
+| --- | --- | --- |
+| [Cash for Computers Scrap](https://cashforcomputerscrap.com/pricing/freight) | Terms prohibit commercial copying/use | No automated collection; request a current quotation directly |
+| [SkillCrew USA](https://skillcrewusa.com/escrap-prices) | Published prices are indicative; no commercial reuse permission was verified | Manual link only |
+| [BoardBuy](https://www.boardbuy.com/pricing/scrap/circuit-boards) | No pricing-data authorization was verified; displayed grade labels are insufficient for exact normalization | Manual link only |
+| [Gold Refining Forum](https://goldrefiningforum.com/) | Terms prohibit commercial research/analysis and data mining without permission | Do not ingest or use as commercial intelligence without written permission |
+| [Dollar Metal](https://www.dollarmetal.com/electronics-recycling/electronics-recyclers-pricing/) | Reference-only use | Manual link only; no numeric extraction |
+
 CMC's official terms cover `cmc.com` and other sites operated exclusively by CMC. They describe content as general information, limit reproduction in accordance with copyright law, restrict burdening the site or obtaining information through means the site does not intentionally provide, and require prior written consent for linking. The location pages publish indicative prices and offer email or text updates. The robots file addresses crawler access. None of these establishes permission for Watchtower to routinely collect and retain full schedules for commercial analysis. CMC stays disabled pending documented permission covering retrieval cadence, storage, internal commercial use and derived estimates. A supplier quote is a separate authorized input. [CMC Terms of Use](https://www.cmc.com/getContentAsset/bdd5f4b5-3161-4768-895c-ae63a218722f/64579c50-7141-44a5-b6da-7e26dfd83189/cmc-terms-of-use.pdf?language=en)
+
+The deterministic material map recognizes `laptop motherboards` as `circuit_board`, and canonical computer-motherboard identification resolves to that same pricing category when its evidence and safety checks pass. The BoardSort source is still disabled (`format: null`) and has no parser because written permission is absent. Thus category recognition is not equivalent to a current buyer price, exact trade grade, or binding quotation. The Operator distinguishes a missing category mapping from a saved classification correction that is no longer eligible for the current asset evidence/version.
 
 ## Software and cost
 

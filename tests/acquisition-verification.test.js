@@ -54,7 +54,7 @@ function reviewWorkerFixture(t, { attempts = 1, claimReply, downloadReply, provi
     SUPABASE_EXPECTED_PROJECT_REF: 'mxfpeayghriqoctjzqlz', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture',
     SUPABASE_SECRET_KEY: 'sb_secret_fixture', ANTHROPIC_API_KEY: 'fixture', VERCEL_ENV: 'preview',
     BUYER_PUBLIC_SOURCE_APPROVALS: '{}', ANTHROPIC_VISION_MODEL: anthropicModel,
-    WATCHTOWER_SECONDARY_REVIEW_PROVIDER: provider ?? '', WATCHTOWER_GEMINI_FREE_TIER_CONFIRMED: 'true',
+    WATCHTOWER_SECONDARY_REVIEW_PROVIDER: provider ?? 'anthropic', WATCHTOWER_GEMINI_FREE_TIER_CONFIRMED: 'true',
     GEMINI_API_KEY: 'gemini-fixture-secret', ...envOverrides,
   };
   const previous = Object.fromEntries(Object.keys(config).map((key) => [key, process.env[key]]));
@@ -128,6 +128,11 @@ function reviewWorkerFixture(t, { attempts = 1, claimReply, downloadReply, provi
   });
   return { capture, revision, lease, calls, get finish() { return finish; } };
 }
+
+test('secondary review does not default to Anthropic with a stale key', () => {
+  assert.throws(() => selectReviewProvider('unassigned-capture', { ANTHROPIC_API_KEY: 'stale-key' }),
+    (error) => error.diagnostic.category === 'worker_configuration' && error.diagnostic.phase === 'configuration');
+});
 
 test('one controlled worker run claims its target, reads both bound photos and records a pending valuation', async (t) => {
   const worker = reviewWorkerFixture(t);

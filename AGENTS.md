@@ -57,7 +57,7 @@ Resident
 → arrive
 → independent Driver evidence
 → verify
-→ Active Load
+→ record PICKUP_VERIFIED
 → return to map and continue hunting
 ```
 
@@ -66,16 +66,17 @@ Resident
 - Operations = MANAGE
 - Landing/Learn = EXPLAIN
 - Driver remains map-first.
+- `PICKUP_VERIFIED` records verified pickup evidence only. Do not equate it with an Active Load; that requires an authoritative later custody record.
 
 ## 5. Production Slice 1 boundary
 
 Production Slice 1 stops at:
 
 ```text
-PICKUP_VERIFIED → Active Load
+PICKUP_VERIFIED
 ```
 
-Do not silently extend into `LOADED → DELIVERED → RECEIVED → SETTLED` until explicitly authorized. Yard, receiving, and settlement are a separate future slice.
+An Active Load requires an authoritative custody record beyond verified pickup. Do not silently extend into `LOADED → DELIVERED → RECEIVED → SETTLED` until explicitly authorized. Yard, receiving, and settlement are a separate future slice.
 
 ## 6. Database and Supabase safety
 

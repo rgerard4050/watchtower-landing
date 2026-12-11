@@ -60,6 +60,42 @@ function referenceOptions(asset, now = Date.now(), rates = []) {
   };
 }
 
+function discoveryValuation(asset, captureId, streakCount = 1) {
+  const categoryBase = {
+    raw_metal: 4,
+    electronics: 3,
+    circuit_board: 6,
+    industrial_component: 5,
+  }[asset?.acquisitionCategory] || 0;
+  const material = getMaterial(asset?.pricingMaterialId);
+  const observed = [asset?.primaryMaterial, ...(asset?.secondaryMaterials || []), asset?.objectName]
+    .filter((value) => typeof value === 'string').join(' ').toLowerCase();
+  const materialFactor = /\b(?:copper|processor|cpu)\b/.test(observed) ? 2
+    : /\b(?:circuit board|motherboard|memory|ram)\b/.test(observed) ? 1.7
+      : /\b(?:aluminum|aluminium)\b/.test(observed) ? 1.4
+        : material?.family === 'electronics' ? 1.35
+          : material?.family === 'metal' ? 1.25 : categoryBase ? 1 : 0;
+  const assemblyFactor = asset?.assemblyState === 'component' ? 1.25
+    : asset?.assemblyState === 'loose_material' ? 1.1
+      : asset?.assemblyState === 'complete_product' ? 0.9 : 1;
+  const matched = categoryBase > 0 && materialFactor > 0;
+  const amount = matched
+    ? Math.min(30, Math.max(1, Math.round(categoryBase * materialFactor * assemblyFactor * 100) / 100))
+    : 1;
+  const safeStreak = Number.isSafeInteger(streakCount) ? Math.max(1, streakCount) : 1;
+  let hash = 0;
+  for (const character of String(captureId || '')) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  return {
+    kind: 'indicative_discovery',
+    residentLowUsd: amount,
+    residentHighUsd: amount,
+    countsTowardThreshold: false,
+    estimateSource: matched ? 'material_component_rules_v1' : 'discovery_floor_v1',
+    streakMultiplier: Math.min(2, 1 + Math.floor((safeStreak - 1) / 3) * 0.25),
+    godOffer: hash % 97 === 0,
+  };
+}
+
 function indicativeValuation(asset, input, now = Date.now(), rates = []) {
   const ratesForAsset = currentGrades(asset, rates, now);
   if (ratesForAsset.length !== 1) return { error: 'Valuation is pending for this material.' };
@@ -145,4 +181,7 @@ async function lookupApprovedValuation(analysis) {
   }
 }
 
-module.exports = { correctedIdentification, referenceOptions, indicativeValuation, approvedValuation, lookupApprovedValuation, residentValuationView, matchingMaterials, currentGrades };
+module.exports = {
+  correctedIdentification, referenceOptions, indicativeValuation, discoveryValuation,
+  approvedValuation, lookupApprovedValuation, residentValuationView, matchingMaterials, currentGrades,
+};

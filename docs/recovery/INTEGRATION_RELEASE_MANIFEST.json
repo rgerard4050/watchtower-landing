@@ -1,0 +1,273 @@
+{
+  "schema": "watchtower.integration.release.v1",
+  "date": "2026-12-11",
+  "branch": "codex/watchtower-commodity-intel-review",
+  "frozenBase": "80e9dd0645b689bb787dafa7a8c35f75bec2c422",
+  "candidateBoundary": "PICKUP_VERIFIED",
+  "hostedMutation": false,
+  "productionMutation": false,
+  "databaseMutation": false,
+  "providerCall": false,
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "fc32e8ad7d242f3648079f9ccb316fa2a6e627d41a8c24cb0cd95c7ef4506ffe"
+    },
+    {
+      "path": "CANONICAL_SCANNER_CHECKPOINT.md",
+      "sha256": "ceb3bd54a8b91176aa3ef4e56b812e6a58db456160d991d6aa115633035f9022"
+    },
+    {
+      "path": "agent-api.html",
+      "sha256": "3009431ede28fd99c1feee8091dc450b4ee5bfc4de70b0f388f56de360e7e82b"
+    },
+    {
+      "path": "api/agent-hub.js",
+      "sha256": "95831039899b1df0606454b60a1c1981ac9495fe6486d4bd322d831aa958bf7f"
+    },
+    {
+      "path": "api/driver.js",
+      "sha256": "2eaf5ba3552c2702fe960691f2134e8bb3a635607af47071811a2059ad424a67"
+    },
+    {
+      "path": "api/marketplace.js",
+      "sha256": "121a4cadc0d320fee0cd83ddf61ca73e7e61918e7ab29879d18f493b0cedc520"
+    },
+    {
+      "path": "api/resident.js",
+      "sha256": "339116e96a28bd37d6af4aaff43b0e51b2476b18a2b9147ca2de9fca7d2ece8e"
+    },
+    {
+      "path": "api/scan.js",
+      "sha256": "6bfce2cd9d0f1c184c1c085efc69566f602fb5e598d32eaafec4626834fd683e"
+    },
+    {
+      "path": "docs/recovery/2026-11-22/ARCHITECTURE_INVENTORY.md",
+      "sha256": "74c395b6a08a603aa787e5f99642e25dace703cba20101db018086d2dff966db"
+    },
+    {
+      "path": "docs/recovery/ASSET_RECOVERY_ACCEPTANCE.md",
+      "sha256": "ea35d2a15ec45a1be7b1f1fe1fe31c7d2136885fc44471c128d6f08c0a8973de"
+    },
+    {
+      "path": "docs/recovery/AUTONOMOUS_ACQUISITION.md",
+      "sha256": "09408ca52e5bb224ca8b7abcb5ecaa1fcd77636920c7db2bb7d53e071837f5c8"
+    },
+    {
+      "path": "docs/recovery/BUYER_PRICING_INTELLIGENCE.md",
+      "sha256": "6f0ef303b8fdc1a8d3286137e4cbc00a244fac837157e50cf8f1b74c41d2c2cc"
+    },
+    {
+      "path": "docs/recovery/BUYER_SOURCE_PERMISSION_REQUESTS.md",
+      "sha256": "a55e98fe2a9bcdedb34d85205c3da386f92721a3df4bb841979f28a4c29543a6"
+    },
+    {
+      "path": "docs/recovery/FINAL_RELEASE_GATE.md",
+      "sha256": "edc80214c24a54dd18d1124c8b8c6293cc6d6f0263b634639dd0716475788c6b"
+    },
+    {
+      "path": "docs/recovery/INTEGRATION_CROSS_PROJECT_CONTRACT.md",
+      "sha256": "43e9d79c26ca2ff8e41181714eaee12aea02aa5179b604f12090aa8d3c83268b"
+    },
+    {
+      "path": "docs/recovery/INTEGRATION_RELEASE_CANDIDATE.md",
+      "sha256": "c154442aed4846d8c112114de4d991e456c23505cda8618a18ca8d881e9da129"
+    },
+    {
+      "path": "docs/recovery/RECOVERY_RELEASE_CHECKPOINT.md",
+      "sha256": "ff9d09c4d10df9ed1de6ddccdf7817391223df1b29a19e7eb5a8fb52faf4a1f0"
+    },
+    {
+      "path": "docs/recovery/SCANNER_CONSOLIDATION.md",
+      "sha256": "86830f83211352d2115f8fcc56369955cdeccefa853dd83b083b4eac09facec9"
+    },
+    {
+      "path": "docs/recovery/YARD_RECEIVING_CHECKPOINT.md",
+      "sha256": "324c8ece11d889780895039dac28470a43242631626625e4cc3f586deb66efcd"
+    },
+    {
+      "path": "driver-map.js",
+      "sha256": "426272412edb7523560bb635a8a0a773face5a860abc4addc48fd081f4c94193"
+    },
+    {
+      "path": "job.html",
+      "sha256": "ba5fea54956d5eab6deda5f29ee16496c97f88b198ce33693aaf34c782d76623"
+    },
+    {
+      "path": "operations/command.html",
+      "sha256": "510e5477dde1543e5712a1758f83d18c9160890713937b476e95de64dfc51a86"
+    },
+    {
+      "path": "operations/command.js",
+      "sha256": "5e226dde18df2cc76877e726e62991c39e3da4a041bce68e376602bacfa22867"
+    },
+    {
+      "path": "operations/jobs.html",
+      "sha256": "2e44530e91ed757e04f1b43994fb592ac957729e62f9726d434c1d8775cacc38"
+    },
+    {
+      "path": "operations/jobs.js",
+      "sha256": "f988cd14005747a5d808d4d29cfa9f8d18b1774f8b6ba2d93ed450273be37b4d"
+    },
+    {
+      "path": "operator-terminal.js",
+      "sha256": "f1423cbd7796b7e67d06cb304893a8de3689ac8faea3d615223cba71261c17ce"
+    },
+    {
+      "path": "package.json",
+      "sha256": "bc4a9906c87c29e4b40b5d0c3a1e0bc1c974ef33e69c0033db7e51bbd3361a66"
+    },
+    {
+      "path": "resident-scanner.js",
+      "sha256": "f69e87b508e42d891e3ce17a6bb81d7a46ab0fd812bb01a51794bb20e90389c2"
+    },
+    {
+      "path": "scanner-camera.js",
+      "sha256": "b45cd57f5fba8ac8975c71ad90e9a540b5973608da7ac8947a4aebe47fdcae12"
+    },
+    {
+      "path": "scanner.html",
+      "sha256": "6dc29f9ef9656a6034a8275b52574195deff10c97ddea242687e05a6f277abcb"
+    },
+    {
+      "path": "scripts/prepare-final-release-gate.cjs",
+      "sha256": "204d53d09dd3a19a9b12afce4073e10e2ce9528a3d82b7f30b9324948a3cab4f"
+    },
+    {
+      "path": "scripts/run-scanner-checkpoint.js",
+      "sha256": "154a24f4fb5e830c9e9cd893ba2033e3506ca6b4363f9129019d954713c16440"
+    },
+    {
+      "path": "scripts/test-resident-lifecycle-db-offline.cjs",
+      "sha256": "e31317dad6a81e2703d100f69bf3a44e096ec90ee7290b0174208d5f55649d41"
+    },
+    {
+      "path": "scripts/validate-integration-release.cjs",
+      "sha256": "1e2cf25d5f3c2889ae3f1f0e5cd34c51d97055c8ee22e21fac3699573431347b"
+    },
+    {
+      "path": "server/asset-identification.js",
+      "sha256": "f4826a01f5ced0e119f921e92f0c0385e010e5329c4ed34ba6ef3bc39810e5cb"
+    },
+    {
+      "path": "server/buyer-rate-book.js",
+      "sha256": "7570991015aed5d49bdc628266d617d2e79bef7a6e5d4e88c680e78bc2e62663"
+    },
+    {
+      "path": "server/buyer-rate-import.js",
+      "sha256": "c7f9f8546440a1cd38fd5ad8043b8314ae3029d024abc3aadde1a78d1e932ad0"
+    },
+    {
+      "path": "server/cloudflare-vision.js",
+      "sha256": "60dce4dd911a8ecdff31a81ec850901b13f499fddce594f74850ceca1efb1e14"
+    },
+    {
+      "path": "server/evidence-comparison.js",
+      "sha256": "b125d3c79424f2310368c3c455647c8c62fa3e20cdb51133f4378b5d0cf4b9b4"
+    },
+    {
+      "path": "server/material-catalog.js",
+      "sha256": "9905ecedd3cb0a9b6eeb68a94258a468bf8839617ab1bf6072514e056e8dcc81"
+    },
+    {
+      "path": "server/openrouter-vision.js",
+      "sha256": "ac1a88213a1d95e94a66ae293acb4c7960cf011ca438f6f12e831f4be57571d6"
+    },
+    {
+      "path": "server/operator-quote.js",
+      "sha256": "ae6a0c1805e238208d7857e8682052d452d298761d7fa49aad97d647a5533a97"
+    },
+    {
+      "path": "server/resident-valuation.js",
+      "sha256": "4ea40e5d4e48c5e9be3bbecf77e9f52cc120ec4bc196b37b16ed0ab7abc6d463"
+    },
+    {
+      "path": "server/secondary-review-provider.js",
+      "sha256": "a068a646483937f25e449fd5acf5e26b76846783447c24ac20899f06bf9d972a"
+    },
+    {
+      "path": "supabase/migrations/20261202061100_resident_asset_lifecycle.sql",
+      "sha256": "ca67e8cc514c990dc1cf254eb8a06d0bc7b4cffbfb754de2b89587373759022e"
+    },
+    {
+      "path": "supabase/migrations/20261204090000_pilot_pickup_evidence_angle_uniqueness.sql",
+      "sha256": "b18c96c5bcf210d0bae4be22bea8c4cebe2da67a890391f79bd19475944cf83c"
+    },
+    {
+      "path": "supabase/rollbacks/20261202061100_resident_asset_lifecycle.rollback.sql",
+      "sha256": "7ece10b799f2918ec852dc51d4fdc5b49d078785774aff145cb841de78a0ec50"
+    },
+    {
+      "path": "supabase/rollbacks/20261204090000_pilot_pickup_evidence_angle_uniqueness.rollback.sql",
+      "sha256": "1d86b8f23169d1766bfc710db570a8b178a879a77743c311762d53d8343f3f10"
+    },
+    {
+      "path": "supabase/tests/resident_asset_lifecycle_rollback_test.sql",
+      "sha256": "45590273552bdfb39d7f745a7ffc100559fd7162546a860eab24afb9b80700b4"
+    },
+    {
+      "path": "supabase/tests/resident_asset_lifecycle_test.sql",
+      "sha256": "48a3f63e873f3ea70012b9dfb47af769ee4f2b80651755ee1cb6497affffbbb1"
+    },
+    {
+      "path": "tests/acquisition-verification.test.js",
+      "sha256": "2c87678663fd8a7e2d64bc3371144dbf083246b6b7d2e956c2de6279963b85d6"
+    },
+    {
+      "path": "tests/agent-hub.test.js",
+      "sha256": "e7f87fb5b75b93f6d3bd6a13fda7f695c552330e3a325e38e8b635106eead4ad"
+    },
+    {
+      "path": "tests/api-marketplace.test.js",
+      "sha256": "6f41dbf009032cfeb77811795f6b6428f045ccd6d33377c8ad417b5722bbeb7f"
+    },
+    {
+      "path": "tests/canonical-scanner.spec.js",
+      "sha256": "bd84a6351373ef80da3c4eabd442c2c684cacffe06baed71ce433e96966793e5"
+    },
+    {
+      "path": "tests/cloudflare-provider.test.js",
+      "sha256": "e32e8fe50e697fe0747fdfbe737202b699a18312dcc7a1850fd3f3cb6b6d13bb"
+    },
+    {
+      "path": "tests/commercial-intelligence.test.js",
+      "sha256": "1a2445962f5157ece459d90ed40b2805d9b690f50d7392e6cbab778d0d5dc4fc"
+    },
+    {
+      "path": "tests/driver-api.test.js",
+      "sha256": "deda09d295213c47c4c34b42f16bbf654451555af256c292c25dc1fc6740c53b"
+    },
+    {
+      "path": "tests/driver-map.spec.js",
+      "sha256": "7433485e002d48b14163e2c1ca1f2093e4cb56a7019aac4a7590d58bcffd8c2b"
+    },
+    {
+      "path": "tests/evidence-provider.test.js",
+      "sha256": "69cacdd8717521bc8405661edb32e2c5b420eb9124bdf30f6bfdf0717fcc1404"
+    },
+    {
+      "path": "tests/operations-smoke.spec.js",
+      "sha256": "b18d1375b98bede23d69bf5ff320ff28bcc03126fbbb7afc342b1249a136b34c"
+    },
+    {
+      "path": "tests/resident-collection-api.test.js",
+      "sha256": "45e41ff2dcdaef45bb6849b17b3977a931984b0803d5213f2d41a7c07fe34ef4"
+    },
+    {
+      "path": "tests/scan-api.test.js",
+      "sha256": "887b15ecc38cecd7e4d9749224b23c050ffe75600210069702b76cde58ab0cad"
+    },
+    {
+      "path": "tests/test_compass_bridge.py",
+      "sha256": "629d5036ae4e713a2202a6071aa7d34156ed7e6c0136b4b4fd3c8c0e20331747"
+    },
+    {
+      "path": "watchtower/compass_agents.py",
+      "sha256": "4d30ae30dc8e23a42974d20ea823e57492a70cbb8b6c26d34023b81ec9d07f73"
+    },
+    {
+      "path": "watchtower/compass_runtime.py",
+      "sha256": "77083f8ef8002e7fcd7ce9e5885944111a5b73321aba8ff33c0b5a1ad0f827d3"
+    }
+  ]
+}

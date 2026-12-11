@@ -1,7 +1,7 @@
 'use strict';
 
 const { createHash } = require('node:crypto');
-const { validateBuyerRateTerms } = require('./buyer-rate-book');
+const { parseQuoteTimestamp, validateBuyerRateTerms } = require('./buyer-rate-book');
 
 const columns = [
   'rateId', 'buyerId', 'buyerName', 'facility', 'materialId', 'tradeGrade', 'evidenceReference',
@@ -48,9 +48,8 @@ function normalizeValue(name, value) {
   }
   const normalized = text(value);
   if (name !== 'effectiveAt' && name !== 'expiresAt') return normalized;
-  if (!normalized || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(normalized)
-    || !Number.isFinite(Date.parse(normalized))) return null;
-  return new Date(normalized).toISOString();
+  const instant = parseQuoteTimestamp(normalized);
+  return Number.isFinite(instant) ? new Date(instant).toISOString() : null;
 }
 
 function prepareBuyerRateImport(input, now = Date.now()) {

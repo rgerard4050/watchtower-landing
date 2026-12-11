@@ -16,12 +16,12 @@ scan_collections
 → marketplace/settlement
 ```
 
-Production Slice 1 ends at `PICKUP_VERIFIED → Active Load`. Collection, bounty, and job remain distinct concepts. No new `bounties` root table is authorized.
+Production Slice 1 ends at `PICKUP_VERIFIED`. This status records verified pickup evidence, not an Active Load; any later custody state needs an authoritative record. Collection, bounty, and job remain distinct concepts. No new `bounties` root table is authorized.
 
 ## Resident and Driver
 
 - **VERIFIED:** `api/resident.js` requires authenticated resident actions, explicit `acceptOffer === true`, evidence, and idempotent collection/pickup progression.
-- **VERIFIED:** `api/driver.js` keeps Driver map-first, requires verified Driver privilege, signs private resident evidence, uploads independent Driver evidence, and calls `job_verify_pickup` before returning Active Load.
+- **VERIFIED:** `api/driver.js` keeps Driver map-first, requires verified Driver privilege, signs private Resident evidence, uploads independent Driver evidence, and calls `job_verify_pickup` before returning the verified pickup result.
 - **VERIFIED:** Driver API tests passed 3/3; scanner browser tests passed 8/8; Driver map browser test passed 1/1.
 - **DOCUMENTED:** Yard, receiving, settlement, and payout behavior remain outside Slice 1.
 - **VERIFIED:** Resident API tests passed 26/28. The two failures omit the newly required `acceptOffer` signal; source behavior is fail-closed, but the suite is not green.
