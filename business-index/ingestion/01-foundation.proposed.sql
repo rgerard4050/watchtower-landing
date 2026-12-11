@@ -16,7 +16,9 @@ CREATE TABLE ingest_providers (
 CREATE TABLE ingest_acquisitions (
   acquisition_id text PRIMARY KEY CHECK (acquisition_id ~ '^[a-f0-9]{64}$'),
   provider_key text NOT NULL REFERENCES ingest_providers,
-  source_url text NOT NULL CHECK (source_url ~ '^https://'),
+  source_url text NOT NULL CHECK (
+    source_url ~ '^https://' OR source_url = 'urn:sha256:' || content_sha256
+  ),
   content_sha256 text NOT NULL CHECK (content_sha256 ~ '^[a-f0-9]{64}$'),
   byte_count bigint NOT NULL CHECK (byte_count >= 0),
   archive_key text NOT NULL CHECK (archive_key = content_sha256),

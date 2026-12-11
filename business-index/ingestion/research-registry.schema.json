@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Watchtower Business Index acquisition research row",
+  "type": "object",
+  "required": ["source_id", "name", "publisher", "endpoint_url", "permission_url"],
+  "properties": {
+    "source_id": {"type": "string", "maxLength": 120, "pattern": "^[a-z0-9]+(?:[-_.][a-z0-9]+)*$"},
+    "name": {"type": "string", "minLength": 1},
+    "publisher": {"type": "string", "minLength": 1},
+    "endpoint_url": {"type": "string", "format": "uri", "pattern": "^https://"},
+    "permission_url": {"type": "string", "format": "uri", "pattern": "^https://"},
+    "status": {"enum": ["", "researched", "review_required"]}
+  },
+  "additionalProperties": {"type": "string"},
+  "x-watchtower-csv": {
+    "encoding": "utf-8-sig",
+    "duplicate_key": ["dataset", "source_id"],
+    "files": {
+      "federal-state": 62,
+      "florida": 8,
+      "overture": 2,
+      "commercial-signals": 13,
+      "website-intelligence": 8,
+      "licensing-permissions": 8
+    }
+  }
+}

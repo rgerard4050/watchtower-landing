@@ -1,0 +1,103 @@
+.hero {
+  background: #11392e;
+  color: #fff;
+  border-radius: 1rem;
+  padding: clamp(1.4rem, 5vw, 3.8rem);
+  margin-block: 1.25rem 2rem;
+}
+
+.hero h1 { max-width: 17ch; }
+.hero .eyebrow, .hero .lede { color: #d4e8df; }
+.hero input, .hero select { border-color: #b5c9bf; }
+
+.hero .cta {
+  background: #d7f2c9;
+  color: #123e2c;
+  border: 0;
+  cursor: pointer;
+}
+
+.search-form {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(9rem, 1fr) auto;
+  gap: .75rem;
+  align-items: end;
+  margin-top: 1.5rem;
+}
+
+.search-form .cta { min-height: 2.8rem; }
+
+.directory-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .72rem;
+  list-style: none;
+  padding: 0;
+}
+
+.directory-links li a {
+  display: flex;
+  gap: .7rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: .75rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+}
+
+.directory-links span { color: var(--muted); font-size: .85rem; }
+.breadcrumb { margin: 1rem 0; color: var(--muted); font-size: .9rem; }
+.profile h1 { max-width: 100%; overflow-wrap: anywhere; }
+.page-nav { margin-top: 1rem; }
+
+.profile-actions {
+  display: flex;
+  gap: .65rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.profile-actions a { min-height: 44px; }
+
+.profile details {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  padding: 1rem;
+  margin: .7rem 0;
+}
+
+.profile summary { cursor: pointer; font-weight: 700; }
+.profile form > * { margin-top: .75rem; }
+
+.profile textarea {
+  width: 100%;
+  font: inherit;
+  border-radius: .35rem;
+  padding: .55rem;
+}
+
+.link-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent-dark);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.analytics-dialog {
+  max-width: min(26rem, 95vw);
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  padding: 1.25rem;
+}
+
+.analytics-dialog button { font: inherit; margin-right: .4rem; }
+[hidden] { display: none !important; }
+
+@media (max-width: 38rem) {
+  .search-form { grid-template-columns: 1fr; }
+}

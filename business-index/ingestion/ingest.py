@@ -387,7 +387,7 @@ def batch02_rows(claims, payload, crosswalk, observed):
                    evidence=evidence_url, review="verify_reported_track_signal")
 
 
-def dbpr_rows(path, observed, evidence, *, construction=False):
+def dbpr_rows(path, observed, evidence, *, construction=False, county_code=None):
     # ASCII strict at record level. Latin-1 transport lets a non-ASCII record be quarantined.
     with path.open(encoding="latin-1", newline="") as stream:
         reader = csv.reader(stream, strict=True)
@@ -407,6 +407,8 @@ def dbpr_rows(path, observed, evidence, *, construction=False):
                     continue
             if construction and len(row) == len(DBPR_HEADER) + 1 and row[-1] == "":
                 row = row[:-1]
+            if county_code and (len(row) < 12 or row[9].strip() != "FL" or row[11].strip() != county_code):
+                continue
             if len(row) != len(DBPR_HEADER) or any(not value.isascii() or "\x00" in value for value in row):
                 yield quarantine(loc, "unexpected DBPR column count or encoding")
                 continue
@@ -544,7 +546,8 @@ def sql_literal(value):
 
 
 def prepare(args, output):
-    if not url(args.url) or not args.url.startswith("https://"):
+    workbook_intake = args.format == "gemini-intelligence-xlsx"
+    if not workbook_intake and (not url(args.url) or not args.url.startswith("https://")):
         raise ValueError("source URL must be HTTPS")
     observed = iso_date(args.source_date)
     collected = datetime.fromisoformat(args.collected_at)
@@ -553,15 +556,27 @@ def prepare(args, output):
     provider = {
         "batch01": BATCH, "batch02": BATCH02, "dbpr-construction": DBPR, "dbpr-electrical": DBPR,
         "sunbiz-daily": SUNBIZ, "sunbiz-quarterly": SUNBIZ, "normalized": args.provider,
+        "overture-places": "overture-places",
+        "gemini-intelligence-xlsx": "gemini-intelligence-workbook",
     }[args.format]
     if not provider or not RECORD_ID.fullmatch(provider):
         raise ValueError("provider namespace required")
     if args.format == "normalized" and (provider in PROVIDERS or not args.jurisdiction or not args.authority):
         raise ValueError("normalized feed requires its own namespace, jurisdiction and authority")
     jurisdiction, authority, terms = PROVIDERS.get(provider, (args.jurisdiction, args.authority, None))
+    if args.format == "overture-places":
+        jurisdiction, authority, terms = "US", "Overture Maps Foundation", "https://docs.overturemaps.org/attribution/"
+    if workbook_intake:
+        jurisdiction, authority = "US-FL", "User-supplied Gemini research workbook"
     original, checksum, size = archive_original(args.input, args.archive)
+    source_url = "urn:sha256:" + checksum if workbook_intake else args.url
     layout = json.loads(args.layout.read_text()) if args.layout else None
     parser = args.format + ":" + ("2" if args.format in {"batch02", "dbpr-construction"} else VERSION)
+    county_code = getattr(args, "county_code", None)
+    if county_code:
+        if not args.format.startswith("dbpr-") or not re.fullmatch(r"\d{2}", county_code):
+            raise ValueError("County code requires a DBPR feed and a two-digit Florida county code")
+        parser += ":fl-county-" + county_code
     if layout:
         parser += ":" + hashlib.sha256(json.dumps(layout, sort_keys=True).encode()).hexdigest()
     if args.format == "batch01":
@@ -587,21 +602,30 @@ def prepare(args, output):
                 json.dump(crosswalk, report, indent=2)
         rows = batch02_rows(claims, payload, crosswalk, observed)
     elif args.format.startswith("dbpr-"):
-        rows = dbpr_rows(original, observed, args.url, construction=args.format == "dbpr-construction")
+        rows = dbpr_rows(original, observed, args.url, construction=args.format == "dbpr-construction",
+                         county_code=county_code)
+    elif args.format == "overture-places":
+        from overture_places import observations
+        if layout and (layout.get("parquet_sha256") != checksum or layout.get("collection") != args.url):
+            raise ValueError("Places source does not match its acquisition manifest")
+        rows = observations(original, observed, args.url, layout)
+    elif workbook_intake:
+        from gemini_intelligence import observations
+        rows = observations(original, observed, checksum)
     elif args.format.startswith("sunbiz-"):
         if not layout:
             raise ValueError("Sunbiz corporate feed requires --layout")
         rows = sunbiz_rows(original, observed, args.url, layout)
     else:
         rows = future_rows(original, args.url, provider)
-    acq = hashlib.sha256(json.dumps([provider, args.url, checksum, observed, parser]).encode()).hexdigest()
+    acq = hashlib.sha256(json.dumps([provider, source_url, checksum, observed, parser]).encode()).hexdigest()
     counts = Counter()
     print("BEGIN; SET LOCAL standard_conforming_strings = on;", file=output)
     print("SELECT pg_advisory_xact_lock(hashtext('business_index.ingestion'));", file=output)
     values = (provider, jurisdiction, authority, "initial-review", terms)
     print("INSERT INTO business_index.ingest_providers(provider_key,jurisdiction,authority,policy_version,terms_url)"
           f" VALUES ({','.join(map(sql_literal, values))}) ON CONFLICT DO NOTHING;", file=output)
-    values = (acq, provider, args.url, checksum, size, checksum, collected.isoformat(), observed, parser)
+    values = (acq, provider, source_url, checksum, size, checksum, collected.isoformat(), observed, parser)
     print("INSERT INTO business_index.ingest_acquisitions(acquisition_id,provider_key,source_url,content_sha256,"
           "byte_count,archive_key,collected_at,source_date,parser_version,policy_version,rights_at_collection)"
           f" SELECT {','.join(map(sql_literal, values))}, policy_version, redistribution"
@@ -630,11 +654,12 @@ def main():
     os.umask(0o077)
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("format", choices=["batch01", "batch02", "dbpr-construction", "dbpr-electrical",
-                                        "sunbiz-daily", "sunbiz-quarterly", "normalized"])
+                                        "sunbiz-daily", "sunbiz-quarterly", "normalized", "overture-places",
+                                        "gemini-intelligence-xlsx"])
     cli.add_argument("input", type=Path)
     cli.add_argument("--archive", type=Path, required=True)
     cli.add_argument("--sql", type=Path, required=True, help="new private SQL output")
-    cli.add_argument("--url", required=True)
+    cli.add_argument("--url", help="Publisher HTTPS URL for remote sources")
     cli.add_argument("--source-date", required=True)
     cli.add_argument("--collected-at", required=True)
     cli.add_argument("--inventory", type=Path)
@@ -644,6 +669,7 @@ def main():
     cli.add_argument("--provider")
     cli.add_argument("--jurisdiction")
     cli.add_argument("--authority")
+    cli.add_argument("--county-code")
     args = cli.parse_args()
     # Publish SQL only after complete parsing. The database is never contacted here.
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as output:

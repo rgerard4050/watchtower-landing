@@ -45,6 +45,93 @@ async function setUp(t, ids = [1]) {
 }
 const fixture = name => join(root, "fixture-" + name);
 
+if (process.env.WT_GEMINI_SQL && process.env.WT_GEMINI_REVIEW_SQL) {
+  test("actual Gemini workbook and official reviews roll back and replay without duplicates", async t => {
+    const { db, scalar } = await setUp(t);
+    const intake = readFileSync(process.env.WT_GEMINI_SQL, "utf8");
+    const reviews = readFileSync(process.env.WT_GEMINI_REVIEW_SQL, "utf8");
+    if (process.env.WT_PRIOR_ACQUISITIONS_SQL) {
+      for (const path of process.env.WT_PRIOR_ACQUISITIONS_SQL.split(";")) {
+        await db.exec(readFileSync(path, "utf8"));
+      }
+    }
+    const tables = ["ingest_providers", "ingest_acquisitions", "ingest_entities", "ingest_observations",
+      "ingest_evidence", "ingest_review", "ingest_review_decisions", "ingest_profile_links", "ingest_profile_preview"];
+    const snapshot = async () => {
+      const counts = {};
+      for (const table of tables) counts[table] = Number(await scalar(`select count(*) from business_index.${table}`));
+      return counts;
+    };
+    const failBeforeCommit = async sql => {
+      assert.match(sql, /COMMIT;\s*$/);
+      await assert.rejects(db.exec(sql.replace(/COMMIT;\s*$/, "select 1/0; COMMIT;")), /division by zero/);
+      await db.exec("rollback");
+    };
+    const baseline = await snapshot();
+    await failBeforeCommit(intake);
+    assert.deepEqual(await snapshot(), baseline);
+    await db.exec(intake);
+    const imported = await snapshot();
+    for (const [table, delta] of Object.entries({ ingest_providers: 1, ingest_acquisitions: 1, ingest_entities: 100,
+      ingest_observations: 150, ingest_evidence: 150, ingest_review: 150, ingest_review_decisions: 0,
+      ingest_profile_links: 0, ingest_profile_preview: 0 })) {
+      assert.equal(imported[table] - baseline[table], delta, table);
+    }
+    await failBeforeCommit(reviews);
+    assert.deepEqual(await snapshot(), imported);
+    await db.exec(reviews);
+    const reviewed = await snapshot();
+    assert.deepEqual(reviewed, { ...imported, ingest_review_decisions: imported.ingest_review_decisions + 28 });
+    await db.exec(intake);
+    await db.exec(reviews);
+    assert.deepEqual(await snapshot(), reviewed);
+    const batch = await db.query("select acquisition_id, source_url, content_sha256, byte_count, rights_at_collection " +
+      "from business_index.ingest_acquisitions where provider_key='gemini-intelligence-workbook'");
+    assert.equal(batch.rows.length, 1);
+    const [{ acquisition_id, source_url, content_sha256, byte_count, rights_at_collection }] = batch.rows;
+    assert.equal(acquisition_id, "a040fc3f35233992a8a3cae78c8a6e03cc062fe0bb8f661922e2a557fcf661e0");
+    assert.equal(source_url, `urn:sha256:${content_sha256}`);
+    assert.equal(Number(byte_count), 55049);
+    assert.equal(rights_at_collection, "review_required");
+    const scope = " from business_index.ingest_observations where provider_key='gemini-intelligence-workbook'";
+    assert.equal(await scalar("select count(*)::int" + scope + " and fact->>'registration_id'='UNKNOWN'"), 13);
+    assert.equal(await scalar("select count(*)::int" + scope + " and fact->>'formation_date'='UNKNOWN'"), 36);
+    assert.equal(await scalar("select count(*)::int" + scope + " and fact_kind='commercial_opportunity'"), 50);
+    assert.equal(await scalar("select count(*)::int" + scope + " and verification <> 'reported'"), 0);
+    assert.equal(await scalar("select effective_on::text" + scope + " and fact->>'source_id'='SIG-023'"), "2025-09-12");
+    assert.equal(await scalar("select (rationale::jsonb)->>'corrected_event_date' " +
+      "from business_index.ingest_review_decisions where rationale like '%SIG-023%'"), "2025-10-07");
+    await assert.rejects(db.exec("update business_index.ingest_review_decisions set rationale='rewritten' " +
+      "where reviewer='independent-source-review:2026-12-11'"), /append-only/);
+    console.log(JSON.stringify({ baseline, imported, reviewed, acquisition_id }));
+  });
+}
+
+if (process.env.WT_OVERTURE_SQL && process.env.WT_DBPR_SQL) {
+  test("replays acquired Places and DBPR evidence without joining their identities", async t => {
+    const { db, scalar } = await setUp(t);
+    const sql = [process.env.WT_OVERTURE_SQL, process.env.WT_DBPR_SQL].map(path => readFileSync(path, "utf8"));
+    for (const statement of sql) await db.exec(statement);
+    const count = async table => Number(await scalar(`select count(*) from business_index.${table}`));
+    const tables = ["ingest_acquisitions", "ingest_entities", "ingest_observations", "ingest_evidence",
+      "ingest_quarantine", "ingest_review", "ingest_profile_links", "ingest_profile_preview"];
+    const snapshot = async () => Object.fromEntries(await Promise.all(tables.map(async name => [name, await count(name)])));
+    const before = await snapshot();
+    assert.equal(before.ingest_acquisitions, 2);
+    assert.equal(before.ingest_profile_links, 0);
+    assert.equal(before.ingest_profile_preview, 0);
+    assert.ok(before.ingest_quarantine > 0);
+    const distribution = (await db.query(
+      "select entity_kind, count(*)::int n from business_index.ingest_entities group by entity_kind order by entity_kind"
+    )).rows;
+    assert.deepEqual(distribution.map(row => row.entity_kind), ["establishment", "license"]);
+    assert.ok(distribution.every(row => row.n > 1000));
+    for (const statement of sql) await db.exec(statement);
+    assert.deepEqual(await snapshot(), before);
+    console.log(JSON.stringify({ acquired: before, entities: distribution }));
+  });
+}
+
 test("Batch 02 needs an admitted, direct Sunbiz record to reuse a Batch 01 candidate", async t => {
   const { db, load, work } = await setUp(t);
   const name = id => `Fixture Contractor ${id}`;
