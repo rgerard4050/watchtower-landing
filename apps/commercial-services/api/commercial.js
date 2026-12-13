@@ -352,3 +352,23 @@ function handlerFor(env = process.env, request = fetch) {
 module.exports = handlerFor();
 module.exports.handlerFor = handlerFor;
 module.exports.transition = transition;
+
+// Local operator triage only. No order, contact details or state transition.
+module.exports.reviewWebsiteEvidence = function (findings, sourceRows) {
+  const sku = 'OAS-SVC-049-AUD';
+  if (PRICES[sku] !== 4900) throw new Error('Audit price requires review');
+  const seen = new Set();
+  const queue = [];
+  for (const item of findings) {
+    if (!item.identity || !item.category || item.duplicate ||
+        !/^[a-f0-9-]{36}$/.test(item.id) || item.site === 'publisher_match') continue;
+    queue.push({ref:item.id,reason:'verify_domain'});
+  }
+  for (const row of sourceRows) {
+    if (!row.active || !row.registration || !row.missing ||
+        !/^BIZ-[0-9]{3,5}$/.test(row.ref) || seen.has(row.registration)) continue;
+    seen.add(row.registration);
+    queue.push({ref:row.ref,reason:'verify_domain'});
+  }
+  return {sku,queue,qualified:false};
+};

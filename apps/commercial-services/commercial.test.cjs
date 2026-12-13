@@ -302,3 +302,11 @@ test('same-tab email-verify supports 6-digit OTP without cookies and pasted call
   assert.match(pasted.headers['Set-Cookie'][0],/^__Host-oas-email-verifier=; .*Max-Age=0$/);
   assert.match(pasted.headers['Set-Cookie'][1],/^__Host-oas-operator-proof=pkce-access-token;/);
 });
+
+test('review excludes duplicates and never qualifies missing domains for a sale',()=>{
+  const {reviewWebsiteEvidence}=require('./api/commercial');
+  const row={ref:'BIZ-001',active:true,registration:'example',missing:true};
+  assert.deepEqual(reviewWebsiteEvidence([{identity:true,category:true,duplicate:true,id,site:'missing'}],
+    [row,row,{...row,ref:'BIZ-002',registration:'other',active:false}]),
+    {sku:'OAS-SVC-049-AUD',queue:[{ref:'BIZ-001',reason:'verify_domain'}],qualified:false});
+});
