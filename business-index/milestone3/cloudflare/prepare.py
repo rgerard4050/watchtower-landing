@@ -34,16 +34,30 @@ def prepare(candidate, infrastructure, name):
     if profiles != 3265:
         raise ValueError(f'The first-launch candidate has 3265 profiles, found {profiles}')
 
+    # The independently checked host overlay contains only public HTML, sitemaps and robots.
+    overlay = infrastructure / 'business-index-pages-5c52986' / 'indexing-candidate' / 'overlay'
+    if not (overlay / 'robots.txt').is_file():
+        raise ValueError('Verified directory overlay required')
     target = infrastructure / name
     target.mkdir(exist_ok=False)
     manifest = {'profiles': profiles, 'static_assets': len(entries), 'asset_bytes': 0, 'sha256': {}}
     for file, relative in entries:
         destination = target / 'assets/business-index' / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
-        copy2(file, destination)
+        mapped = overlay / 'business-index' / relative
+        if mapped.is_symlink():
+            raise ValueError('No overlay symlinks')
+        copy2(mapped if mapped.is_file() else file, destination)
+        page = re.search(r'/page/(\d+)\.html$', relative.as_posix())
+        if page:
+            source = destination.read_text(encoding='utf8')
+            source = re.sub(r'(<meta (?:name="description"|property="og:description") content=")',
+                            lambda match: match[1] + 'Page ' + page[1] + '. ', source)
+            destination.write_bytes(source.encode('utf8'))
         with destination.open('rb') as data:
             manifest['sha256'][relative.as_posix()] = hashlib.file_digest(data, 'sha256').hexdigest()
         manifest['asset_bytes'] += destination.stat().st_size
+    copy2(overlay / 'robots.txt', target / 'assets/robots.txt')
     copy2(Path(__file__).with_name('worker.mjs'), target / 'worker.mjs')
     runtime = target / 'runtime'
     runtime.mkdir()

@@ -27,7 +27,7 @@ test('Cloudflare serves the launch cohort, search, and canonical profiles', { ti
   await result.click();
   await tab.waitForURL('**/business-index/profiles/place-*');
   assert.equal(await tab.locator('h1').innerText(), 'Boulon Brasserie and Bakery');
-  assert.match(await tab.locator('link[rel="canonical"]').getAttribute('href'), /^https:\/\/www\.ocalaassetsecurity\.com\/business-index\/profiles\/place-/);
+  assert.match(await tab.locator('link[rel="canonical"]').getAttribute('href'), /^https:\/\/directory\.ocalaassetsecurity\.com\/business-index\/profiles\/place-/);
   const structured = JSON.parse(await tab.locator('script[type="application/ld+json"]').textContent());
   assert.equal(structured[0]['@type'], 'Place');
   assert.equal(structured[1]['@type'], 'BreadcrumbList');
@@ -36,10 +36,10 @@ test('Cloudflare serves the launch cohort, search, and canonical profiles', { ti
 
 test('Cloudflare confines the scope, canonicals and gated data routes', async () => {
   const get = (path, options) => fetch(new URL(path, base), options);
-  for (const path of ['/business-index/', '/business-index/index', '/business-index/index.html']) {
+  for (const path of ['/business-index', '/business-index/index', '/business-index/index.html']) {
     const alias = await get(path + '?q=tampa', { redirect: 'manual' });
     assert.equal(alias.status, 308);
-    assert.equal(alias.headers.get('location'), new URL('/business-index?q=tampa', base).href);
+    assert.equal(alias.headers.get('location'), new URL('/business-index/?q=tampa', base).href);
   }
   const sitemap = await get('/business-index/sitemap.xml');
   assert.equal(sitemap.status, 200);
@@ -57,7 +57,7 @@ test('Cloudflare confines the scope, canonicals and gated data routes', async ()
 });
 
 test('An approved canonical request reuses the existing data gateway', async t => {
-  const origin = 'https://www.ocalaassetsecurity.com';
+  const origin = 'https://directory.ocalaassetsecurity.com';
   const directory = process.env.WT_BI_CLOUDFLARE_PACKAGE;
   assert.ok(directory);
   const { default: worker } = await import(pathToFileURL(path.join(directory, 'worker.mjs')).href);
@@ -69,7 +69,7 @@ test('An approved canonical request reuses the existing data gateway', async t =
   const env = { WT_BI_PUBLIC_APPROVED: '1', WT_BI_SUPABASE_URL: 'https://bindingtest.supabase.co', WT_BI_SERVER_KEY: 'fixture-key' };
   const coverage = await worker.fetch(new Request(origin + '/api/v1/coverage'), env);
   assert.equal(coverage.status, 200);
-  assert.equal(coverage.headers.has('x-robots-tag'), false);
+  assert.match(coverage.headers.get('x-robots-tag'), /noindex/);
   assert.deepEqual(await coverage.json(), { profiles: 3265 });
   const slug = 'place-6076acbc-7f90-4cf0-a375-c66400fd1c8d';
   const form = new URLSearchParams({ slug, request: 'claim', email: 'local@example.test' });
