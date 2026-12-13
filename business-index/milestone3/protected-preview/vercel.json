@@ -1,0 +1,1 @@
+{"rewrites":[{"source":"/api/v1/:path*","destination":"/api/bi"},{"source":"/business-index/mcp","destination":"/api/bi"}]}
