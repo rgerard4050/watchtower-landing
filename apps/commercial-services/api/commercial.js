@@ -354,7 +354,7 @@ module.exports.handlerFor = handlerFor;
 module.exports.transition = transition;
 
 // Local operator triage only. No order, contact details or state transition.
-module.exports.reviewWebsiteEvidence = function (findings, sourceRows) {
+module.exports.reviewWebsiteEvidence = function (findings, sourceRows, checks = []) {
   const sku = 'OAS-SVC-049-AUD';
   if (PRICES[sku] !== 4900) throw new Error('Audit price requires review');
   const seen = new Set();
@@ -369,6 +369,15 @@ module.exports.reviewWebsiteEvidence = function (findings, sourceRows) {
         !/^BIZ-[0-9]{3,5}$/.test(row.ref) || seen.has(row.registration)) continue;
     seen.add(row.registration);
     queue.push({ref:row.ref,reason:'verify_domain'});
+  }
+  for (const item of queue) {
+    const evidence = checks.find(x => x.ref === item.ref);
+    if (!evidence || !/^([a-z0-9-]+\.)+[a-z]{2,24}$/.test(evidence.host) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(evidence.checked)) continue;
+    item.host = evidence.host;
+    item.checked = evidence.checked;
+    item.disposition = evidence.status === 200 && evidence.cityMatch === true
+      ? 'website_found' : 'access_unconfirmed';
   }
   return {sku,queue,qualified:false};
 };

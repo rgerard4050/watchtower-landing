@@ -310,3 +310,14 @@ test('review excludes duplicates and never qualifies missing domains for a sale'
     [row,row,{...row,ref:'BIZ-002',registration:'other',active:false}]),
     {sku:'OAS-SVC-049-AUD',queue:[{ref:'BIZ-001',reason:'verify_domain'}],qualified:false});
 });
+
+test('a responding domain and denied access both require human qualification',()=>{
+ const {reviewWebsiteEvidence}=require('./api/commercial');
+ const row={ref:'BIZ-016',active:true,registration:'test',missing:true};
+ for(const status of [200,403]){
+   const result=reviewWebsiteEvidence([], [row], [{ref:row.ref,status,host:'example.org',checked:'2026-12-13',cityMatch:true}]);
+   assert.equal(result.queue[0].disposition,status===200?'website_found':'access_unconfirmed');
+   assert.equal(result.qualified,false);
+   assert.equal(result.sku,'OAS-SVC-049-AUD');
+ }
+});
