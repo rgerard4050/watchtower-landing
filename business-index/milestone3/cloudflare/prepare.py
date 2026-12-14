@@ -13,7 +13,11 @@ GROUPS = {'assets': {'.css', '.js', '.json'}, 'profiles': {'.html'}, 'locations'
           'industries': {'.html'}, 'sitemaps': {'.xml'}, 'licenses': {'.txt'}}
 
 
-def prepare(candidate, infrastructure, name):
+def prepare(candidate, infrastructure, name, downloads=None):
+    reader = None
+    if downloads:
+        from public_downloads import PublicDownloads
+        reader = PublicDownloads(downloads)
     if not re.fullmatch(r'business-index-[a-z0-9-]{1,60}', name):
         raise ValueError('Use an isolated business-index-* directory name')
     source = candidate / 'business-index'
@@ -41,6 +45,8 @@ def prepare(candidate, infrastructure, name):
     target = infrastructure / name
     target.mkdir(exist_ok=False)
     manifest = {'profiles': profiles, 'static_assets': len(entries), 'asset_bytes': 0, 'sha256': {}}
+    if reader:
+        manifest['downloads_only'] = True
     for file, relative in entries:
         destination = target / 'assets/business-index' / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -54,6 +60,9 @@ def prepare(candidate, infrastructure, name):
             source = re.sub(r'(<meta (?:name="description"|property="og:description") content=")',
                             lambda match: match[1] + 'Page ' + page[1] + '. ', source)
             destination.write_bytes(source.encode('utf8'))
+        if reader and relative.suffix == '.html':
+            html = reader.render(relative.as_posix(), destination.read_text(encoding='utf8'))
+            destination.write_bytes(html.encode('utf8'))
         with destination.open('rb') as data:
             manifest['sha256'][relative.as_posix()] = hashlib.file_digest(data, 'sha256').hexdigest()
         manifest['asset_bytes'] += destination.stat().st_size
@@ -61,6 +70,7 @@ def prepare(candidate, infrastructure, name):
     copy2(Path(__file__).with_name('worker.mjs'), target / 'worker.mjs')
     runtime = target / 'runtime'
     runtime.mkdir()
+    copy2(Path(__file__).parent.parent / 'protected-preview/snapshot.cjs', runtime / 'snapshot.cjs')
     for module in ('bi-api.cjs', 'bi-mcp.cjs'):
         copy2(ROOT / 'lib' / module, runtime / module)
     config = {
@@ -80,5 +90,6 @@ if __name__ == '__main__':
     cli.add_argument('candidate', type=Path)
     cli.add_argument('infrastructure', type=Path)
     cli.add_argument('name')
+    cli.add_argument('--downloads', type=Path, help='Pinned public cohort for offline profile downloads without intake')
     args = cli.parse_args()
-    print(json.dumps(prepare(args.candidate, args.infrastructure, args.name)))
+    print(json.dumps(prepare(args.candidate, args.infrastructure, args.name, args.downloads)))

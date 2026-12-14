@@ -9,9 +9,9 @@ From the Milestone 3 worktree in PowerShell:
 ```powershell
 $cf = 'D:\Watchtower-Cloudflare-compat-20261208'
 $candidate = (Resolve-Path '.superpowers/sdd/BUSINESS_INDEX_ACQUISITION/public-launch').Path
-$package = "$cf/business-index-release-20261211"
+$package = "$cf/business-index-review-20261213"
 $wrangler = "$cf/toolchain/node_modules/wrangler/bin/wrangler.js"
-python -B business-index/milestone3/cloudflare/prepare.py $candidate $cf business-index-release-20261211
+python -B business-index/milestone3/cloudflare/prepare.py $candidate $cf business-index-review-20261213
 $env:WRANGLER_SEND_METRICS = 'false'
 node $wrangler deploy --dry-run --config "$package/wrangler.json" --outdir "$package/bundle"
 node $wrangler dev --local --ip 127.0.0.1 --port 8779 --config "$package/wrangler.json"
@@ -21,19 +21,26 @@ In a second terminal in the same worktree:
 
 ```powershell
 $env:WT_BI_CLOUDFLARE_LOCAL = 'http://127.0.0.1:8779'
-$env:WT_BI_CLOUDFLARE_PACKAGE = 'D:\Watchtower-Cloudflare-compat-20261208\business-index-release-20261211'
+$env:WT_BI_CLOUDFLARE_PACKAGE = 'D:\Watchtower-Cloudflare-compat-20261208\business-index-review-20261213'
 node --test business-index/milestone3/cloudflare/verify.cjs
 ```
 
-The build accepts only the existing public artifact, records asset hashes and leaves private evidence outside `ASSETS`. Local and unapproved requests carry `X-Robots-Tag: noindex, nofollow`. Clean URLs send browsers to the existing canonical paths. The catalog, browser search and sitemap use static assets, so they work before the optional data gateway is configured. The REST API, MCP and review forms return HTTP 503 until the public origin is approved and the existing Supabase backend is configured. Use Worker bindings `WT_BI_SUPABASE_URL` and `WT_BI_SERVER_KEY` for authorized backend setup.
+## Read-only release path
 
-December 11 result. Wrangler 4.172.0 dry-run passed. The package contains 3,971 static files and 23,649,213 static bytes. The emitted Worker is 22.40 KiB, or 7.00 KiB gzip. All three focused tests passed. They covered mobile directory search, a real business profile, canonical redirects, sitemap and path isolation, and the existing data gateway with local fixtures. Workerd required the rate limiter's random key to be generated during the first request. The local demonstration is `http://127.0.0.1:8779/business-index`.
+The live directory is Cloudflare Pages at https://directory.ocalaassetsecurity.com/business-index/. The separate www deployment does not serve this gateway. Keep Pages and the Worker independently reversible.
 
-## Launch boundary
+For the API-only package, use the pinned cohort from protected-preview/prepare.cjs. The output directory must be new. No database credentials or hosted SQL are necessary.
 
-The canonical target remains `https://www.ocalaassetsecurity.com/business-index`. On December 11 the hostname resolved to a Vercel CNAME and the target returned Vercel HTTP 404. The generated Worker has no routes, no public development or preview hostname, and no `WT_BI_PUBLIC_APPROVED` variable. These are the local packaging defaults.
+~~~powershell
+$adapter = 'business-index/milestone3/cloudflare'
+python -B "$adapter/prepare_snapshot.py" "$env:WT_INDEX_PACKAGE/lib/cohort.json" $env:WT_BI_CLOUDFLARE_PACKAGE
+node --test "$adapter/snapshot.test.cjs" "$adapter/gateway.test.cjs"
+~~~
 
-1. Verify that an approved Cloudflare ingress can reach the canonical hostname path with zero additional cost. Cloudflare route ownership and live account quota remain unconfirmed. The current response proves the canonical path is still served by Vercel. DNS changes fall outside this task.
-2. With explicit authorization, upload to the existing Cloudflare account and activate only the directory route and its required subordinate paths. Leave the domain's root, existing sitemap, robots, Pricing and other API routes on their existing services. Add any REST routing separately, using only the paths in the existing OpenAPI spec.
-3. Set `WT_BI_PUBLIC_APPROVED=1` for the approved canonical release. Confirm canonical profile GETs, search assets, crawler headers and the namespaced sitemap. Submit the sitemap on the existing Search Console property after authorization. The opt-in browser analytics configuration from the accepted release is reused.
-4. Roll back by restoring the prior approved route or removing the new directory route. This leaves the existing site’s DNS and root application in place.
+Snapshot mode serves one published observation per business. The package has no routes and starts disabled. Validate actual workerd asset binding, cold-start CPU, memory, response parity and free-plan limits before requesting route approval. The canonical hostname check is mandatory. Scope any approved routing to the seven documented REST paths and /business-index/mcp. Never route the base directory or private-index asset namespace to this API-only package. Disable WT_BI_PUBLIC_APPROVED and restore the previous routing to roll back.
+
+The separate static package above accepts --downloads followed by the pinned cohort path. This supplies individual JSON downloads, marks developer examples as pending and hides unavailable submission forms. Use verify_downloads.py with that cohort and WT_BI_CANDIDATE set. Keep indexing disabled until independently authorized.
+
+## Database-backed mode
+
+Default RPC mode requires the approved origin, WT_BI_PUBLIC_APPROVED=1 and restricted WT_BI_SUPABASE_URL and WT_BI_SERVER_KEY bindings. Verify access to only the designated read and feedback operations before enabling intake. Snapshot mode never invokes those operations. No payment, private tables or account credentials belong in static assets.

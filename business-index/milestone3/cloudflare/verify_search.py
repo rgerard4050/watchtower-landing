@@ -26,8 +26,11 @@ for name, digest in manifest['sha256'].items():
     assert 'content="index,follow"' in html, name
     if name.startswith('profiles/'):
         profiles += 1
-        assert all(key in html for key in ('"Place"', 'BreadcrumbList', 'Overture',
-                                            '/business-index/intake', 'claim', 'correct')), name
+        assert all(key in html for key in ('"Place"', 'BreadcrumbList', 'Overture')), name
+        if manifest.get('downloads_only'):
+            assert 'data:application/json;base64,' in html and '/business-index/intake' not in html, name
+        else:
+            assert all(key in html for key in ('/business-index/intake','claim','correct')), name
 links = re.findall('<loc>(.*?)</loc>', (site / 'sitemaps/directory-1.xml').read_text())
 assert set(links) == urls and len(links) == len(urls) == 3959
 assert profiles == 3265

@@ -24,6 +24,7 @@ const fs=require('fs'),assert=require('assert/strict');
  fs.mkdirSync(path.join(target,'api'));
  fs.mkdirSync(path.join(target,'lib'));
  for(const name of ['bi-api.cjs','bi-mcp.cjs'])fs.copyFileSync(path.join(root,'lib',name),path.join(target,'lib',name));
+ fs.copyFileSync(path.join(__dirname,'snapshot.cjs'),path.join(target,'lib/snapshot.cjs'));
  fs.copyFileSync(path.join(__dirname,'bi.js'),path.join(target,'api/bi.js'));
  fs.copyFileSync(path.join(__dirname,'vercel.json'),path.join(target,'vercel.json'));
  fs.writeFileSync(path.join(target,'lib/cohort.json'),JSON.stringify({coverage,rows}));

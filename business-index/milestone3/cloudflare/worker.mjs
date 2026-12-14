@@ -1,3 +1,20 @@
+import snapshot from './runtime/snapshot.cjs';
+const acceptedDigest = '781a7b9ed86b177a57e196c18e0683462938f32e5babd28e9af49017c66a1c15';
+const cache = new WeakMap();
+async function loadSnapshot(assets) {
+  const response = await assets.fetch(new Request(canonicalOrigin + '/private-index/cohort.json'));
+  if (!response.ok) throw Error('Missing snapshot');
+  const bytes = await response.arrayBuffer();
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
+  if (hex !== acceptedDigest) throw Error('Unreviewed snapshot');
+  return snapshot(JSON.parse(new TextDecoder().decode(bytes)));
+}
+async function snapshotRead(assets) {
+  if (!cache.has(assets)) cache.set(assets, loadSnapshot(assets));
+  try { return await cache.get(assets); }
+  catch (err) { cache.delete(assets); throw err; }
+}
 import businessIndex from './runtime/bi-api.cjs';
 
 const canonicalOrigin = 'https://directory.ocalaassetsecurity.com';
@@ -28,13 +45,20 @@ function canonicalize(value) {
 
 async function invoke(request, url, env, isPublic) {
   const backend = { url: env.WT_BI_SUPABASE_URL ?? '', key: env.WT_BI_SERVER_KEY ?? '' };
-  if (!isPublic || !backend.url || !backend.key) {
+  const useSnapshot = env.WT_BI_READ_MODE === 'snapshot';
+  if (!isPublic || (env.WT_BI_READ_MODE && !['snapshot','rpc'].includes(env.WT_BI_READ_MODE)) ||
+      (useSnapshot ? url.pathname === base + '/intake' : !backend.url || !backend.key)) {
     return Response.json({ error: 'Public backend unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  }
+  let reader;
+  if (useSnapshot) {
+    try { reader = await snapshotRead(env.ASSETS); }
+    catch { return Response.json({error:'Public snapshot unavailable'}, {status:503}); }
   }
   const handler = businessIndex.createHandler({
     origin: canonicalOrigin,
-    read: async (operation, parameters) => canonicalize(await businessIndex.supabaseRpc('wt_bi_directory_read', { operation, parameters }, backend)),
-    feedback: values => businessIndex.supabaseRpc('wt_bi_directory_feedback', values, backend),
+    read: reader ?? (async (operation, parameters) => canonicalize(await businessIndex.supabaseRpc('wt_bi_directory_read', { operation, parameters }, backend))),
+    feedback: useSnapshot ? undefined : values => businessIndex.supabaseRpc('wt_bi_directory_feedback', values, backend),
     metrics: event => console.info(JSON.stringify({ source: 'business-index', ...event })),
   });
   const headers = Object.fromEntries(request.headers);
@@ -55,6 +79,7 @@ async function invoke(request, url, env, isPublic) {
   // The existing handler's streaming body reader enforces the same byte limits on both hosts.
   req[Symbol.asyncIterator] = () => (request.body ?? new ReadableStream({ start(controller) { controller.close(); } }))[Symbol.asyncIterator]();
   await handler(req, res);
+  if (useSnapshot && response) response.headers.set("X-Index-Source","published-snapshot");
   return response ?? new Response(null, { status: 500 });
 }
 
