@@ -25,3 +25,8 @@ await mkdir(join(destination,'api'));
 await copyFile(join(root,'api/commercial.js'),join(destination,'api/commercial.js'));
 await copyFile(join(root,'api/operator-email-callback.js'),join(destination,'api/operator-email-callback.js'));
 await copyFile(join(root,'vercel.json'),join(destination,'vercel.json'));
+
+// The private worksheet is generated separately and must never enter the public build.
+await mkdir(join(destination,'api/_lib'));
+await copyFile(join(root,'api/_lib/orders.cjs'),join(destination,'api/_lib/orders.cjs'));
+await copyFile(join(root,'audit.html'),join(destination,'audit.html'));

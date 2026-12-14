@@ -132,7 +132,7 @@ test('advances through all manual gates and rejects skips or stale updates',asyn
   const db=fixture();
   const h=handlerFor(env,db.request);
   await call(h,'intake',row);
-  const advance=(action,version)=>call(h,'orders',{id,action,version,detail:'Synthetic evidence reference'},'test-staff');
+  const advance=(action,version)=>call(h,'orders',{id,action,version,detail:action==="record_invoice"?"INV-123":'Synthetic evidence reference',...(action==="verify_payment"?{invoice:"INV-123",confirmed:true,amount_cents:9900,currency:"USD"}:{})},'test-staff');
   assert.equal((await advance('verify_payment',0)).status,409);
   const actions=['quote','record_approval','record_invoice','verify_payment','start','verify_delivery','deliver'];
   for(const [version,action] of actions.entries()) assert.equal((await advance(action,version)).status,200);
@@ -147,11 +147,11 @@ test('advances $49 audit SKU through full manual invoice and delivery workflow',
   const db=fixture();
   const h=handlerFor(env,db.request);
   const auditId='20000000-0000-4000-8000-000000000002';
-  const auditRow={...row,id:auditId,sku:'OAS-SVC-049-AUD',business:'TEST ONLY — $49 Audit',scope:'Verify $49 audit intake and manual invoice workflow.'};
+  const auditRow={...row,id:auditId,sku:'OAS-SVC-049-AUD',business:'TEST ONLY â€” $49 Audit',scope:'Verify $49 audit intake and manual invoice workflow.'};
   const created=await call(h,'intake',auditRow);
   assert.equal(created.status,202);
   assert.deepEqual(created.data,{reference:auditId});
-  const advance=(action,version)=>call(h,'orders',{id:auditId,action,version,detail:'$49 audit step '+action},'test-staff');
+  const advance=(action,version)=>call(h,'orders',{id:auditId,action,version,detail:action==="record_invoice"?"INV-123":'$49 audit step '+action,...(action==="verify_payment"?{invoice:"INV-123",confirmed:true,amount_cents:4900,currency:"USD"}:{})},'test-staff');
   const actions=['quote','record_approval','record_invoice','verify_payment','start','verify_delivery','deliver'];
   for(const [version,action] of actions.entries()) assert.equal((await advance(action,version)).status,200);
   const [final]=(await call(handlerFor(env,db.request),'orders',null,'test-staff')).data.orders;
@@ -320,4 +320,13 @@ test('a responding domain and denied access both require human qualification',()
    assert.equal(result.qualified,false);
    assert.equal(result.sku,'OAS-SVC-049-AUD');
  }
+});
+
+test('settlement requires a matching invoice, independently checked amount and separate evidence',()=>{
+  const {transition}=require('./api/_lib/orders.cjs');
+  const current={version:3,state:'invoiced',sku:'OAS-SVC-049-AUD',history:[{state:'invoiced',detail:'INV-123'}],quote:{amount_cents:4900,currency:'USD'}};
+  const entry={version:3,action:'verify_payment',invoice:'INV-123',amount_cents:4900,currency:'USD',detail:'PAY-123',confirmed:true};
+  for(const diff of [{invoice:'INV-456'},{amount_cents:4899},{currency:'EUR'},{detail:'INV-123'},{confirmed:false}])
+    assert.throws(()=>transition(current,{...entry,...diff},'staff'),/Match the invoice/);
+  assert.equal(transition(current,entry,'staff').state,'paid');
 });

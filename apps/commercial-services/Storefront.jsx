@@ -6,49 +6,49 @@ export default function Storefront({onSelect: handleSelectPackageForIntake, onSa
   return (
 
         <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-12">
-          {/* Hero Value Banner */}
+          <a className="inline-block rounded-xl bg-cyan-700 px-5 py-3 font-bold text-white" href="/audit.html">Request a $49 audit by email</a>
           <section className="rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 border border-slate-800 p-6 sm:p-8 shadow-xl">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
               <div className="max-w-3xl space-y-3">
                 <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 text-xs font-medium">
                   <Activity className="w-3.5 h-3.5" />
-                  Ocala &amp; Central Florida Commercial Technical &amp; Diligence Desk
+                  Watchtower • Ocala &amp; Central Florida
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-bold break-words text-white tracking-tight">
-                  Fixed-Price Technical Rescue, Primary-Source Corporate Intelligence &amp; Automation Repair
+                  Find what’s costing you inquiries. Decide what to fix first.
                 </h2>
                 <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-                  Clearly scoped commercial services from Ocala Asset Security. Every engagement includes explicit exclusions, written acceptance criteria, and primary-source verification — billed strictly after written Scope Quote Approval via verified manual invoice.
+                  Start with a $49 website audit. We follow the path from your homepage to a call, booking or quote and give you a ranked list of fixes.
                 </p>
               </div>
               <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-4 lg:w-80 shrink-0 space-y-2.5">
                 <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Transparent Fulfillment Protocol
+                  How it works
                 </div>
                 <ol className="text-xs text-slate-300 space-y-1.5">
                   <li className="flex items-center gap-2">
                     <span className="w-5 h-5 rounded-full bg-slate-800 text-cyan-300 font-mono flex items-center justify-center text-[11px]">
                       1
                     </span>
-                    Submit Scoped Intake &amp; Evidence URL
+                    Tell us what you need
                   </li>
                   <li className="flex items-center gap-2">
                     <span className="w-5 h-5 rounded-full bg-slate-800 text-cyan-300 font-mono flex items-center justify-center text-[11px]">
                       2
                     </span>
-                    Approve Fixed-Price Scope Quote
+                    Approve a written quote
                   </li>
                   <li className="flex items-center gap-2">
                     <span className="w-5 h-5 rounded-full bg-slate-800 text-amber-300 font-mono flex items-center justify-center text-[11px]">
                       3
                     </span>
-                    Settle Manual Verified Invoice
+                    Pay the agreed invoice
                   </li>
                   <li className="flex items-center gap-2">
                     <span className="w-5 h-5 rounded-full bg-slate-800 text-emerald-300 font-mono flex items-center justify-center text-[11px]">
                       4
                     </span>
-                    Verified Execution &amp; Written Report
+                    Receive your written report
                   </li>
                 </ol>
               </div>
@@ -61,7 +61,7 @@ export default function Storefront({onSelect: handleSelectPackageForIntake, onSa
               <div>
                 <h3 className="text-xl font-bold text-white">Commercial Service Packages</h3>
                 <p className="text-sm text-slate-400">
-                  Inspect scope boundaries, strict exclusions, acceptance criteria, and illustrative sample deliverables before requesting a quote.
+                  Compare what you receive and what each service excludes.
                 </p>
               </div>
               <span className="text-xs font-mono text-slate-400">

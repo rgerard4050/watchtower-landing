@@ -6,22 +6,7 @@ const PROOF = '__Host-oas-operator-proof';
 const VERIFIER = '__Host-oas-email-verifier';
 const COOKIE_FLAGS = '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=';
 const VERIFY_PAGE = '/?view=operator&verify=operator';
-const PRICES = Object.freeze({
-  'OAS-SVC-049-AUD': 4900,
-  'OAS-SVC-099-WBR': 9900,
-  'OAS-SVC-149-VBI': 14900,
-  'OAS-SVC-299-BAR': 29900
-});
-const ACTIONS = {
-  quote: ['requested','quoted'],
-  record_approval: ['quoted','approved'],
-  record_invoice: ['approved','invoiced'],
-  verify_payment: ['invoiced','paid'],
-  start: ['paid','fulfilling'],
-  verify_delivery: ['fulfilling','verified'],
-  deliver: ['verified','delivered']
-};
-const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const {PRICES,UUID,HttpError,bounded,intake,transition}=require('./_lib/orders.cjs');
 const VERIFIER_PATTERN = /^[\w-]{43}$/;
 const CODE_PATTERN = /^[\w-]{20,128}$/;
 const OTP_PATTERN = /^\d{6,8}$/;
@@ -76,45 +61,6 @@ async function exchangePkceWithVerifiers(authCall, code, verifiers) {
     lastStatus = result.status;
   }
   return {ok: false, status: lastStatus};
-}
-
-class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
-}
-
-function bounded(value, max, min = 1) {
-  if (typeof value !== 'string' || value.trim().length < min || value.length > max)
-    throw new HttpError(400, 'Check the required fields and length limits.');
-  return value.trim();
-}
-
-function intake(body) {
-  if (!UUID.test(body.id) || !Object.hasOwn(PRICES, body.sku) || body.confirm !== true)
-    throw new HttpError(400, 'Choose a service and confirm the scope terms.');
-  const contact = bounded(body.email, 254);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) throw new HttpError(400, 'Enter a valid email.');
-  return {
-    id: body.id, sku: body.sku,
-    intake: {
-      business: bounded(body.business, 160), name: bounded(body.name, 120), email: contact,
-      scope: bounded(body.scope, 3000, 10), target: bounded(body.target || '', 500, 0),
-      scope_terms_confirmed: true
-    },
-    history: [{ state: 'requested', at: new Date().toISOString(), actor: 'customer' }]
-  };
-}
-
-function transition(order, body, user, at = new Date().toISOString()) {
-  const path = Object.hasOwn(ACTIONS, body.action) && ACTIONS[body.action];
-  if (!path || path[0] !== order.state || body.version !== order.version)
-    throw new HttpError(409, 'The order changed or that transition is unavailable.');
-  const detail = bounded(body.detail, 2000, 5);
-  const next = {
-    state: path[1], version: order.version + 1,
-    history: [...order.history, { state: path[1], detail, actor: user, at }]
-  };
-  if (body.action === 'quote') next.quote = { scope: detail, amount_cents: PRICES[order.sku], currency: 'USD', issued_at: at };
-  return next;
 }
 
 function handlerFor(env = process.env, request = fetch) {
@@ -332,7 +278,7 @@ function handlerFor(env = process.env, request = fetch) {
       }
       if (!UUID.test(body.id) || !Number.isInteger(body.version)) throw new HttpError(400, 'Invalid order reference.');
       const where = table + '?id=eq.' + body.id;
-      const response = await call(where + '&select=id,sku,state,version,history');
+      const response = await call(where + '&select=id,sku,state,version,history,quote');
       if (!response.ok) throw new HttpError(503, 'Order is unavailable.');
       const [order] = await response.json();
       if (!order) return send(404, {error:'Order is unavailable.'});

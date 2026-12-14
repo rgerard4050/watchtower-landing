@@ -1,0 +1,138 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Watchtower | Private audit desk</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f6f3;font:16px/1.5 system-ui;color:#142f34;margin:0 auto;max-width:940px;padding:22px}h1{font:38px Georgia;margin:10px 0}h2{margin:2px 0 12px;font-size:20px}article{margin:20px 0;padding:24px;border:1px solid #cddbd6;border-radius:14px;background:white;overflow-wrap:anywhere}summary{cursor:pointer}label{display:block;font-weight:600;margin:12px 0}input:not([type=checkbox]),textarea,button{display:block;padding:12px;font:inherit;border-radius:7px;border:1px solid #859c96;width:100%;margin-top:6px;background:white;font-weight:400}button{background:#075b4f;color:white;font-weight:700;cursor:pointer}small{font-size:14px;color:#395760}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}#status{background:#fff3cd;position:sticky;top:5px;padding:9px;z-index:2}#status:empty{display:none}b{color:#006858}progress{accent-color:#006858;width:100%}.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:190px}#print{display:none}@media print{body>*{display:none!important}body #print{display:block!important}body{background:white}pre{font-size:11pt}}</style>
+<body><b>WATCHTOWER &nbsp; / &nbsp; LOCAL ONLY</b><h1>Private audit desk</h1>
+<small>One $49 engagement at a time. This file sends nothing and stores no customer data when closed. Save a password-protected copy before leaving. Keep backups private and reopen only your own files.</small>
+<p id="status" role="status"></p>
+<article id="start"><h2>Start with the customer's email</h2>
+<p>Check the sender, business and public URL independently. Never use credentials or follow private links. Paste the nine request lines or select the text attachment.</p>
+<details><summary>Enter a request from an ordinary email</summary>
+<p>Confirm the details and authority directly with the customer. Use a public site only.</p>
+<form id="assist"><label>Business<input name="business" maxlength="100" required></label>
+<label>Website<input name="target" maxlength="240" required placeholder="example.com"></label>
+<label>Customer name<input name="contact" maxlength="90" required></label>
+<label>Customer email<input name="email" type="email" maxlength="150" required></label>
+<label>Visitor goal<input name="goal" maxlength="100" required></label>
+<label>Issue to check<input name="notes" maxlength="360"></label>
+<label><input type="checkbox" required> The customer confirmed authority and understands that a quote comes before any invoice.</label>
+<button>Prepare request for review</button></form></details>
+<label>Request attachment<input type="file" id="file" accept=".txt"></label>
+<label>Request text<textarea id="request" rows="7" placeholder="Please quote the $49 website audit."></textarea></label>
+<button id="load">Review request</button>
+<hr><h2>Resume saved work</h2>
+<label>Private case file<input type="file" id="restore" accept=".wtcase"></label>
+<label>Case passphrase<input type="password" id="unlock" autocomplete="off"></label><button id="resume">Open case</button></article>
+<div id="desk" hidden>
+<article><b id="state"></b><progress max="7" id="progress"></progress><pre id="summary"></pre><details><summary>Private order history</summary><pre id="history"></pre></details></article>
+<article id="next"><h2 id="heading"></h2><p id="hint"></p>
+<form id="advance">
+<div id="money" hidden><label>Exact invoice reference<input id="invoice" maxlength="180"></label><label>Settled USD amount<input type="number" id="amount" min="0.01" step="0.01"></label><label><input type="checkbox" id="settled"> I checked the receiving account and confirmed completed settlement. I did not rely on a screenshot.</label></div>
+<label><span id="label"></span><textarea id="detail" rows="4" maxlength="2000" minlength="5" required></textarea></label>
+<div id="report" hidden><label>Desktop and mobile evidence<textarea id="observed" rows="4" maxlength="1500"></textarea></label>
+<label>HTTP, TLS and search metadata observations<textarea id="technical" rows="4" maxlength="1500"></textarea></label>
+<label>Prioritized fixes, reproduction steps, impact and effort<textarea id="fixes" rows="5" maxlength="2000"></textarea></label>
+<label>Limitations and items not tested<textarea id="limits" rows="2" maxlength="500"></textarea></label>
+<label><input type="checkbox" id="verified"> I checked the report against the approved scope and verified each finding.</label></div>
+<button id="commit"></button></form></article>
+<article id="output" hidden><h2 id="doctype"></h2><small>Review the customer-facing text before sharing. Use your own email and invoicing provider. Nothing is sent automatically.</small><pre id="message"></pre>
+<div class="row"><button id="copy">Copy text</button><button id="pdf">Print or save PDF</button></div></article>
+<article><h2>Keep a private copy</h2><p>Save after each change. Use a unique passphrase of at least 14 characters. There is no recovery service. The case file is a private worksheet, never proof of payment.</p>
+<label>Passphrase<input id="password" type="password" minlength="14" autocomplete="new-password"></label><button id="save">Save encrypted case</button></article>
+</div>
+<pre id="print"></pre>
+<script>
+const module={exports:{}};
+/* shared-order-contract */
+</script>
+<script>
+const $=id=>document.getElementById(id),{readAuditRequest,intake,transition}=module.exports;
+let caseData,order,unsaved=false;
+const steps=[
+ ['quote','Prepare a written quote','Confirm the sender and agree on one public site and goal. State your delivery date, time zone and any limits.','Scope and delivery commitment for the customer'],
+ ['record_approval','Record written approval','Send the quote below. Only continue once the customer explicitly accepts the scope, $49 price and timing.','Approval message reference and date'],
+ ['record_invoice','Record the invoice','Issue a $49 USD invoice through your existing approved method. Send it directly to the verified customer. Never accept card or banking details here.','Exact invoice reference'],
+ ['verify_payment','Confirm settlement','Check the actual transaction with your payment provider. If an amount is partial, disputed or pending, stop and resolve it manually.','Separate settlement reference'],
+ ['start','Begin the audit','Recheck external settlement before work. Confirm permission for any interaction beyond reading the public site.','Start time, agreed deadline and lead path'],
+ ['verify_delivery','Prepare the audit report','Use only observed facts. Include the URL, date, desktop and 320 px checks. Identify each issue, business impact and a practical fix.','Private review note and evidence reference'],
+ ['deliver','Confirm delivery','Review the report below, export it and send it to the agreed recipient. Only then record delivery.','Sent message reference, recipient and time']
+];
+const refs=['requested','quoted','approved','invoiced','paid','fulfilling','verified','delivered'];
+const notify=text=>$('status').textContent=text;
+const reportKeys=['observed','technical','fixes','limits'];
+function reconstruct(c){
+ const initial=intake(readAuditRequest(c.text));
+ initial.history[0].at=c.created;
+ let current={...initial,state:'requested',version:0};
+ if(!Array.isArray(c.events)||c.events.length>7)throw Error('Invalid case.');
+ for(const event of c.events){
+  if(event.action!==steps[current.version][0])throw Error('Invalid case history.');
+  current={...current,...transition(current,event,'founder',event.at)};
+ }
+ if(current.version>=6&&reportKeys.some(key=>!c.report?.[key]?.trim()))throw Error('Report missing.');
+ return current;
+}
+function show(c){
+ const next=reconstruct(c);caseData=c;order=next;
+ const {id,intake:r,version:v,history}=order;
+ $('start').hidden=true;$('desk').hidden=false;$('next').hidden=v===7;
+ $('state').textContent='AUDIT · '+refs[v].toUpperCase()+' · $49 USD';
+ $('progress').value=v;
+ $('summary').textContent=[r.business,r.name+' · '+r.email,r.target,r.scope,'Reference '+id].join('\n');
+ $('history').textContent=history.map(h=>[h.at,h.state,h.detail].join(' · ')).join('\n');
+ $('advance').reset();
+ if(v<7){const step=steps[v];$('heading').textContent=step[1];$('hint').textContent=step[2];$('label').textContent=step[3];$('commit').textContent=step[1]}
+ $('money').hidden=v!==3;$('report').hidden=v!==5;
+ for(const key of ['invoice','amount','settled'])$(key).required=v===3;
+ for(const key of [...reportKeys,'verified'])$(key).required=v===5;
+ $('output').hidden=!v;
+ const heading=v>=6?'Website audit report':v===5?'Work started':v===4?'Payment recorded':v===3?'Invoice follow-up':v===2?'Approval received':'Website audit quote';
+ $('doctype').textContent=heading;
+ const lines=['OCALA ASSET SECURITY',heading,'Reference '+id,r.business,r.target,r.scope];
+ if(v===1||v===2)lines.push('$49 USD for a written desktop and mobile audit of one visitor path. Includes technical observations and prioritized fixes. Site edits, private systems, paid tools and performance guarantees are excluded.',order.quote.scope,v===1?'Reply with your written approval of the scope, $49 fee and delivery terms. We will then send a manual invoice. Work starts after settlement and receipt of the required information.':'Thank you for approving the quote. We will send your invoice separately.');
+ if(v===2)lines.push('Invoice line item: Website conversion and technical audit • '+r.target+' • $49.00 USD • reference '+id);
+ if(v===3)lines.push('Your $49 USD invoice reference is '+history[3].detail+'. Use the separately issued invoice. Please contact us directly if the amount or recipient differs.');
+ if(v===4||v===5)lines.push('We have recorded your $49 USD payment for invoice '+history[3].detail+'.',order.quote.scope);
+ if(v>=6)lines.push('Reviewed '+history[6].at.slice(0,10)+' UTC',order.quote.scope,'Desktop and mobile\n'+c.report.observed,'Technical evidence\n'+c.report.technical,'Recommended fixes\n'+c.report.fixes,'Limitations\n'+c.report.limits);
+ $('message').textContent=lines.join('\n\n');$('print').textContent=v?$('message').textContent:'';
+}
+function guard(fn){return async e=>{e.preventDefault();notify('');try{await fn()}catch(err){notify(err.message)}}}
+$('assist').onsubmit=guard(()=>{
+ const values=new FormData($('assist')),v=k=>values.get(k).trim().replace(/\s+/g,' ');
+ const site=v('target');
+ const text=['Please quote the $49 website audit.','Reference: '+crypto.randomUUID(),'Business: '+v('business'),'Website: '+(site.includes('://')?site:'https://'+site),'Contact: '+v('contact'),'Reply: '+v('email'),'Goal: '+v('goal'),'Notes: '+(v('notes')||'None'),'I can authorize this review and will approve a written quote before invoicing.'].join('\n');
+ readAuditRequest(text);$('request').value=text;$('request').focus();
+});
+$('file').onchange=guard(async()=>{const f=$('file').files[0];if(!f||f.size>8192)throw Error('Choose a small request text file.');$('request').value=await f.text()});
+$('load').onclick=guard(()=>{show({text:$('request').value,created:new Date().toISOString(),events:[]});unsaved=true});
+$('advance').onsubmit=guard(()=>{
+ if(order.version===3&&$('amount').valueAsNumber!==49)throw Error('Match the invoice and full USD amount to the provider record.');
+ const event={action:steps[order.version][0],version:order.version,detail:$('detail').value.trim(),at:new Date().toISOString()};
+ if(order.version===3)Object.assign(event,{invoice:$('invoice').value.trim(),amount_cents:Math.round(Number($('amount').value)*100),currency:'USD',confirmed:$('settled').checked});
+ const updated={...caseData,events:[...caseData.events,event]};
+ if(order.version===5)updated.report=Object.fromEntries(reportKeys.map(k=>[k,$(k).value.trim()]));
+ show(updated);unsaved=true;notify('Updated locally. Save a new encrypted copy before closing.');$('output').scrollIntoView();
+});
+$('pdf').onclick=()=>window.print();
+$('copy').onclick=guard(async()=>{await navigator.clipboard.writeText($('message').textContent);notify('Copied for review. Nothing was sent.')});
+async function key(password,salt){
+ const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+$('save').onclick=guard(async()=>{
+ const password=$('password').value;if(password.length<14)throw Error('Use at least 14 characters.');
+ const current=caseData,filename=order.id+'-v'+order.version+'.wtcase';
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},await key(password,salt),new TextEncoder().encode(JSON.stringify(current)));
+ const a=document.createElement('a');a.download=filename;a.href=URL.createObjectURL(new Blob([salt,iv,data]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+ $('password').value='';if(caseData===current)unsaved=false;notify('Check Downloads for '+filename+'. Keep this file private.');
+});
+$('resume').onclick=guard(async()=>{
+ const file=$('restore').files[0];if(!file||file.size>150000)throw Error('Choose your own case file.');
+ try{const data=new Uint8Array(await file.arrayBuffer());const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(16,28)},await key($('unlock').value,data.slice(0,16)),data.slice(28));
+ show(JSON.parse(new TextDecoder().decode(raw)));$('unlock').value='';notify('Reopened a saved copy. Check for newer versions and verify settlement independently.');
+ }catch{throw Error('Cannot open this case. Check the file and passphrase.')}
+});
+window.onbeforeunload=e=>{if(unsaved){e.preventDefault();e.returnValue=''}};
+</script></body></html>

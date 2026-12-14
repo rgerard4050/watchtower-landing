@@ -1,0 +1,11 @@
+import {readFile,writeFile} from 'node:fs/promises';
+import {resolve,dirname,join,relative,isAbsolute} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=dirname(fileURLToPath(import.meta.url));
+const out=resolve(process.argv[2]);
+const rel=relative(root,out);
+if(!rel.startsWith('..')&&!isAbsolute(rel))throw Error('Use a private output folder outside the storefront');
+const source=await readFile(join(root,'api/_lib/orders.cjs'),'utf8');
+const template=await readFile(join(root,'desk.template.html'),'utf8');
+if(source.includes('</script>')||!template.includes('/* shared-order-contract */'))throw Error('Review build inputs');
+await writeFile(out,template.replace('/* shared-order-contract */',()=>"(function(){\n"+source+"\n})();"),{flag:'wx'});

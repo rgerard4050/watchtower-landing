@@ -11,8 +11,8 @@ const panel = 'rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:p-7 space
 const NEXT = {
   requested:['quote','Issue scope quote','Final scope and delivery terms'],
   quoted:['record_approval','Record written customer approval','Approval email or signed quote reference'],
-  approved:['record_invoice','Record manual invoice','Verified invoice number or reference'],
-  invoiced:['verify_payment','Record verified settlement','Settlement reference and verified amount'],
+  approved:['record_invoice','Record sent invoice','Invoice reference only'],
+  invoiced:['verify_payment','Record verified settlement','Independent settlement reference'],
   paid:['start','Start fulfillment','Work start note'],
   fulfilling:['verify_delivery','Verify acceptance criteria','Evidence for each acceptance criterion'],
   verified:['deliver','Record delivery','Delivery reference and recipient confirmation when available']
@@ -101,8 +101,16 @@ function Order({order,save,pending}) {
     {order.state==='fulfilling' && <ul className="list-disc pl-5">{pkg?.acceptanceCriteria.map(item=><li key={item}>{item}</li>)}</ul>}
     {action && <form key={order.version} className="space-y-3" onSubmit={event=>{
       event.preventDefault();
-      save({id:order.id,version:order.version,action,detail:new FormData(event.currentTarget).get('detail')});
+      const data=new FormData(event.currentTarget);
+      save({id:order.id,version:order.version,action,detail:data.get('detail'),
+        ...(action==='verify_payment'?{invoice:data.get('invoice')?.trim(),currency:'USD',
+          amount_cents:Math.round(Number(data.get('amount'))*100),confirmed:data.has('settled')}: {})});
     }}>
+      {action==='verify_payment' && <>
+        <FormField name="invoice" label="Matching invoice reference" maxLength={2000}/>
+        <label className="block">Settled amount in USD<input className={field} name="amount" type="number" min="0.01" step="0.01" required/></label>
+        <label><input type="checkbox" name="settled" required/> I matched the invoice to completed payment in the receiving account.</label>
+      </>}
       <label className="block">{detailLabel}<textarea name="detail" className={field} required minLength={5} maxLength={2000}/></label>
       <button className={button} disabled={pending}>{label}</button>
     </form>}
