@@ -113,10 +113,12 @@ async function mockSupabase(page, { signedIn = true, userValid = signedIn, drive
 }
 
 async function enableCamera(page) {
-  if (!await page.locator('#scan-menu').isVisible()) await page.locator('#menu-toggle-btn').click();
+  if (await page.locator('#scan-menu').isVisible()) await page.locator('#menu-close-btn').click();
   const start = page.locator('#start-camera-btn');
-  if (await start.isEnabled()) await start.click();
-  else await page.locator('#menu-close-btn').click();
+  if (await start.isVisible()) {
+    await expect(start).toBeEnabled();
+    await start.click();
+  }
 }
 
 async function capturePhoto(page) {
@@ -145,8 +147,11 @@ test('requires a Resident session and contains no demo or XP workflow', async ({
 test('camera permission starts only after the user action', async ({ page }) => {
   await page.goto('/scanner.html');
   expect(await page.evaluate(() => window.__cameraRequests)).toBe(0);
+  await expect(page.locator('#scan-menu')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Enable camera' })).toBeVisible();
   await enableCamera(page);
   expect(await page.evaluate(() => window.__cameraRequests)).toBe(1);
+  await expect(page.locator('#start-camera-btn')).toBeHidden();
   await expect(page.locator('#capture-btn')).toBeEnabled();
 });
 
@@ -175,7 +180,6 @@ test('metadata without a camera frame never enables capture and can be restarted
   await expect(page.locator('#capture-btn')).toBeDisabled();
   await expect(page.locator('#status')).toContainText('No usable live camera frame', { timeout: 8000 });
   await page.evaluate(() => { window.__cameraFrames = true; });
-  await page.locator('#menu-toggle-btn').click();
   await page.getByRole('button', { name: 'Restart camera' }).click();
   await expect(page.locator('#capture-btn')).toBeEnabled();
 });

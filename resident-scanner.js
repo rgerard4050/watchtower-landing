@@ -362,7 +362,9 @@
     capture.disabled = !accessToken || (!reviewTarget && !hasEditableCollection() && !canRequestPickup()) || !preview.hidden
       || !cameraReady || busy || Boolean(pendingCapture);
     startCamera.disabled = !accessToken || !collection || !preview.hidden || busy || openingCamera || frameReady || Boolean(pendingCapture);
-    startCamera.textContent = stream ? 'Restart camera' : 'Enable camera';
+    startCamera.hidden = cameraReady || !preview.hidden || !accessToken || !collection;
+    startCamera.disabled = startCamera.disabled || Boolean(previewCheck);
+    startCamera.textContent = openingCamera || previewCheck ? 'Opening camera...' : stream ? 'Restart camera' : 'Enable camera';
   }
 
   function cancelPreviewCheck() {
@@ -462,6 +464,7 @@
     $('driver-mode-link').hidden = true;
     $('scanner-sign-in').hidden = !signIn;
     startCamera.disabled = true;
+    startCamera.hidden = true;
     capture.disabled = true;
     setStatus(message, true);
   }
@@ -1323,7 +1326,7 @@
       renderCollection();
       syncCamera();
       historyButton.disabled = false;
-      setStatus('Ready. Scan materials into your private Resident collection.');
+      setStatus('Ready. Enable your camera to scan materials.');
       const query = new URLSearchParams(location.search);
       if (query.has('review') && query.has('collection')) {
         try {

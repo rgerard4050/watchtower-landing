@@ -123,7 +123,15 @@
     .review-activity a, .review-activity button { margin-inline-start: 12px; }
     #collection-support-form { margin-block: 12px; }
     #collection-items { max-height: 260px; overflow: auto; }
-    #start-camera-btn { margin-top: 18px; }
+    #start-camera-btn {
+      position: absolute; z-index: 3; left: 50%; top: 45%;
+      transform: translate(-50%, -50%); width: min(270px, calc(100% - 48px));
+      min-height: 56px; border: 0; border-radius: 999px;
+      background: #e2edf4; color: #080c0f; font-size: 17px;
+      box-shadow: 0 0 0 1px #ffffff44, 0 8px 30px #0009;
+    }
+    /* Installation belongs outside the camera view, not over the shutter. */
+    #wtInstallBtn { display: none !important; }
     @media (min-width: 700px) {
       .menu-drawer { border-radius: 18px 0 0 18px; }
       #result { left: 50%; right: auto; width: min(620px, 100%); transform: translateX(-50%); }
@@ -181,13 +189,14 @@
         <p id="collection-support-status" role="status"></p>
       </details>
     </section>
-    <button id="start-camera-btn" type="button" disabled>Enable camera</button>
+
   </aside>
   <main id="scanner-root">
     <div class="camera">
       <video id="webcam" autoplay playsinline muted aria-label="Live camera preview"></video>
       <img id="preview" alt="Captured photo for review" hidden>
       <div class="reticle" aria-hidden="true"></div>
+      <button id="start-camera-btn" type="button" disabled>Checking sign-in...</button>
       <div class="camera-controls">
         <div class="top-controls">
           <button id="flashlight-btn" class="icon-button" type="button" aria-label="Turn flashlight on" aria-pressed="false">⚡</button>
