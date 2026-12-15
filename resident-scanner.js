@@ -14,8 +14,19 @@
   const status = $('status');
   const result = $('result');
   const collectionPanel = $('collection-panel');
+  const menu = $('scan-menu');
+  const menuToggle = $('menu-toggle-btn');
+  const menuClose = $('menu-close-btn');
+  const menuBackdrop = $('menu-backdrop');
+  const flashlight = $('flashlight-btn');
+  const streakBadge = $('streak-badge');
+  const godOfferBadge = $('god-offer-badge');
+  const resultDetails = $('result-details');
   let accessToken;
   let stream;
+  let scanStreak = 0;
+  let lastStreakCaptureId;
+  let flashlightEnabled = false;
   let cameraAttempt = 0;
   let openingCamera = false;
   let previewCheck;
@@ -125,7 +136,7 @@
           const state = document.createElement('p');
           state.textContent = ['STAGED_LOCKED', 'staged'].includes(bucket.status)
             ? 'Locked · awaiting review' : (bucket.meetsMinimumOffer ?? bucket.estimatedResidentDollars >= 40)
-              ? 'Open · eligible for review' : 'Open · valuation pending';
+              ? 'Open · $40 minimum met' : 'Open · valuation pending';
 
           const date = document.createElement('p');
           date.className = 'notice';
@@ -235,12 +246,17 @@
     });
   }
 
-  function hasEditableCollection() {
-    return Boolean(collection?.collectionId) && ['open', 'DRAFT', 'READY_TO_STAGE'].includes(collection.status);
+  function hasEditableCollection(bucket = collection) {
+    return Boolean(bucket?.collectionId) && ['open', 'DRAFT', 'READY_TO_STAGE'].includes(bucket.status);
   }
 
   function isLocked() {
     return ['staged', 'STAGED_LOCKED'].includes(collection?.status);
+  }
+
+  function canStageCollection(bucket = collection) {
+    return hasEditableCollection(bucket) && bucket.meetsMinimumOffer === true
+      && (!bucket.stagingVerificationEnabled || bucket.stagingEligibility !== 'awaiting_valuation');
   }
 
   function canRequestPickup() {
@@ -248,10 +264,47 @@
       && collection.routing?.action === 'REQUEST_PICKUP' && collection.pickupRequested !== true;
   }
 
+  function setMenuOpen(open) {
+    menu.hidden = !open;
+    menuBackdrop.hidden = !open;
+    menuToggle.setAttribute('aria-expanded', String(open));
+    menuToggle.setAttribute('aria-label', open ? 'Close scanner menu' : 'Open scanner menu');
+    if (open) menuClose.focus();
+    else menuToggle.focus();
+  }
+
   function setStatus(message, isError = false) {
     status.textContent = message;
     status.classList.toggle('error', isError);
+    status.hidden = !isError && /^(?:Ready\.|Live preview ready\.|Capture the next asset\.)/.test(message);
   }
+
+  async function toggleFlashlight() {
+    if (!stream) {
+      setStatus('Open the camera before using its flashlight.');
+      return;
+    }
+    try {
+      const enabled = !flashlightEnabled;
+      if (!await window.WatchtowerScannerCamera.setTorch(stream, enabled)) {
+        setStatus('This camera does not support a flashlight.');
+        return;
+      }
+      flashlightEnabled = enabled;
+      flashlight.setAttribute('aria-pressed', String(enabled));
+      flashlight.setAttribute('aria-label', enabled ? 'Turn flashlight off' : 'Turn flashlight on');
+    } catch (error) {
+      setStatus(`Flashlight could not be changed: ${error.message || 'camera control unavailable.'}`, true);
+    }
+  }
+
+  menuToggle.addEventListener('click', () => setMenuOpen(menu.hidden));
+  menuClose.addEventListener('click', () => setMenuOpen(false));
+  menuBackdrop.addEventListener('click', () => setMenuOpen(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !menu.hidden) setMenuOpen(false);
+  });
+  flashlight.addEventListener('click', () => void toggleFlashlight());
 
   async function api(resource, body, method = 'POST', signal) {
     const version = sessionVersion;
@@ -291,6 +344,8 @@
     $('valuation-form').reset();
     $('check-approved-offer').hidden = true;
     $('check-approved-offer').disabled = $('calculate-valuation').disabled = false;
+    streakBadge.hidden = godOfferBadge.hidden = true;
+    resultDetails.open = false;
     result.hidden = analyze.hidden = saveItem.hidden = addPhoto.hidden = correctId.hidden = true;
     for (const id of ['summary', 'estimate', 'estimate-notice', 'items', 'tip', 'safety-text', 'asset-details', 'asset-pathway', 'asset-evidence', 'acquisition-status',
       'valuation-result', 'approved-offer-details', 'handling-review-status']) {
@@ -303,8 +358,9 @@
   }
 
   function syncCamera() {
+    const cameraReady = Boolean(stream) && frameReady && hasPlayableFrame();
     capture.disabled = !accessToken || (!reviewTarget && !hasEditableCollection() && !canRequestPickup()) || !preview.hidden
-      || !frameReady || !hasPlayableFrame() || busy || Boolean(pendingCapture);
+      || !cameraReady || busy || Boolean(pendingCapture);
     startCamera.disabled = !accessToken || !collection || !preview.hidden || busy || openingCamera || frameReady || Boolean(pendingCapture);
     startCamera.textContent = stream ? 'Restart camera' : 'Enable camera';
   }
@@ -321,6 +377,9 @@
     cancelPreviewCheck();
     const previous = stream;
     stream = null;
+    flashlightEnabled = false;
+    flashlight.setAttribute('aria-pressed', 'false');
+    flashlight.setAttribute('aria-label', 'Turn flashlight on');
     window.WatchtowerScannerCamera.stopStream(video, previous);
   }
 
@@ -389,6 +448,7 @@
     stagingPhotos = [];
     reviewTarget = null;
     leaveReview.hidden = true;
+    setMenuOpen(signIn);
     $('collection-activity').replaceChildren();
     $('collection-activity').hidden = true;
     $('collection-activity-unread').textContent = '';
@@ -453,9 +513,14 @@
 
   function renderAnalysis(data) {
     $('summary').textContent = publicDescription(data.summary);
-    $('estimate').textContent = data.resident_offer != null ? `$${data.resident_offer.toFixed(2)}`
-      : data.can_add_unvalued || data.reviewId ? 'Valuation pending' : 'No Resident offer available';
-    $('estimate-notice').textContent = data.can_add_unvalued ? 'Save this asset to your collection. Confirmed pricing requires compatible verified inputs.' : (data.valuation ? 'Confirmed offer. Pickup remains subject to eligibility and funding.' : '');
+    const instantAmount = data.instant_estimate?.amount_usd;
+    const amount = Number.isFinite(instantAmount) ? instantAmount
+      : Number.isFinite(data.resident_offer) ? data.resident_offer : 1;
+    const confirmed = data.resident_offer != null && data.instant_estimate?.counts_toward_threshold !== false;
+    $('estimate').textContent = `$${Number(confirmed ? data.resident_offer : amount).toFixed(2)}`;
+    $('estimate-notice').textContent = confirmed
+      ? 'Confirmed Resident offer. Pickup remains subject to eligibility and funding.'
+      : data.estimate_notice || 'Indicative discovery estimate only; not a confirmed offer and excluded from the $40 staging minimum.';
     const items = $('items');
     items.replaceChildren();
     for (const label of data.items_seen) {
@@ -463,8 +528,10 @@
       item.textContent = label;
       items.append(item);
     }
-    $('tip').textContent = data.coaching_tip;
-    $('tip-card').hidden = !data.coaching_tip;
+    $('tip').textContent = data.coaching_tip || 'Retake in even light with the item centered and in focus.';
+    streakBadge.textContent = `${Number(data.gamification?.streak_multiplier || 1).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}× scan streak · feedback only`;
+    streakBadge.hidden = false;
+    godOfferBadge.hidden = data.gamification?.god_offer !== true;
     $('safety-text').textContent = data.safety_warning;
     $('safety').hidden = !data.safety_warning;
     const asset = data.identification;
@@ -484,6 +551,7 @@
     $('check-approved-offer').hidden = data.can_add_unvalued !== true;
     renderValuationOptions(data.valuationOptions);
     if (data.valuation?.kind === 'approved_acquisition') valuationDetails($('approved-offer-details'), data.valuation);
+    if (handlingToken || data.reviewId) resultDetails.open = true;
     collectionPanel.hidden = true;
     result.hidden = false;
   }
@@ -570,6 +638,7 @@
     collectionPanel.hidden = false;
     const locked = isLocked();
     const meetsMinimum = collection.meetsMinimumOffer === true;
+    const canStage = canStageCollection();
     $('collection-status').textContent = locked && !meetsMinimum
       ? 'LOCKED · historical bucket preserved'
       : locked
@@ -587,8 +656,9 @@
       : 'Indicative Resident estimate: Unavailable';
     $('collection-offer').textContent = `${locked ? 'Locked Resident estimate' : 'Approved estimated Resident offer'}: ${amount}`;
     $('collection-staging').textContent = locked ? 'Staging eligibility: Collection locked.'
-      : meetsMinimum ? 'Staging eligibility: Eligible for private review.'
-      : awaiting > 0 ? 'Staging eligibility: Waiting for approved valuation. Additional unvalued items will not count.'
+      : canStage ? 'Staging eligibility: Eligible for private review.'
+      : awaiting > 0 || collection.stagingEligibility === 'awaiting_valuation'
+        ? 'Staging eligibility: Waiting for approved valuation. Additional unvalued items will not count.'
         : approved > 0 ? 'Staging eligibility: Approved offer is below $40.'
           : 'Staging eligibility: Requires at least $40 in approved Resident value.';
     const items = $('collection-items');
@@ -599,15 +669,18 @@
     for (const entry of collection.items || []) {
       const row = document.createElement('p');
       const title = publicDescription(entry.summary);
-      row.textContent = entry.valuationStatus === 'unavailable' ? `${title} · valuation pending`
+      const state = entry.lifecycleStatus ? ` · ${entry.lifecycleStatus.replace(/_/g, ' ')}`
+        : '';
+      row.textContent = entry.valuationStatus === 'unavailable' ? `${title} · valuation pending${state}`
         : entry.valuationStatus === 'historical_estimate' ? `${title} · historical estimate` : title;
+      if (entry.valuationStatus !== 'unavailable' && entry.valuationStatus !== 'historical_estimate') row.textContent += state;
       items.append(row);
       if (entry.id) supportItem.add(new Option(title, entry.id));
     }
     if (Array.from(supportItem.options).some((option) => option.value === selected)) supportItem.value = selected;
     const stage = $('stage-btn');
     stage.hidden = locked || collection.itemCount === 0;
-    stage.disabled = collection.meetsMinimumOffer !== true;
+    stage.disabled = !canStage;
     $('staging-preparation').hidden = stage.hidden || stage.disabled;
     stage.textContent = stage.disabled
       ? 'Staging unavailable'
@@ -634,7 +707,7 @@
         || !Number.isInteger(next.version) || next.version < before.version || !Array.isArray(next.items)) return;
       collection = next;
       renderCollection();
-      if (!isLocked() && before.meetsMinimumOffer !== true && next.meetsMinimumOffer === true) {
+      if (!canStageCollection(before) && canStageCollection(next)) {
         setStatus('Your approved Resident offer meets the $40 minimum. You can stage the collection for private review.');
       }
     } catch { /* The next idle refresh can restore the collection view. */ }
@@ -779,11 +852,21 @@
     clearAnalysis();
     const operation = new AbortController();
     activeAnalysis = operation;
+    const nextStreak = lastStreakCaptureId === captureId ? scanStreak : scanStreak + 1;
+    $('summary').textContent = 'Identifying material...';
+    $('estimate').textContent = '$1.00';
+    $('estimate-notice').textContent = 'Immediate discovery floor while analysis runs; not an offer and excluded from staging.';
+    $('tip').textContent = 'Center the item in even light and keep it in focus.';
+    streakBadge.textContent = `${Math.min(2, 1 + Math.floor((nextStreak - 1) / 3) * 0.25)}× scan streak · feedback only`;
+    streakBadge.hidden = false;
+    result.hidden = false;
+    collectionPanel.hidden = true;
     setStatus('Analyzing photo...');
     try {
       const body = await api('scan', {
         collectionId: collection.collectionId, captureId, captureProof, additionalCaptureProof,
         imageBase64, additionalImageBase64, residentDescription, mediaType: 'image/jpeg',
+        scanStreak: nextStreak,
       }, 'POST', operation.signal);
       if (activeAnalysis !== operation) return;
       if (body.captureId !== captureId || typeof body.summary !== 'string'
@@ -793,6 +876,10 @@
         || (body.can_add_unvalued === true && typeof body.analysis_token !== 'string')) {
         throw new Error('The scanner returned an incomplete result. Try again.');
       }
+      if (lastStreakCaptureId !== captureId) {
+        scanStreak = nextStreak;
+        lastStreakCaptureId = captureId;
+      }
       analysisToken = body.analysis_token;
       handlingToken = typeof body.handling_token === 'string' ? body.handling_token : null;
       capturedAsset = body.identification || { objectName: body.summary };
@@ -800,17 +887,42 @@
       saveWithoutValuation = collection.acceptsUnvaluedAssets === true && body.can_add_unvalued === true;
       renderAnalysis(body);
       if (body.reviewId) void loadReviewActivity(collection.collectionId, $('collection-activity'));
+      const hasConfirmedOffer = body.can_add === true
+        || (Number.isFinite(body.resident_offer) && body.instant_estimate?.counts_toward_threshold !== false);
       saveItem.hidden = !saveWithoutValuation && (body.can_add === false || !Number.isFinite(body.resident_offer));
       saveItem.disabled = false;
-      saveItem.textContent = saveWithoutValuation ? 'Save to collection' : 'Accept offer and add item';
+      saveItem.textContent = hasConfirmedOffer ? 'Accept approved offer and add item' : 'Save to collection';
       addPhoto.hidden = additionalImageBase64 != null;
       correctId.hidden = false;
-      if (saveWithoutValuation) setStatus('Identification complete. Save this asset to private inventory while valuation is pending.');
+      if (saveWithoutValuation) setStatus('Identification complete. The discovery estimate is nonbinding; save this item to private inventory.');
       else if (saveItem.hidden && body.reviewId) setStatus('Review queued. You can continue scanning other items.');
       else if (saveItem.hidden) setStatus(body.acquisition?.message || 'Identification complete. Inventory recording is currently unavailable.');
-      else setStatus(`Offer: $${body.resident_offer.toFixed(2)}. Accept it to add this asset to your collection.`);
+      else if (hasConfirmedOffer) setStatus(`Confirmed offer: $${body.resident_offer.toFixed(2)}. Accept it to add this asset.`);
+      else setStatus('Discovery estimate ready. Save privately or retake the photo.');
     } catch (error) {
       if (activeAnalysis !== operation) return;
+      if (!error.status || error.status >= 500) {
+        $('summary').textContent = 'Temporary analysis interruption';
+        $('estimate').textContent = '$1.00';
+        $('estimate-notice').textContent = 'Deterministic discovery floor only; this is not an offer and cannot count toward staging.';
+        $('tip').textContent = 'Retake in even light with the item centered and in focus.';
+        streakBadge.textContent = '1× scan streak · feedback only';
+        streakBadge.hidden = false;
+        godOfferBadge.hidden = true;
+        result.hidden = false;
+        collectionPanel.hidden = true;
+        retake.hidden = false;
+        saveItem.hidden = true;
+      } else if (error.status === 422) {
+        $('summary').textContent = 'Photo needs another look';
+        $('estimate').textContent = '—';
+        $('estimate-notice').textContent = 'No estimate is available for this photo. Retake it or review the scan details.';
+        $('tip').textContent = 'Photograph the physical item directly, centered and in even light.';
+        result.hidden = false;
+        resultDetails.open = true;
+        collectionPanel.hidden = true;
+        retake.hidden = false;
+      }
       setStatus(error.message || 'Analysis failed. Try again.', true);
       if (accessToken && ['non_material_image', 'duplicate_photo', 'capture_scene_required'].includes(error.code)) {
         correctId.hidden = false;
@@ -870,6 +982,7 @@
       clearPendingCapture();
       void showLiveCamera(unvalued ? 'Asset saved as private inventory. Approved valuation is pending.'
         : `Asset added. The estimated collection offer is $${Number(collection.estimatedResidentDollars).toFixed(2)}.`);
+      setMenuOpen(true);
     } catch (error) {
       setStatus(error.message || 'The analyzed item could not be saved.', true);
       if (error.code === 'version_conflict' && accessToken) {
@@ -890,7 +1003,7 @@
   }
 
   async function lockCollection() {
-    if (busy || pendingCapture || activeAnalysis || !hasEditableCollection() || collection.meetsMinimumOffer !== true) return;
+    if (busy || pendingCapture || activeAnalysis || !canStageCollection()) return;
     if (!takingStagingPhoto || !imageBase64) {
       takingStagingPhoto = true;
       clearPendingCapture();
@@ -1016,6 +1129,7 @@
       return;
     }
     stopCamera();
+    setMenuOpen(false);
     const attempt = cameraAttempt;
     openingCamera = true;
     syncCamera();
@@ -1239,7 +1353,10 @@
       };
       setInterval(refreshUpdates, 30_000);
       document.addEventListener('visibilitychange', refreshUpdates);
-      if (window.location.hash === '#collections') historyButton.click();
+      if (window.location.hash === '#collections') {
+        setMenuOpen(true);
+        historyButton.click();
+      }
       const { data: driver, error: driverError } = await client.from('drivers')
         .select('verification_status').eq('user_id', user.id).maybeSingle();
       if (version === sessionVersion && !driverError) $('driver-mode-link').hidden = driver?.verification_status !== 'verified';

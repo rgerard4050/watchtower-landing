@@ -5,6 +5,8 @@ async function mockSupabase(page, { signedIn = true, userValid = signedIn, drive
   await page.addInitScript(({ hasSession, hasValidUser, hasDriverPrivilege }) => {
     window.__cameraRequests = 0;
     window.__cameraFrames = true;
+    window.__cameraTorchAvailable = false;
+    window.__torchRequests = [];
     let imageCount = 0;
     window.__scanRequests = [];
     window.__historyCalls = [];
@@ -64,7 +66,11 @@ async function mockSupabase(page, { signedIn = true, userValid = signedIn, drive
         getUserMedia: async () => {
           window.__cameraRequests += 1;
           const feed = new MediaStream();
-          const track = Object.assign(new EventTarget(), { readyState: 'live', enabled: true, muted: false, stop() {} });
+          const track = Object.assign(new EventTarget(), {
+            readyState: 'live', enabled: true, muted: false, stop() {},
+            getCapabilities: () => ({ torch: window.__cameraTorchAvailable }),
+            applyConstraints: async (constraints) => window.__torchRequests.push(constraints.advanced[0].torch),
+          });
           feed.getVideoTracks = feed.getTracks = () => [track];
           return feed;
         }
@@ -106,6 +112,18 @@ async function mockSupabase(page, { signedIn = true, userValid = signedIn, drive
   });
 }
 
+async function enableCamera(page) {
+  if (!await page.locator('#scan-menu').isVisible()) await page.locator('#menu-toggle-btn').click();
+  const start = page.locator('#start-camera-btn');
+  if (await start.isEnabled()) await start.click();
+  else await page.locator('#menu-close-btn').click();
+}
+
+async function capturePhoto(page) {
+  if (await page.locator('#scan-menu').isVisible()) await page.locator('#menu-close-btn').click();
+  await page.locator('#capture-btn').click();
+}
+
 test.beforeEach(async ({ page }) => {
   await mockSupabase(page);
 });
@@ -118,25 +136,46 @@ test('requires a Resident session and contains no demo or XP workflow', async ({
   await expect(page.getByRole('button', { name: 'Upload photo' })).toHaveCount(0);
   await expect(page.locator('input[type=file]')).toHaveCount(0);
   await expect(page.locator('#analyze-btn')).toBeHidden();
-  await expect(page.locator('#start-camera-btn')).toBeEnabled();
+  await expect(page.locator('#scan-menu')).toBeHidden();
+  await expect(page.locator('#menu-toggle-btn')).toBeVisible();
+  await expect(page.locator('#flashlight-btn')).toBeVisible();
+  await expect(page.locator('#capture-btn')).toBeDisabled();
 });
 
 test('camera permission starts only after the user action', async ({ page }) => {
   await page.goto('/scanner.html');
   expect(await page.evaluate(() => window.__cameraRequests)).toBe(0);
-  await page.locator('#start-camera-btn').click();
+  await enableCamera(page);
   expect(await page.evaluate(() => window.__cameraRequests)).toBe(1);
   await expect(page.locator('#capture-btn')).toBeEnabled();
+});
+
+test('menu controls expose collection navigation and toggle a supported camera flashlight', async ({ page }) => {
+  await page.goto('/scanner.html');
+  await page.locator('#menu-toggle-btn').click();
+  await expect(page.locator('#scan-menu')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'HOME' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#scan-menu')).toBeHidden();
+
+  await enableCamera(page);
+  await page.evaluate(() => { window.__cameraTorchAvailable = true; });
+  await page.locator('#flashlight-btn').click();
+  await expect(page.locator('#flashlight-btn')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#flashlight-btn').click();
+  await expect(page.locator('#flashlight-btn')).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => window.__torchRequests)).toEqual([true, false]);
 });
 
 test('metadata without a camera frame never enables capture and can be restarted', async ({ page }) => {
   await page.goto('/scanner.html');
   await page.evaluate(() => { window.__cameraFrames = false; });
-  await page.locator('#start-camera-btn').click();
+  await enableCamera(page);
   await page.locator('#webcam').dispatchEvent('loadedmetadata');
   await expect(page.locator('#capture-btn')).toBeDisabled();
   await expect(page.locator('#status')).toContainText('No usable live camera frame', { timeout: 8000 });
   await page.evaluate(() => { window.__cameraFrames = true; });
+  await page.locator('#menu-toggle-btn').click();
   await page.getByRole('button', { name: 'Restart camera' }).click();
   await expect(page.locator('#capture-btn')).toBeEnabled();
 });
@@ -159,13 +198,13 @@ test('discarding a capture prevents a delayed analysis from replacing the next a
     }
   });
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
   await expect.poll(() => captures.length).toBe(1);
   await expect(page.locator('#capture-btn')).toBeDisabled();
   await page.locator('#retake-btn').click();
   await expect(page.locator('#preview')).not.toHaveAttribute('src', /.+/);
-  await page.locator('#capture-btn').click();
+  await capturePhoto(page);
   await expect(page.locator('#summary')).toHaveText('Asset 2');
   release();
   await finished;
@@ -190,16 +229,17 @@ test('additional camera view keeps asset identity, and saving clears both images
   });
   page.on('dialog', (dialog) => dialog.accept());
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
+  await page.locator('#result-details > summary').click();
   await page.locator('#add-photo-btn').click();
   await expect(page.locator('#preview')).not.toHaveAttribute('src', /.+/);
-  await page.locator('#capture-btn').click();
+  await capturePhoto(page);
   await page.locator('#save-item-btn').click();
   await expect(page.locator('#status')).toContainText('Asset saved');
   await expect(page.locator('#preview')).not.toHaveAttribute('src', /.+/);
   await expect(page.locator('#summary')).toBeEmpty();
-  await page.locator('#capture-btn').click();
+  await capturePhoto(page);
   await expect.poll(() => scans.length).toBe(3);
   expect(scans[1].captureId).toBe(scans[0].captureId);
   expect(scans[1].imageBase64).toBe(scans[0].imageBase64);
@@ -236,8 +276,9 @@ test('indicative valuation shows only the Resident estimate and saves without ad
   });
   page.on('dialog', (dialog) => dialog.accept());
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
+  await page.locator('#result-details > summary').click();
   await page.locator('#valuation-weight-low').fill('2');
   await page.locator('#valuation-weight-high').fill('4');
   await page.locator('#valuation-contamination').fill('20');
@@ -245,7 +286,7 @@ test('indicative valuation shows only the Resident estimate and saves without ad
   await expect(page.locator('#valuation-result')).toContainText('Indicative Resident estimate $3.12–$6.24');
   await expect(page.locator('#valuation-result')).not.toContainText(/\/lb|gross value|recovery costs/i);
   await expect(page.locator('#valuation-result')).toContainText('Excluded from the $40 threshold');
-  await expect(page.locator('#estimate')).toHaveText('Valuation pending');
+  await expect(page.locator('#estimate')).toHaveText(/^\$\d+\.\d{2}$/);
   await expect(page.locator('main')).not.toContainText(/trademark|acceptance criteria|buyer grade/i);
   await page.locator('#save-item-btn').click();
   await expect(page.locator('#stage-btn')).toBeDisabled();
@@ -271,8 +312,8 @@ test('a rephotographed item prompts for distinct asset confirmation', async ({ p
       items: [{ id: 'existing', summary: 'Motor case', identification: { modelNumber: 'Q101' } }] } });
   });
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
   page.once('dialog', async (dialog) => { expect(dialog.message()).toContain('separate physical item'); await dialog.dismiss(); });
   await page.locator('#save-item-btn').click();
   expect(saves).toBe(0);
@@ -297,8 +338,8 @@ test('a held capture can request internal review and be discarded without correc
     return route.fulfill({ json: { request: { id: 'fixture-id', status: 'submitted' } } });
   });
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
   await expect(page.locator('#save-item-btn')).toBeHidden();
   await page.getByRole('button', { name: 'Request a handling review' }).click();
   await expect(page.locator('#handling-review-status')).toContainText('Submitted');
@@ -336,8 +377,8 @@ test('a rejected tool can be corrected, saved without valuation, and reloaded', 
     return route.fulfill({ json: projection });
   });
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
   await expect(page.locator('#add-photo-btn')).toBeVisible();
   await expect(page.locator('#save-item-btn')).toBeHidden();
   page.once('dialog', (dialog) => dialog.accept('Flathead screwdriver'));
@@ -358,6 +399,7 @@ test('Resident history loads private evidence and clears it when the session end
   await page.route('**/fixture-evidence.jpg', (route) => route.fulfill({ status: 204 }));
   await page.goto('/scanner.html');
   await expect(page.locator('#status')).toContainText('Ready');
+  await page.locator('#menu-toggle-btn').click();
   await page.getByRole('button', { name: 'MY COLLECTIONS' }).click();
   const panel = page.locator('#collection-history');
   await expect(panel).toContainText('$40.00 | 1 items');
@@ -377,11 +419,13 @@ test('Resident history loads private evidence and clears it when the session end
 
 test('Resident context exposes Driver privilege only to a verified Driver', async ({ page }) => {
   await page.goto('/scanner.html');
+  await page.locator('#menu-toggle-btn').click();
   await expect(page.getByRole('link', { name: 'DRIVER PRIVILEGE' })).toBeHidden();
 
   await page.unrouteAll();
   await mockSupabase(page, { driverVerified: true });
   await page.goto('/scanner.html');
+  await page.locator('#menu-toggle-btn').click();
   await expect(page.getByRole('link', { name: 'DRIVER PRIVILEGE' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'SCANNER', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('link', { name: 'RESIDENT DASHBOARD' })).toHaveAttribute('href', '/resident.html');
@@ -416,8 +460,8 @@ test('a camera capture queues automatic review while the Resident can keep scann
       resident_offer: null, analysis_token: null, handling_token: 'held', can_add_unvalued: false } });
   });
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
   await expect(page.locator('#handling-review-status')).toContainText('Review queued');
   await expect(page.getByRole('button', { name: 'Request a handling review' })).toBeHidden();
   await page.locator('#retake-btn').click();
@@ -444,6 +488,7 @@ test('the scanner refreshes approved valuation and staging eligibility without c
   const historical = { id: 'historic', summary: 'Historical item', valuationStatus: 'historical_estimate' };
   let projection = { collectionId, status: 'open', version: 1, itemCount: 2, estimatedResidentDollars: null,
     meetsMinimumOffer: false, indicativeResidentEstimate: { lowUsd: 42, highUsd: 45, assetCount: 1 },
+    stagingVerificationEnabled: true, stagingEligibility: 'awaiting_valuation',
     items: [historical, { id: 'saved', summary: 'Saved circuit board', valuationStatus: 'unavailable' }] };
   const reads = [];
   await page.route('**/api/resident?resource=collection*', (route) => {
@@ -459,9 +504,15 @@ test('the scanner refreshes approved valuation and staging eligibility without c
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(page.locator('#collection-counts')).toHaveText('2 total · 0 awaiting valuation · 1 approved · 1 historical');
   await expect(page.locator('#collection-offer')).toContainText('$42.00');
+  await expect(page.locator('#stage-btn')).toBeDisabled();
+  await expect(page.locator('#status')).not.toContainText('You can stage');
+  projection = { ...projection, version: 3, stagingEligibility: 'eligible',
+    items: projection.items.map((item) => ({ ...item, valuationStatus: 'approved' })) };
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#status')).toContainText('You can stage');
   await expect(page.locator('#stage-btn')).toBeEnabled();
   await expect(page.locator('#collection-status')).toContainText('OPEN');
-  expect(reads).toEqual([null, collectionId]);
+  expect(reads).toEqual([null, collectionId, collectionId]);
 });
 
 test('an unsupported identification gives specific evidence guidance without offering inventory or payment', async ({ page }) => {
@@ -474,9 +525,9 @@ test('an unsupported identification gives specific evidence guidance without off
     } });
   });
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
-  await expect(page.locator('#estimate')).toHaveText('No Resident offer available');
+  await enableCamera(page);
+  await capturePhoto(page);
+  await expect(page.locator('#estimate')).toHaveText('$1.00');
   await expect(page.locator('#asset-evidence')).toContainText('Take a close-up of the model number on the item.');
   await expect(page.locator('#asset-evidence')).toContainText('Photograph the side with the connection ports.');
   await expect(page.locator('#acquisition-status')).toContainText('outside the supported Resident acquisition');
@@ -504,8 +555,8 @@ test('the dashboard requests a camera view bound to the original review', async 
   await expect(page.getByText('Photograph the manufacturer label so its text is readable.')).toBeVisible();
   await page.getByRole('link', { name: 'Take requested photo' }).click();
   await expect(page.locator('#status')).toContainText('Photograph the manufacturer label');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
   await expect(page.locator('#status')).toContainText('Photo received');
   expect(attached).toMatchObject({ action: 'attach_review_capture', collectionId, captureId, captureProof: 'proof-for-reviewed-asset' });
   expect(attached.imageBase64).toBeTruthy();
@@ -515,7 +566,7 @@ test('the dashboard requests a camera view bound to the original review', async 
 test('inconclusive staging retains the first angle and can resubmit two photographs', async ({ page }) => {
   const submitted = [];
   const collection = { collectionId: randomUUID(), status: 'open', version: 2, itemCount: 1, items: [],
-    estimatedResidentDollars: 45, meetsMinimumOffer: true, stagingVerificationEnabled: true };
+    estimatedResidentDollars: 45, meetsMinimumOffer: true, stagingVerificationEnabled: true, stagingEligibility: 'awaiting_valuation' };
   await page.route('**/api/scan?resource=capture', (route) => {
     expect(route.request().postDataJSON()).toMatchObject({ action: 'begin_stage_capture', expectedVersion: 2 });
     return route.fulfill({ json: { captureId: randomUUID(), token: randomUUID() } });
@@ -528,15 +579,23 @@ test('inconclusive staging retains the first angle and can resubmit two photogra
       stageVerification: { visuallyMatched: matched, needsMoreEvidence: !matched, itemCount: 1, matchedCount: Number(matched) } } });
   });
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
+  await page.locator('#menu-toggle-btn').click();
+  await expect(page.locator('#stage-btn')).toBeDisabled();
+  await expect(page.locator('#collection-staging')).toContainText('Waiting for approved valuation');
+  collection.stagingEligibility = 'eligible';
+  await page.reload();
+  await enableCamera(page);
+  await page.locator('#menu-toggle-btn').click();
   await page.locator('#stage-btn').click();
-  await page.locator('#capture-btn').click();
+  await capturePhoto(page);
   page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#menu-toggle-btn').click();
   await page.locator('#stage-btn').click();
   await expect(page.locator('#status')).toContainText('0 of 1 items matched');
   await page.locator('#add-staging-photo-btn').click();
-  await page.locator('#capture-btn').click();
+  await capturePhoto(page);
   page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#menu-toggle-btn').click();
   await page.locator('#stage-btn').click();
   await expect(page.locator('#status')).toContainText('Staging evidence matched');
   expect(submitted[1].idempotencyKey).not.toBe(submitted[0].idempotencyKey);
@@ -576,8 +635,8 @@ test('captures, authenticates, and shows only the Resident offer from API analys
   });
 
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
 
   await expect(page.locator('#result')).toBeVisible();
   await expect(page.locator('#summary')).toHaveText('<img src=x onerror=alert(1)> copper wire and cans');
@@ -624,8 +683,8 @@ test('camera-only capture is converted to JPEG before analysis', async ({ page }
     });
   });
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
   await expect(page.locator('#summary')).toHaveText('Cardboard identified.');
   expect(requestBody.mediaType).toBe('image/jpeg');
 });
@@ -678,20 +737,25 @@ test('repeated captures survive refresh and a lost lock response before starting
   page.on('dialog', (dialog) => dialog.accept());
 
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
+  await enableCamera(page);
   for (let index = 0; index < 2; index += 1) {
-    await page.locator('#capture-btn').click();
+    await capturePhoto(page);
     await page.locator('#save-item-btn').click();
+    await expect(page.locator('#scan-menu')).toBeVisible();
+    await expect(page.locator('#menu-backdrop')).toBeVisible();
+    await expect(page.locator('#collection-offer')).toContainText(index === 0 ? '$20.00' : '$40.00');
   }
   await expect(page.locator('#collection-offer')).toContainText('$40.00');
   await expect(page.locator('#stage-btn')).toBeEnabled();
   await page.reload();
   await expect(page.locator('#collection-offer')).toContainText('$40.00');
+  await page.locator('#menu-toggle-btn').click();
   await expect(page.locator('#collection-items')).toContainText('Material photo');
   await page.locator('#stage-btn').click();
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
   await expect(page.locator('#analyze-btn')).toBeHidden();
+  await page.locator('#menu-toggle-btn').click();
   await page.locator('#stage-btn').click();
   await expect(page.locator('#status')).toContainText('fetch');
   await page.locator('#stage-btn').click();
@@ -714,6 +778,9 @@ test('blocks analysis without a signed-in Resident session', async ({ page }) =>
   });
   await page.goto('/scanner.html');
   await expect(page.locator('#status')).toContainText('Sign in');
+  await expect(page.locator('#scan-menu')).toBeVisible();
+  await expect(page.locator('#scanner-sign-in a')).toBeVisible();
+  await page.getByRole('link', { name: 'Sign in to scan' }).click({ trial: true, timeout: 3000 });
   await expect(page.locator('#start-camera-btn')).toBeDisabled();
   expect(scanCalled).toBe(false);
 });
@@ -723,6 +790,9 @@ test('expired sessions and failed collection initialization keep capture fail-cl
   await mockSupabase(page, { signedIn: true, userValid: false });
   await page.goto('/scanner.html');
   await expect(page.locator('#status')).toContainText('session expired');
+  await expect(page.locator('#scan-menu')).toBeVisible();
+  await expect(page.locator('#scanner-sign-in a')).toBeVisible();
+  await page.getByRole('link', { name: 'Sign in to scan' }).click({ trial: true, timeout: 3000 });
   await expect(page.locator('#start-camera-btn')).toBeDisabled();
   await expect(page.locator('#capture-btn')).toBeDisabled();
 
@@ -753,21 +823,24 @@ test('duplicate add clicks create one collection request', async ({ page }) => {
     } });
   });
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
   await page.evaluate(() => { window.confirm = () => true; });
   await page.locator('#save-item-btn').evaluate((button) => { button.click(); button.click(); });
   await expect(page.locator('#status')).toContainText('Asset added');
   expect(addRequests).toBe(1);
 });
 
-test('shows API failures without fabricating a scan result', async ({ page }) => {
+test('shows a clearly marked discovery floor when the analysis service is unavailable', async ({ page }) => {
   await page.route('**/api/scan', (route) =>
     route.fulfill({ status: 502, json: { error: { code: 'analysis_failed', message: 'Provider unavailable.' } } }));
   await page.goto('/scanner.html');
-  await page.locator('#start-camera-btn').click();
-  await page.locator('#capture-btn').click();
+  await enableCamera(page);
+  await capturePhoto(page);
   await expect(page.locator('#status')).toHaveText('Provider unavailable.');
-  await expect(page.locator('#result')).toBeHidden();
+  await expect(page.locator('#estimate')).toHaveText('$1.00');
+  await expect(page.locator('#estimate-notice')).toContainText('cannot count toward staging');
+  await expect(page.locator('#result')).toBeVisible();
+  await expect(page.locator('#save-item-btn')).toBeHidden();
   await expect(page.locator('#analyze-btn')).toBeEnabled();
 });

@@ -38,19 +38,23 @@
     panel.replaceChildren();
   }
 
-  async function request(action, params = {}, resource = 'recovery') {
+  async function operatorRequest(path, payload) {
     const { data } = await window.watchtowerAuth.auth.getSession();
     if (!data?.session) throw new Error('Sign in again to access Operator data.');
-    const response = await fetch('/api/marketplace?resource=' + resource, {
+    const response = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + data.session.access_token },
-      body: JSON.stringify({ action, ...params }),
+      body: JSON.stringify(payload),
     });
     const dataResponse = await response.json().catch(() => null);
     if (!response.ok || !dataResponse) throw new Error(response.status === 401
       ? 'Sign in again to access Operator data.'
       : dataResponse?.error || 'This recovery data is unavailable.');
     return dataResponse;
+  }
+
+  function request(action, params = {}, resource = 'recovery') {
+    return operatorRequest('/api/marketplace?resource=' + resource, { action, ...params });
   }
 
   function appendPhoto(target, source, alt) {
@@ -597,6 +601,41 @@
     });
   }
 
+  function compassReview(root, jobId, active) {
+    const form = label(root, 'form', '');
+    const question = label(label(form, 'label', 'Question for Compass'), 'input', '');
+    question.maxLength = 500;
+    question.placeholder = 'What should we do with this verified asset?';
+    const submit = label(form, 'button', 'Ask Compass');
+    submit.type = 'submit';
+    const feedback = label(form, 'p', '');
+    feedback.setAttribute('role', 'status');
+    const result = label(form, 'div', '');
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (active !== revision || submit.disabled) return;
+      submit.disabled = true;
+      result.replaceChildren();
+      feedback.textContent = 'Reviewing verified asset records...';
+      try {
+        const recommendation = await operatorRequest('/api/compass', { job_id: jobId, question: question.value.trim() });
+        if (active !== revision) return;
+        feedback.textContent = '';
+        label(result, 'h3', recommendation.summary);
+        label(result, 'p', recommendation.reason);
+        if (recommendation.next_steps?.length) {
+          const steps = label(result, 'ul', '');
+          for (const step of recommendation.next_steps) label(steps, 'li', step);
+        }
+      } catch (error) {
+        if (active === revision) feedback.textContent = error.message;
+      } finally {
+        if (active === revision) submit.disabled = false;
+      }
+    });
+  }
+
   async function showJobEvidence(jobId) {
     const active = ++revision;
     clearPanel();
@@ -624,7 +663,10 @@
         appendPhoto(card, detail.pickup.photo, 'Independent Driver pickup evidence');
       }
       if (detail.intake) label(card, 'p', `Recorded intake ${detail.intake.intake_number} · ${detail.intake.weight_lb} lb`);
-      if (detail.passportId) label(card, 'p', 'Passport ' + detail.passportId);
+      if (detail.passportId) {
+        label(card, 'p', 'Passport ' + detail.passportId);
+        compassReview(card, detail.jobId, active);
+      }
       if (collection && detail.pickup) inspectionPreview(card, active);
       label(card, 'button', 'Back to job evidence').addEventListener('click', () => void show('scanner'));
     } catch (error) {

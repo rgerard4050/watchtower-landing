@@ -55,12 +55,13 @@ function installOperatorFetch(finalBody, finalStatus = 200) {
 
 function marketplaceFixture(t) {
   const config = {
-    SUPABASE_URL: 'https://example.supabase.co',
+    SUPABASE_URL: 'https://mxfpeayghriqoctjzqlz.supabase.co',
     SUPABASE_ANON_KEY: 'test-anon-key',
     SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
     SUPABASE_PUBLISHABLE_KEY: undefined,
     SUPABASE_SECRET_KEY: undefined,
-    SUPABASE_EXPECTED_PROJECT_REF: undefined,
+    SUPABASE_EXPECTED_PROJECT_REF: 'mxfpeayghriqoctjzqlz',
+    VERCEL: undefined,
     VERCEL_ENV: undefined,
   };
   const applyEnv = (values) => {
@@ -124,6 +125,43 @@ test('private recovery queue authorizes the bearer identity and never publishes 
   assert.equal(allowed.body.collections[0].item_count, 16);
   assert.match(calls[2].url, /scan_collections\?status=eq\.STAGED_LOCKED/);
   assert.equal(calls[2].options.method,'GET');
+});
+
+test('Operator job evidence recovers the UUID-linked Intake and existing Passport identity', async (t) => {
+  marketplaceFixture(t);
+  const scanId = '00000000-0000-4000-8000-000000000011';
+  const driverId = '00000000-0000-4000-8000-000000000012';
+  const intakeId = '00000000-0000-4000-8000-000000000013';
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    const value = String(url);
+    calls.push({ url: value, options });
+    if (value.endsWith('/auth/v1/user')) return response(200, { id: 'operator-1' });
+    if (value.includes('/rest/v1/operators?')) return response(200, [{ id: 'operator-1' }]);
+    if (value.includes('/rest/v1/jobs?')) return response(200, [{
+      id: 17, scan_id: scanId, driver_id: driverId, status: 'COMPLETED',
+      intake_id: intakeId, passport_id: 41,
+    }]);
+    if (value.includes('/rest/v1/scan_collections?')) return response(200, []);
+    if (value.includes('/rest/v1/job_pickup_evidence?')) return response(200, []);
+    if (value.includes('/rest/v1/intakes?')) return response(200, [{
+      id: intakeId, intake_number: 'INT-00000041', weight_lb: 10,
+    }]);
+    throw new Error(`Unexpected recovery fixture request: ${value}`);
+  };
+
+  const result = await invoke({
+    resource: 'recovery',
+    headers: { authorization: 'Bearer operator-token' },
+    body: { action: 'job_evidence', jobId: 17 },
+  });
+
+  assert.equal(result.statusCode, 200);
+  assert.deepEqual(result.body.intake, {
+    id: intakeId, intake_number: 'INT-00000041', weight_lb: 10,
+  });
+  assert.equal(result.body.passportId, 41);
+  assert.ok(calls.some(({ url }) => url.includes(`/rest/v1/intakes?id=eq.${intakeId}`)));
 });
 
 test('quote intake requires a bearer Operator and records only reviewed inactive candidates', async (t) => {
@@ -238,6 +276,11 @@ test('saved asset revaluation derives the amount from approved inputs and replay
     processingCostCents: 100, transportCostCents: 100, additionalCostCents: 0, minimumContributionCents: 100,
   };
   const manual = { ...apply, action: 'record_manual_revaluation', quote: quotation };
+  const invalidExpiry = await invoke({ ...options, body: {
+    ...manual, action: 'preview_manual_revaluation',
+    quote: { ...quotation, expiresAt: '2027-02-30T12:00:00-05:00' },
+  } });
+  assert.equal(invalidExpiry.statusCode, 422);
   const manualPreview = await invoke({ ...options, body: { ...manual, action: 'preview_manual_revaluation' } });
   assert.equal(manualPreview.body.offer.residentHighUsd, 45);
   assert.equal((await invoke({ ...options, body: { ...manual, quote: { ...quotation, confirmedQuote: false } } })).statusCode, 422);

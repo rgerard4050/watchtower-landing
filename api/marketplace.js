@@ -321,7 +321,7 @@ async function operatorJobEvidence(jobId) {
     uuid.test(job.driver_id || '') && uuid.test(job.scan_id || '')
       ? readRecoveryRows(`job_pickup_evidence?job_id=eq.${jobId}&scan_id=eq.${job.scan_id}&driver_user_id=eq.${job.driver_id}`
         + '&verification_status=eq.VERIFIED&select=id,object_path,captured_at&limit=1') : [],
-    Number.isSafeInteger(job.intake_id) && job.intake_id > 0
+    uuid.test(job.intake_id || '')
       ? readRecoveryRows(`intakes?id=eq.${job.intake_id}&select=id,intake_number,weight_lb&limit=1`) : [],
   ]);
   const [pickup] = pickupRows;

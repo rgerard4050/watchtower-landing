@@ -30,7 +30,11 @@ app.use((req, res, next) => {
 });
 
 app.options('*splat', (_req, res) => res.status(204).end());
-app.get('/api/v1/catalog', (_req, res) => res.status(200).json(publicCatalog()));
+app.get('/api/v1/catalog', (_req, res) => res.status(200).json({
+  ...publicCatalog(),
+  status: 'nonpayable_preview',
+  execution_allowed: false,
+}));
 
 
 

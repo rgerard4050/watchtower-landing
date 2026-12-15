@@ -144,12 +144,51 @@ test('Operator Evidence Scanner uses the assigned job lineage and stops its came
   await expect(page.getByText('Collection same-collection')).toBeVisible();
   await expect(page.getByText('Asset same-asset')).toBeVisible();
   await expect(page.getByAltText('Independent Driver pickup evidence')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ask Compass' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Enable inspection camera' }).click();
   await expect(page.getByRole('button', { name: 'Capture inspection preview' })).toBeEnabled();
   await page.getByRole('button', { name: 'Cashier' }).click();
   await expect(page.getByText(/Money movement is disabled/)).toBeVisible();
   expect(await page.evaluate(() => window.inspectionStops)).toBe(1);
   expect(actions).toEqual([{ action: 'jobs' }, { action: 'job_evidence', jobId: 11 }]);
+});
+
+test('Operator can ask Compass about a job with a verified asset record', async ({ page }) => {
+  await installOperatorSandbox(page);
+  await page.route('**/api/marketplace?resource=recovery', async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'jobs') return route.fulfill({ json: { jobs: [{ id: 17, status: 'PASSPORT' }] } });
+    if (body.action === 'job_evidence') return route.fulfill({ json: {
+      jobId: 17, status: 'PASSPORT', passportId: 41, intake: { intake_number: 'INT-41', weight_lb: 10 },
+    } });
+    return route.fallback();
+  });
+  const questions = [];
+  await page.route('**/api/compass', async (route) => {
+    questions.push({ body: route.request().postDataJSON(), auth: route.request().headers().authorization });
+    return route.fulfill({ json: {
+      summary: 'The verified asset is ready for marketplace review.', reason: 'Yard custody is recorded.',
+      missing_information: [], next_steps: ['Review the verified asset record and buyer requirements before listing.'],
+    } });
+  });
+  await page.goto('/terminal.html?view=scanner');
+  await page.getByRole('button', { name: 'Open job evidence' }).click();
+  await page.getByLabel('Question for Compass').fill('What should we do with this asset?');
+  await page.getByRole('button', { name: 'Ask Compass' }).click();
+  await expect(page.getByText('The verified asset is ready for marketplace review.')).toBeVisible();
+  await expect(page.getByText('Review the verified asset record and buyer requirements before listing.')).toBeVisible();
+  expect(questions).toEqual([{ body: { job_id: 17, question: 'What should we do with this asset?' }, auth: expect.stringMatching(/^Bearer \S+$/) }]);
+});
+
+test('Agent API Preview displays availability from the catalog without probing a paid tool', async ({ page }) => {
+  const requests = [];
+  await page.route('**/api/v1/**', async (route) => {
+    requests.push([route.request().method(), new URL(route.request().url()).pathname]);
+    return route.fulfill({ json: { status: 'nonpayable_preview', execution_allowed: false } });
+  });
+  await page.goto('/agent-api.html');
+  await expect(page.getByText('PREVIEW · EXECUTION DISABLED')).toBeVisible({ timeout: 4000 });
+  expect(requests).toEqual([['GET', '/api/v1/catalog']]);
 });
 
 test('Operator Valuation previews the approved amount and retries with the same request ID', async ({ page }) => {

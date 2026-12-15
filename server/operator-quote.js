@@ -1,5 +1,7 @@
 'use strict';
 
+const { parseQuoteTimestamp } = require('./buyer-rate-book');
+
 function reviewedQuote(input, operatorId, requestId) {
   const text = (value) => typeof value === 'string' && value.trim().length <= 300 ? value.trim() : '';
   const rate = {
@@ -20,8 +22,8 @@ function reviewedQuote(input, operatorId, requestId) {
     processingCostCents: input.processingCostCents, transportCostCents: input.transportCostCents,
     additionalCostCents: input.additionalCostCents, minimumContributionCents: input.minimumContributionCents,
   };
-  const instant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
-  if (!rate.facility || input.confirmedQuote !== true || !instant.test(rate.effectiveAt) || !instant.test(rate.expiresAt)) return null;
+  if (!rate.facility || input.confirmedQuote !== true || !Number.isFinite(parseQuoteTimestamp(rate.effectiveAt))
+    || !Number.isFinite(parseQuoteTimestamp(rate.expiresAt))) return null;
   return { id: requestId, approved_by: operatorId, expires_at: rate.expiresAt, buyer_rate: rate, measurement, recovery_costs: costs };
 }
 

@@ -44,12 +44,16 @@ async function cameraInput(handler, additional) {
 }
 
 test.beforeEach(() => {
-  process.env.SUPABASE_URL = 'https://example.supabase.co';
-  process.env.SUPABASE_ANON_KEY = 'anon';
+  process.env.SUPABASE_URL = 'https://mxfpeayghriqoctjzqlz.supabase.co';
+  process.env.SUPABASE_ANON_KEY = 'sb_publishable_test';
   process.env.ANTHROPIC_API_KEY = 'anthropic-test';
   process.env.ANALYSIS_SIGNING_SECRET = 'analysis-test';
-  delete process.env.SUPABASE_EXPECTED_PROJECT_REF;
+  process.env.SUPABASE_EXPECTED_PROJECT_REF = 'mxfpeayghriqoctjzqlz';
   delete process.env.VERCEL_ENV;
+  process.env.VERCEL = '';
+  delete process.env.SCANNER_VISION_PROVIDER;
+  delete process.env.SCANNER_VISION_MODEL;
+  delete process.env.OPENROUTER_API_KEY;
   delete process.env.WATCHTOWER_SECONDARY_REVIEW_ENABLED;
 });
 
@@ -91,9 +95,96 @@ test('authenticated scan checks valuation without invoking database lifecycle mu
   assert.equal('resident_offer_high' in res.body, false);
   assert.equal('estimated_value_high' in res.body, false);
   assert.equal(res.body.captureId, input.captureId);
+  assert.ok(res.body.instant_estimate.amount_usd >= 1);
+  assert.equal(res.body.instant_estimate.counts_toward_threshold, false);
+  assert.equal(res.body.gamification.cash_bonus, false);
+  assert.equal(res.body.scan_metadata.capture_id, input.captureId);
+  assert.equal(res.body.scan_metadata.image_size_bytes, Buffer.from(input.imageBase64, 'base64').length);
+  assert.equal(res.body.scan_metadata.provider, 'anthropic');
+  assert.equal(res.body.scan_metadata.status, 'matched');
+  assert.equal(res.body.scan_metadata.offer_amount_usd, res.body.instant_estimate.amount_usd);
   assert.equal(calls.filter(({ url }) => url.includes('api.anthropic.com')).length, 1);
   assert.equal(calls.filter(({ url }) => url.includes('/rpc/')).every(({ url }) => url.endsWith('/rpc/resident_capture_approved_valuation')), true);
   assert.ok(res.body.analysis_token);
+});
+
+test('configured OpenRouter vision returns discovery feedback and preserves reference estimates', async (context) => {
+  context.mock.method(Date, 'now', () => Date.parse('2026-11-28T12:00:00Z'));
+  const priorSourceApprovals = process.env.BUYER_PUBLIC_SOURCE_APPROVALS;
+  const priorServiceKey = process.env.SUPABASE_SECRET_KEY;
+  process.env.BUYER_PUBLIC_SOURCE_APPROVALS = '{"rockaway":"fixture"}';
+  process.env.SUPABASE_SECRET_KEY = 'sb_secret_test';
+  context.after(() => {
+    if (priorSourceApprovals === undefined) delete process.env.BUYER_PUBLIC_SOURCE_APPROVALS;
+    else process.env.BUYER_PUBLIC_SOURCE_APPROVALS = priorSourceApprovals;
+    if (priorServiceKey === undefined) delete process.env.SUPABASE_SECRET_KEY;
+    else process.env.SUPABASE_SECRET_KEY = priorServiceKey;
+  });
+  process.env.VERCEL_ENV = 'preview';
+  process.env.SUPABASE_URL = 'https://mxfpeayghriqoctjzqlz.supabase.co';
+  process.env.SUPABASE_EXPECTED_PROJECT_REF = 'mxfpeayghriqoctjzqlz';
+  process.env.OPENROUTER_API_KEY = 'openrouter-test';
+  process.env.SCANNER_VISION_PROVIDER = 'openrouter';
+  let request;
+  global.fetch = async (url, options = {}) => {
+    if (String(url).includes('/auth/v1/user')) return Response.json({ id: 'resident' });
+    if (String(url) === 'https://openrouter.ai/api/v1/chat/completions') {
+      request = JSON.parse(options.body);
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+        recoverable_object: true, evidence_origin: 'camera_scene', acquisition_category: 'circuit_board',
+        object_name: 'Circuit board', primary_material: 'Circuit board', secondary_materials: [],
+        assembly_state: 'component', recovery_pathway: 'material_recycling', confidence: 0.9,
+        coaching_tip: 'Keep the board dry and avoid bending its components.',
+      }) } }], usage: { prompt_tokens: 20, completion_tokens: 30 } });
+    }
+    if (String(url).endsWith('/rpc/resident_capture_approved_valuation')) return Response.json(null);
+    if (String(url).endsWith('/rpc/current_buyer_public_catalog')) return Response.json([{
+      sourceId: 'rockaway', approval: 'fixture', effectiveOn: '2026-11-28', observedAt: new Date(Date.now()).toISOString(),
+      rows: [{ key: 'board', grade: 'Fixture board', materialId: 'circuit_board', availability: 'published', lowPerLb: 6.5, highPerLb: 6.5 }],
+    }]);
+    throw new Error(`Unexpected request: ${url}`);
+  };
+  const handler = freshHandler();
+  const input = await cameraInput(handler);
+  const res = response();
+  await handler({ method: 'POST', headers, body: input }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(request.model, 'openrouter/free');
+  assert.equal(res.body.scan_metadata.provider, 'openrouter');
+  assert.equal(res.body.scan_metadata.status, 'matched');
+  assert.ok(res.body.instant_estimate.amount_usd >= 1);
+  assert.equal(res.body.instant_estimate.counts_toward_threshold, false);
+  assert.equal(res.body.valuationOptions?.estimateAvailable, true);
+  assert.equal(res.body.resident_offer, null);
+  assert.equal(res.body.coaching_tip, 'Keep the board dry and avoid bending its components.');
+});
+
+test('provider failures return a deterministic discovery floor with fallback metadata', async () => {
+  process.env.VERCEL_ENV = 'preview';
+  process.env.SUPABASE_URL = 'https://mxfpeayghriqoctjzqlz.supabase.co';
+  process.env.SUPABASE_EXPECTED_PROJECT_REF = 'mxfpeayghriqoctjzqlz';
+  process.env.OPENROUTER_API_KEY = 'openrouter-test';
+  process.env.SCANNER_VISION_PROVIDER = 'openrouter';
+  global.fetch = async (url) => {
+    if (String(url).includes('/auth/v1/user')) return Response.json({ id: 'resident' });
+    if (String(url) === 'https://openrouter.ai/api/v1/chat/completions') {
+      return Response.json({ error: { message: 'provider unavailable' } }, { status: 503 });
+    }
+    if (String(url).endsWith('/rpc/resident_capture_approved_valuation')) return Response.json(null);
+    throw new Error(`Unexpected request: ${url}`);
+  };
+  const handler = freshHandler();
+  const input = await cameraInput(handler);
+  const res = response();
+  await handler({ method: 'POST', headers, body: input }, res);
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.instant_estimate.amount_usd, 1);
+  assert.equal(res.body.instant_estimate.rule, 'discovery_floor_v1');
+  assert.equal(res.body.scan_metadata.status, 'deterministic_fallback');
+  assert.equal(res.body.scan_metadata.offer_amount_usd, 1);
+  assert.equal(res.body.can_add_unvalued, false);
 });
 
 test('analysis token is encrypted and does not expose gross material estimates', async () => {
