@@ -41,7 +41,11 @@ async function analyzeWithCloudflare({ images, prompt, schema, task, signal }) {
     if (typeof result.response !== 'string' || !result.response.trim()) {
       throw Object.assign(new Error('Missing visual observations.'), { status: 502 });
     }
-    const origin = result.response.match(/^EVIDENCE_ORIGIN:\s*(camera_scene|screen_or_print|generated_or_manipulated|uncertain)\s*$/im)?.[1] || 'uncertain';
+    // Vision models sometimes wrap the required label in Markdown. Parse only
+    // the first response line, never later text that could echo image content.
+    const header = result.response.trim().split(/\r?\n/, 1)[0].trim();
+    const origin = header.match(/^\*{0,2}EVIDENCE_ORIGIN\s*:?\*{0,2}\s*:?\s*\*{0,2}(camera_scene|screen_or_print|generated_or_manipulated|uncertain)\*{0,2}\s*$/i)?.[1]?.toLowerCase() || 'uncertain';
+    console.info(JSON.stringify({ event: 'scanner_vision_origin', origin, header_recognized: origin !== 'uncertain' || /uncertain/i.test(header) }));
     observations.push({ origin, description: result.response });
   }
   const structured = await run(STRUCTURED, {

@@ -258,7 +258,9 @@ module.exports = async function handler(req, res) {
       };
       logScanAttempt(metadata);
       return res.status(422).json({
-        error: { code: 'capture_scene_required', message: 'Photograph the physical asset directly. Screen, print, generated, and unclear images cannot be saved.' },
+        error: { code: 'capture_scene_required', message: identification.evidenceOrigin === 'uncertain'
+          ? 'The AI could not verify this camera view. Add a second photograph showing the whole physical item and its surroundings, or request an identification correction. No offer was created.'
+          : 'This image appears to be a screen, print, or manipulated image. Photograph the physical asset directly.' },
         analysis_metrics: analysisMetrics, scan_metadata: metadata,
       });
     }

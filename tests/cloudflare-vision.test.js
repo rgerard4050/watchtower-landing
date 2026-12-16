@@ -19,6 +19,7 @@ function structured(overrides = {}) {
 
 for (const [visionLabel, expectedOrigin] of [
   ['camera_scene', 'camera_scene'],
+  ['**camera_scene**', 'camera_scene'],
   ['screen_or_print', 'screen_or_print'],
   ['generated_or_manipulated', 'generated_or_manipulated'],
   ['uncertain', 'uncertain']
