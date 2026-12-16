@@ -15,7 +15,7 @@ const DEFAULT_MODEL = 'claude-haiku-4-5-20251001';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CAPTURE_PROTOCOL = 'resident_camera_v1';
 const CAPTURE_LIFETIME_MS = 15 * 60 * 1000;
-const VISION_TIMEOUT_MS = 7000;
+const VISION_TIMEOUT_MS = 25000;
 
 function requireCaptureProof(token, { userId, collectionId, captureId, view, parentId = null }) {
   let proof;
@@ -246,6 +246,7 @@ module.exports = async function handler(req, res) {
       input_tokens: data?.usage?.input_tokens ?? null,
       output_tokens: data?.usage?.output_tokens ?? null,
       status: fallbackUsed ? 'deterministic_fallback' : 'matched',
+      ...(fallbackUsed ? { failure_reason: String(providerFailure || 'unknown').slice(0, 64) } : {}),
     };
     const imageSizeBytes = imageBytes.length + (additionalBytes?.length || 0);
     if (!fallbackUsed && identification.evidenceOrigin !== 'camera_scene') {
@@ -317,6 +318,7 @@ module.exports = async function handler(req, res) {
       model,
       latency_ms: providerLatencyMs,
       status: fallbackUsed ? 'deterministic_fallback' : 'matched',
+      ...(fallbackUsed ? { failure_reason: String(providerFailure || 'unknown').slice(0, 64) } : {}),
       valuation_rule: approvedOffer ? 'approved_buyer_quote' : discovery.estimateSource,
       offer_amount_usd: displayValue,
     };
