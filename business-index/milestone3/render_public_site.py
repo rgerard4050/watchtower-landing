@@ -108,6 +108,12 @@ def document(title, description, canonical, body, structured, robots, *, catalog
     footer = ('<p><a href="/business-index/sources">Sources and verification</a> · '
               '<button class="link-button" type="button" id="analytics-choice">Analytics preferences</button></p>'
               if catalog else '<p>Registration references and website observations are evidence records.</p>')
+    header = f'''<header><a class="brand" href="{BASE_PATH}">WATCHTOWER BUSINESS INDEX</a><nav aria-label="Primary"><a href="{BASE_PATH}">Directory</a>{navigation}</nav></header>'''
+    if catalog:
+        header = f'''<header><a class="brand" href="{BASE_PATH}/" aria-label="Watchtower Business Index home">
+<svg viewBox="0 0 36 28" width="34" height="28" aria-hidden="true"><path fill="currentColor" d="M0 2h7l6 16-3.5 9zm12 0h7l6 16-3.5 9zm15.5 0H35l-7 17-3.6-9z"/></svg>
+Watchtower<span>Business Index</span></a>
+<nav aria-label="Primary"><a href="{BASE_PATH}/">Search</a>{navigation}<a href="{BASE_PATH}/sources">Sources</a></nav></header>'''
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="{robots}">
 <title>{escape(title)}</title><meta name="description" content="{social_description}">
@@ -115,7 +121,7 @@ def document(title, description, canonical, body, structured, robots, *, catalog
 <meta property="og:title" content="{social_title}"><meta property="og:description" content="{social_description}">
 <meta property="og:url" content="{escape(canonical, quote=True)}"><meta name="twitter:card" content="summary">
 <script type="application/ld+json">{json_script(structured)}</script>{assets}</head><body>
-<header><a class="brand" href="{BASE_PATH}">WATCHTOWER BUSINESS INDEX</a><nav aria-label="Primary"><a href="{BASE_PATH}">Directory</a>{navigation}</nav></header>
+{header}
 <main>{body}</main><footer>{footer}</footer></body></html>'''
 
 

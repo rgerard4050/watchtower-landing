@@ -99,11 +99,11 @@ class DirectoryHandler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return
         try:
-        if request == "correct":
-            record_correction(self.server.database, slug, email, details.strip())
-        else:
-            record_claim(self.server.database, slug, email)
-        heading = "Correction submitted" if request == "correct" else "Ownership review requested"
+            if request == "correct":
+                record_correction(self.server.database, slug, email, details.strip())
+            else:
+                record_claim(self.server.database, slug, email)
+            heading = "Correction submitted" if request == "correct" else "Ownership review requested"
         except sqlite3.Error:
             self.send_error(503, "The local review queue is unavailable")
             return
