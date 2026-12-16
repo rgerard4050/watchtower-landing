@@ -211,3 +211,6 @@ At the beginning of future tasks:
 5. Do not restart the project conceptually.
 
 If interrupted, resume from actual filesystem state rather than rebuilding previous work.
+
+## Nonpayable bounty acceptance gate
+Payment and public marketplace restrictions are intentional temporary safeguards. Preserve payment implementation and legacy marketplace tests for the future payment-enabled release. Do not weaken pilot-denied routes to satisfy legacy tests. Before payment activation, demonstrate one verified end-to-end nonpayable bounty: Resident scan and collection, pickup request, driver claim and verified pickup, active load, operator intake, material passport, marketplace eligibility and settlement eligibility without moving money. Record acceptance evidence and obtain release authorization before enabling payments. Use pilot-specific acceptance tests for the nonpayable release; retain legacy tests for the payment-enabled environment.
