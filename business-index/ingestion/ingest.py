@@ -547,6 +547,7 @@ def sql_literal(value):
 
 def prepare(args, output):
     workbook_intake = args.format == "gemini-intelligence-xlsx"
+    national_intake = args.format == "registry-evidence"
     if not workbook_intake and (not url(args.url) or not args.url.startswith("https://")):
         raise ValueError("source URL must be HTTPS")
     observed = iso_date(args.source_date)
@@ -554,10 +555,10 @@ def prepare(args, output):
     if collected.utcoffset() is None:
         raise ValueError("collection timestamp requires timezone")
     provider = {
-        "batch01": BATCH, "batch02": BATCH02, "dbpr-construction": DBPR, "dbpr-electrical": DBPR,
-        "sunbiz-daily": SUNBIZ, "sunbiz-quarterly": SUNBIZ, "normalized": args.provider,
+        "batch01": BATCH, "batch02": BATCH02, "dbpr-construction": DBPR, "dbpr-electrical": DBPR, "dbpr-food": DBPR,
+        "sunbiz-daily": SUNBIZ, "sunbiz-quarterly": SUNBIZ, "sunbiz-observation": SUNBIZ, "normalized": args.provider,
         "overture-places": "overture-places",
-        "gemini-intelligence-xlsx": "gemini-intelligence-workbook",
+        "gemini-intelligence-xlsx": "gemini-intelligence-workbook", "registry-evidence": args.provider,
     }[args.format]
     if not provider or not RECORD_ID.fullmatch(provider):
         raise ValueError("provider namespace required")
@@ -568,6 +569,13 @@ def prepare(args, output):
         jurisdiction, authority, terms = "US", "Overture Maps Foundation", "https://docs.overturemaps.org/attribution/"
     if workbook_intake:
         jurisdiction, authority = "US-FL", "User-supplied Gemini research workbook"
+    if national_intake:
+        from national_registry import SOURCES
+
+        if provider not in SOURCES:
+            raise ValueError("Unknown national registry source")
+        source = SOURCES[provider]
+        jurisdiction, authority, terms = source.jurisdiction, source.authority, source.permission
     original, checksum, size = archive_original(args.input, args.archive)
     source_url = "urn:sha256:" + checksum if workbook_intake else args.url
     layout = json.loads(args.layout.read_text()) if args.layout else None
@@ -601,6 +609,11 @@ def prepare(args, output):
             with args.reconciliation.open("x", encoding="utf-8") as report:
                 json.dump(crosswalk, report, indent=2)
         rows = batch02_rows(claims, payload, crosswalk, observed)
+    elif args.format == "dbpr-food":
+        from ocala_expansion import FOOD_EXTRACT, food_observations
+        if args.url != FOOD_EXTRACT or county_code != "52":
+            raise ValueError("Expected verified District 5 food license extract for Marion County")
+        rows = food_observations(original, observed, args.url)
     elif args.format.startswith("dbpr-"):
         rows = dbpr_rows(original, observed, args.url, construction=args.format == "dbpr-construction",
                          county_code=county_code)
@@ -612,6 +625,16 @@ def prepare(args, output):
     elif workbook_intake:
         from gemini_intelligence import observations
         rows = observations(original, observed, checksum)
+    elif national_intake:
+        from national_registry import observations, verify_receipt
+
+        verify_receipt(provider, layout, source_url, checksum, collected, observed)
+        # Receipt metadata documents retrieval. It does not change how the verified raw bytes are parsed.
+        parser = args.format + ":" + VERSION
+        rows = observations(original, layout)
+    elif args.format == "sunbiz-observation":
+        from ocala_expansion import sunbiz_observations
+        rows = sunbiz_observations(original, observed, args.url)
     elif args.format.startswith("sunbiz-"):
         if not layout:
             raise ValueError("Sunbiz corporate feed requires --layout")
@@ -653,9 +676,9 @@ def write_chunk(output, acquisition, chunk):
 def main():
     os.umask(0o077)
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("format", choices=["batch01", "batch02", "dbpr-construction", "dbpr-electrical",
-                                        "sunbiz-daily", "sunbiz-quarterly", "normalized", "overture-places",
-                                        "gemini-intelligence-xlsx"])
+    cli.add_argument("format", choices=["batch01", "batch02", "dbpr-construction", "dbpr-electrical", "dbpr-food",
+                                        "sunbiz-daily", "sunbiz-quarterly", "sunbiz-observation", "normalized", "overture-places",
+                                        "gemini-intelligence-xlsx", "registry-evidence"])
     cli.add_argument("input", type=Path)
     cli.add_argument("--archive", type=Path, required=True)
     cli.add_argument("--sql", type=Path, required=True, help="new private SQL output")

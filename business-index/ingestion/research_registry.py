@@ -77,12 +77,39 @@ def validate_package(directory):
     return {"files": inventory, "definitions": records}
 
 
+def reviewed_national_sources(directory):
+    from national_registry import SOURCES, sha256
+
+    records = []
+    for provider, spec in SOURCES.items():
+        workspace = directory / provider
+        files = sorted(workspace.glob('page-*.receipt.json'))
+        receipts = [json.loads(path.read_bytes()) for path in files]
+        for receipt in receipts:
+            if (receipt.get('provider') != provider or not re.fullmatch(r'[a-f0-9]{64}', receipt.get('sha256', ''))
+                    or receipt.get('endpoint') != spec.data_url(receipt['limit'], receipt['offset'])
+                    or sha256(workspace / 'evidence' / receipt['sha256']) != receipt['sha256']):
+                raise ValueError(f'Invalid publisher receipt for {provider}')
+        snapshot = workspace / 'snapshot.json'
+        metrics = workspace / 'metrics.json'
+        records.append({
+            'dataset': 'federal-state', 'source_id': provider, 'name': spec.label, 'publisher': spec.authority,
+            'endpoint_url': spec.data_url(1, 0), 'permission_url': spec.permission,
+            'endpoint_verification': 'bounded_download_verified' if receipts else 'pending',
+            'publisher_license': json.loads(snapshot.read_bytes())['publisher_license'] if snapshot.exists() else None,
+            'redistribution': 'review_required', 'activation': 'disabled', 'reviewed_pages': len(receipts),
+            'normalization': json.loads(metrics.read_bytes()) if metrics.exists() else None,
+        })
+    return {'definitions': records}
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("directory", type=Path)
     cli.add_argument("output", type=Path)
+    cli.add_argument("--national-receipts", action="store_true", help="Review bounded national source receipts")
     args = cli.parse_args()
-    proposal = validate_package(args.directory)
+    proposal = reviewed_national_sources(args.directory) if args.national_receipts else validate_package(args.directory)
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(proposal, stream, indent=2, ensure_ascii=False)
         stream.write("\n")
