@@ -41,11 +41,13 @@ async function analyzeWithCloudflare({ images, prompt, schema, task, signal }) {
     if (typeof result.response !== 'string' || !result.response.trim()) {
       throw Object.assign(new Error('Missing visual observations.'), { status: 502 });
     }
-    // Vision models sometimes wrap the required label in Markdown. Parse only
-    // the first response line, never later text that could echo image content.
-    const header = result.response.trim().split(/\r?\n/, 1)[0].trim();
-    const origin = header.match(/^\*{0,2}EVIDENCE_ORIGIN\s*:?\*{0,2}\s*:?\s*\*{0,2}(camera_scene|screen_or_print|generated_or_manipulated|uncertain)\*{0,2}\s*$/i)?.[1]?.toLowerCase() || 'uncertain';
-    console.info(JSON.stringify({ event: 'scanner_vision_origin', origin, header_recognized: origin !== 'uncertain' || /uncertain/i.test(header) }));
+    // Accept a labelled origin near the start, including Markdown wrappers.
+    // Never scan the entire description for a label that might echo scene text.
+    const leadingLines = result.response.trim().split(/\r?\n/).slice(0, 3);
+    const matchedLine = leadingLines.find((line) => /^\s*(?:\*{0,2}EVIDENCE_ORIGIN\*{0,2}|evidence origin)\s*:/i.test(line));
+    const label = matchedLine?.trim().match(/^\*{0,2}EVIDENCE_ORIGIN\*{0,2}\s*:\s*\*{0,2}(camera_scene|screen_or_print|generated_or_manipulated|uncertain)\*{0,2}\s*$/i)?.[1];
+    const origin = label?.toLowerCase() || 'uncertain';
+    console.info(JSON.stringify({ event: 'scanner_vision_origin', origin, header_recognized: Boolean(label), leading_line_count: leadingLines.length }));
     observations.push({ origin, description: result.response });
   }
   const structured = await run(STRUCTURED, {
