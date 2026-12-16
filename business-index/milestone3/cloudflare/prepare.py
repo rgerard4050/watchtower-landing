@@ -13,17 +13,8 @@ GROUPS = {'assets': {'.css', '.js', '.json'}, 'profiles': {'.html'}, 'locations'
           'industries': {'.html'}, 'sitemaps': {'.xml'}, 'licenses': {'.txt'}}
 
 
-def prepare(candidate, infrastructure, name, downloads=None):
-    reader = None
-    if downloads:
-        from public_downloads import PublicDownloads
-        reader = PublicDownloads(downloads)
-    if not re.fullmatch(r'business-index-[a-z0-9-]{1,60}', name):
-        raise ValueError('Use an isolated business-index-* directory name')
+def catalog_files(candidate):
     source = candidate / 'business-index'
-    baseline = json.loads((infrastructure / 'wrangler.json').read_bytes())
-    if not (infrastructure / 'toolchain/node_modules/wrangler/bin/wrangler.js').is_file():
-        raise ValueError('The existing Wrangler toolchain is required')
     if not all((source / file).is_file() for file in FILES):
         raise ValueError('The accepted public artifact is incomplete')
     entries = []
@@ -34,14 +25,32 @@ def prepare(candidate, infrastructure, name, downloads=None):
                 or (parts[0] not in FILES if len(parts) == 1 else file.suffix not in GROUPS.get(parts[0], set()))):
             raise ValueError(f'File outside the public artifact contract: {relative}')
         entries.append((file, relative))
+    return entries
+
+
+def prepare(candidate, infrastructure, name, downloads=None, expected_profiles=3265):
+    reader = None
+    if downloads:
+        from public_downloads import PublicDownloads
+        reader = PublicDownloads(downloads)
+    if not re.fullmatch(r'business-index-[a-z0-9-]{1,60}', name):
+        raise ValueError('Use an isolated business-index-* directory name')
+    baseline = json.loads((infrastructure / 'wrangler.json').read_bytes())
+    if not (infrastructure / 'toolchain/node_modules/wrangler/bin/wrangler.js').is_file():
+        raise ValueError('The existing Wrangler toolchain is required')
+    entries = catalog_files(candidate)
     profiles = sum(relative.parts[0] == 'profiles' for _, relative in entries)
-    if profiles != 3265:
-        raise ValueError(f'The first-launch candidate has 3265 profiles, found {profiles}')
+    if expected_profiles not in (3265, 16512):
+        raise ValueError('Only independently verified profile cohorts are supported')
+    if profiles != expected_profiles:
+        raise ValueError(f'Expected {expected_profiles} profiles, found {profiles}')
 
     # The independently checked host overlay contains only public HTML, sitemaps and robots.
     overlay = infrastructure / 'business-index-pages-5c52986' / 'indexing-candidate' / 'overlay'
-    if not (overlay / 'robots.txt').is_file():
+    if expected_profiles == 3265 and not (overlay / 'robots.txt').is_file():
         raise ValueError('Verified directory overlay required')
+    if expected_profiles == 16512 and not (candidate / 'robots.txt').is_file():
+        raise ValueError('National cohort requires its own reviewed robots file')
     target = infrastructure / name
     target.mkdir(exist_ok=False)
     manifest = {'profiles': profiles, 'static_assets': len(entries), 'asset_bytes': 0, 'sha256': {}}
@@ -53,7 +62,7 @@ def prepare(candidate, infrastructure, name, downloads=None):
         mapped = overlay / 'business-index' / relative
         if mapped.is_symlink():
             raise ValueError('No overlay symlinks')
-        copy2(mapped if mapped.is_file() else file, destination)
+        copy2(mapped if expected_profiles == 3265 and mapped.is_file() else file, destination)
         page = re.search(r'/page/(\d+)\.html$', relative.as_posix())
         if page:
             source = destination.read_text(encoding='utf8')
@@ -66,7 +75,7 @@ def prepare(candidate, infrastructure, name, downloads=None):
         with destination.open('rb') as data:
             manifest['sha256'][relative.as_posix()] = hashlib.file_digest(data, 'sha256').hexdigest()
         manifest['asset_bytes'] += destination.stat().st_size
-    copy2(overlay / 'robots.txt', target / 'assets/robots.txt')
+    copy2(overlay / 'robots.txt' if expected_profiles == 3265 else candidate / 'robots.txt', target / 'assets/robots.txt')
     copy2(Path(__file__).with_name('worker.mjs'), target / 'worker.mjs')
     runtime = target / 'runtime'
     runtime.mkdir()
@@ -91,5 +100,7 @@ if __name__ == '__main__':
     cli.add_argument('infrastructure', type=Path)
     cli.add_argument('name')
     cli.add_argument('--downloads', type=Path, help='Pinned public cohort for offline profile downloads without intake')
+    cli.add_argument('--expected-profiles', type=int, choices=(3265, 16512), default=3265,
+                     help='Explicit opt-in to the reviewed national cohort; default preserves first launch')
     args = cli.parse_args()
-    print(json.dumps(prepare(args.candidate, args.infrastructure, args.name, args.downloads)))
+    print(json.dumps(prepare(args.candidate, args.infrastructure, args.name, args.downloads, args.expected_profiles)))
