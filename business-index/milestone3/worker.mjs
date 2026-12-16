@@ -9,6 +9,57 @@ const agent = "WatchtowerBusinessIndex";
 const asHex = (bytes) => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,"0")).join("");
 const digest = async (s) => asHex(await crypto.subtle.digest("SHA-256", encoder.encode(s)));
 
+function robotsPolicy(body, origin) {
+  const groups = [];
+  const sitemaps = [];
+  let group = null;
+  let hasRules = false;
+  for (const raw of body.split(/\r?\n/)) {
+    const line = raw.split("#")[0].trim();
+    if (!line) continue;
+    const match = line.match(/^([^:]+):\s*(.*)$/);
+    if (!match) return { understood:false, allows:()=>false, sitemap:null };
+    const name = match[1].trim().toLowerCase();
+    const value = match[2].trim();
+    if (name === "sitemap") { sitemaps.push(value); continue; }
+    if (name === "user-agent") {
+      if (!group || hasRules) {
+        group = { agents:[], rules:[] };
+        groups.push(group);
+        hasRules = false;
+      }
+      group.agents.push(value.toLowerCase());
+      continue;
+    }
+    if (!["allow","disallow","crawl-delay","host","clean-param"].includes(name) || !group)
+      return { understood:false, allows:()=>false, sitemap:null };
+    hasRules = true;
+    if (["allow","disallow"].includes(name)) group.rules.push({ allow:name === "allow", value });
+  }
+  const product = agent.toLowerCase();
+  const specific = groups.filter(item => item.agents.some(value => value !== "*" && product.startsWith(value)));
+  const selected = specific.length ? specific : groups.filter(item => item.agents.includes("*"));
+  const rules = selected.flatMap(item => item.rules);
+  const allows = (path) => {
+    const matches = rules.filter(rule => {
+      if (!rule.value) return false;
+      const end = rule.value.endsWith("$");
+      const source = rule.value.replace(/\$$/, "").split("*")
+        .map(value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+      return new RegExp("^" + source + (end ? "$" : "")).test(path);
+    }).sort((a,b) => b.value.length - a.value.length || Number(b.allow) - Number(a.allow));
+    return matches.length === 0 || matches[0].allow;
+  };
+  const sitemap = sitemaps.map(value => {
+    try {
+      const candidate = new URL(value, origin);
+      return candidate.protocol === "https:" && candidate.origin === origin.origin
+        && !candidate.username && !candidate.password ? candidate.href : null;
+    } catch { return null; }
+  }).find(Boolean) ?? null;
+  return { understood:true, allows, sitemap };
+}
+
 export async function authorized(header, token, verifier) {
   if (!header?.startsWith("Bearer ") || header.length < 50 || header.length > 256) return false;
   if (!token || token.length < 43) {
@@ -67,12 +118,10 @@ export async function inspect(website, request = fetch, pause = () => new Promis
   const robots = await probe("/robots.txt");
   const evidence = { robots: robots.record, home: null, sitemap: null, sample: null };
   const code = robots.record.status;
-  // Avoid ambiguous directives on a new scheduling path. The richer offline crawler
-  // remains available after operator review of robots rules.
-  const rules = robots.body.split(/\r?\n/).map(line=>line.split("#")[0].trim()).filter(Boolean);
+  const policy = robotsPolicy(code === 200 ? robots.body : "",url);
   const admits = robots.record.transport === "https" && ([404,410].includes(code) ||
     (code===200 && !robots.record.truncated && !robots.type.includes("html") &&
-      rules.every(line=>/^(?:user-agent\s*:|allow\s*:\s*\/?\s*$|disallow\s*:\s*$|sitemap\s*:)/i.test(line))));
+      policy.understood && policy.allows("/")));
   if (!admits) return { complete:false,evidence,requests,bytes };
   const home = await probe("/");
   evidence.home = home.record;
@@ -87,10 +136,14 @@ export async function inspect(website, request = fetch, pause = () => new Promis
   evidence.robotsMeta = [metaContent("robots"),metaContent("googlebot")].filter(Boolean).join(", ");
   evidence.canonicalMarkup = (home.body.match(/<link\b[^>]*\brel=["']canonical["'][^>]*>/i)?.[0] ?? "").slice(0,400);
   evidence.jsonLdBlocks = (home.body.match(/<script\b[^>]*application\/ld\+json/gi) ?? []).length;
-  const sitemap = await probe("/sitemap.xml");
+  const sitemapURL = new URL(policy.sitemap || "/sitemap.xml",url);
+  if (!policy.allows(sitemapURL.pathname + sitemapURL.search))
+    return {complete:false,evidence,requests,bytes};
+  const sitemap = await probe(sitemapURL);
   evidence.sitemap = {...sitemap.record, xmlSignature:/<(?:urlset|sitemapindex)(?:\s|>)/i.test(sitemap.body)};
   const candidate = home.body.match(/<a\b[^>]*\bhref=["'](\/[a-z0-9][a-z0-9/-]{0,100})["']/i)?.[1];
-  if (candidate && !["/sitemap.xml","/robots.txt"].includes(candidate)) evidence.sample = (await probe(candidate)).record;
+  if (candidate && !["/sitemap.xml","/robots.txt"].includes(candidate) && policy.allows(candidate))
+    evidence.sample = (await probe(candidate)).record;
   const complete = evidence.sitemap.transport === "https" && evidence.sitemap.status !== null
     && (!evidence.sample || (evidence.sample.transport === "https" && evidence.sample.status !== null));
   return {complete,evidence,requests,bytes};

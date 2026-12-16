@@ -39,6 +39,41 @@ test("parses bounded samples without mistaking scope blocks for failures",async(
   assert.equal(blocked.requests,1);
 });
 
+test("honors the applicable robots group and declared same-origin sitemap",async()=>{
+  const pages = new Map([
+    ["/robots.txt", [`User-agent: OfflineCopy\nDisallow: /\n\nUser-agent: *\nDisallow: /admin/\nSitemap: ${website}sitemap_index.xml`,200,{"content-type":"text/plain"}]],
+    ["/", ['<title>Business</title>',200,{"content-type":"text/html"}]],
+    ["/sitemap_index.xml", ["<sitemapindex>",200,{"content-type":"application/xml"}]],
+  ]);
+  const run=await inspect(website,async url=>response(...pages.get(url.pathname)),noWait);
+  assert.equal(run.complete,true);
+  assert.equal(run.requests,3);
+  assert.equal(run.evidence.sitemap.url,website+"sitemap_index.xml");
+  assert.equal(run.evidence.sitemap.xmlSignature,true);
+});
+
+test("an agent-specific root prohibition overrides a wildcard allowance",async()=>{
+  const robots = "User-agent: *\nAllow: /\n\nUser-agent: WatchtowerBusinessIndex\nDisallow: /";
+  const run=await inspect(website,async()=>response(robots,200,{"content-type":"text/plain"}),noWait);
+  assert.equal(run.complete,false);
+  assert.equal(run.requests,1);
+});
+
+test("does not request a disallowed sitemap or mark the check complete",async()=>{
+  for (const declaration of ["", "Sitemap: /private/map.xml"]) {
+    const body = "User-agent: *\nDisallow: /sitemap.xml\nDisallow: /private/\n" + declaration;
+    const seen = [];
+    const run = await inspect(website,async url=>{
+      seen.push(url.pathname);
+      return url.pathname === "/robots.txt" ? response(body,200)
+        : response("<title>Example</title>",200,{"content-type":"text/html"});
+    },noWait);
+    assert.deepEqual(seen,["/robots.txt","/"]);
+    assert.equal(run.complete,false);
+    assert.equal(run.evidence.sitemap,null);
+  }
+});
+
 test("gateway errors remain incomplete observations",async()=>{
   const run=await inspect(website,async()=>response("error",403,{"x-mitmproxy-blocked-reason":"policy"}),noWait);
   assert.equal(run.complete,false);

@@ -13,7 +13,10 @@ async function test() {
       url text, source_type text,reuse_status text,retrieved_at timestamptz,unique(business_id,url));
     create table business_index.observations(business_id bigint,source_id bigint,field text,evidence_status text,value jsonb);
   `);
-  const profiles = JSON.parse(fs.readFileSync(path.join(__dirname, "../website-profiles.json")));
+  const snapshot = JSON.parse(fs.readFileSync(
+    process.env.WT_BI_PROFILE_FIXTURE || path.join(__dirname, "../website-profiles.json"), "utf8"
+  ));
+  const profiles = Array.isArray(snapshot) ? snapshot : snapshot.profiles;
   for (const profile of profiles.filter(p=>p.association)) {
     const {rows:[b]}=await db.query("insert into business_index.businesses(slug,publication_state) values($1,'draft') returning id",[profile.slug]);
     const {rows:[s]}=await db.query("insert into business_index.sources(business_id,url) values($1,$2) returning id",[b.id,profile.registry_url]);
