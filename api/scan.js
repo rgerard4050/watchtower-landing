@@ -253,6 +253,7 @@ module.exports = async function handler(req, res) {
       const metadata = {
         capture_id: captureId, image_size_bytes: imageSizeBytes, provider: providerName,
         model, latency_ms: providerLatencyMs, status: 'rejected_scene',
+        evidence_origin: identification.evidenceOrigin, acquisition_category: identification.acquisitionCategory,
         valuation_rule: null, offer_amount_usd: null,
       };
       logScanAttempt(metadata);
@@ -318,6 +319,9 @@ module.exports = async function handler(req, res) {
       model,
       latency_ms: providerLatencyMs,
       status: fallbackUsed ? 'deterministic_fallback' : 'matched',
+      evidence_origin: identification.evidenceOrigin,
+      acquisition_category: identification.acquisitionCategory,
+      confidence: identification.confidence,
       ...(fallbackUsed ? { failure_reason: String(providerFailure || 'unknown').slice(0, 64) } : {}),
       valuation_rule: approvedOffer ? 'approved_buyer_quote' : discovery.estimateSource,
       offer_amount_usd: displayValue,

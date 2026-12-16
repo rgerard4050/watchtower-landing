@@ -520,7 +520,8 @@
     const amount = Number.isFinite(instantAmount) ? instantAmount
       : Number.isFinite(data.resident_offer) ? data.resident_offer : 1;
     const confirmed = data.resident_offer != null && data.instant_estimate?.counts_toward_threshold !== false;
-    $('estimate').textContent = `$${Number(confirmed ? data.resident_offer : amount).toFixed(2)}`;
+    $('estimate').textContent = !confirmed && data.instant_estimate?.rule === 'discovery_floor_v1'
+      ? 'Valuation pending' : `$${Number(confirmed ? data.resident_offer : amount).toFixed(2)}`;
     $('estimate-notice').textContent = confirmed
       ? 'Confirmed Resident offer. Pickup remains subject to eligibility and funding.'
       : data.estimate_notice || 'Indicative discovery estimate only; not a confirmed offer and excluded from the $40 staging minimum.';
@@ -857,8 +858,8 @@
     activeAnalysis = operation;
     const nextStreak = lastStreakCaptureId === captureId ? scanStreak : scanStreak + 1;
     $('summary').textContent = 'Identifying material...';
-    $('estimate').textContent = '$1.00';
-    $('estimate-notice').textContent = 'Immediate discovery floor while analysis runs; not an offer and excluded from staging.';
+    $('estimate').textContent = 'Valuation pending';
+    $('estimate-notice').textContent = 'AI identification is running. There is no approved offer or staging value yet.';
     $('tip').textContent = 'Center the item in even light and keep it in focus.';
     streakBadge.textContent = `${Math.min(2, 1 + Math.floor((nextStreak - 1) / 3) * 0.25)}× scan streak · feedback only`;
     streakBadge.hidden = false;
@@ -906,8 +907,8 @@
       if (activeAnalysis !== operation) return;
       if (!error.status || error.status >= 500) {
         $('summary').textContent = 'Temporary analysis interruption';
-        $('estimate').textContent = '$1.00';
-        $('estimate-notice').textContent = 'Deterministic discovery floor only; this is not an offer and cannot count toward staging.';
+        $('estimate').textContent = 'Valuation unavailable';
+        $('estimate-notice').textContent = 'AI analysis did not complete. No identification or offer has been established.';
         $('tip').textContent = 'Retake in even light with the item centered and in focus.';
         streakBadge.textContent = '1× scan streak · feedback only';
         streakBadge.hidden = false;
