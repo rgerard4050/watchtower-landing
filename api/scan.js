@@ -261,6 +261,12 @@ module.exports = async function handler(req, res) {
         error: { code: 'capture_scene_required', message: identification.evidenceOrigin === 'uncertain'
           ? 'The AI could not verify this camera view. Add a second photograph showing the whole physical item and its surroundings, or request an identification correction. No offer was created.'
           : 'This image appears to be a screen, print, or manipulated image. Photograph the physical asset directly.' },
+        provisional_identification: {
+          objectName: residentLabel(identification.objectName),
+          acquisitionCategory: identification.acquisitionCategory,
+          confidence: identification.confidence,
+          evidenceOrigin: identification.evidenceOrigin,
+        },
         analysis_metrics: analysisMetrics, scan_metadata: metadata,
       });
     }

@@ -325,6 +325,9 @@
       const error = new Error(data.error?.message || 'Resident request failed.');
       error.status = response.status;
       error.code = data.error?.code;
+      if (response.status === 422 && data.error?.code === 'capture_scene_required') {
+        error.provisionalIdentification = data.provisional_identification || null;
+      }
       if (response.status === 401) disableScanner('Your session expired. Sign in again before scanning.', true);
       throw error;
     }
@@ -918,7 +921,11 @@
         retake.hidden = false;
         saveItem.hidden = true;
       } else if (error.status === 422) {
-        $('summary').textContent = 'Photo needs another look';
+        const tentative = error.code === 'capture_scene_required' ? error.provisionalIdentification : null;
+        const provisionalName = tentative?.objectName;
+        $('summary').textContent = provisionalName
+          ? `Possible identification: ${publicDescription(provisionalName)} (unverified)`
+          : 'Photo needs another look';
         $('estimate').textContent = '—';
         $('estimate-notice').textContent = 'No estimate is available for this photo. Retake it or review the scan details.';
         $('tip').textContent = 'Photograph the physical item directly, centered and in even light.';

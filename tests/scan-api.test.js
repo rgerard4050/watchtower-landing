@@ -339,6 +339,8 @@ test('screen and generated images are rejected, and general goods cannot be save
     await handler({ method: 'POST', headers, body: await cameraInput(handler) }, res);
     assert.equal(res.statusCode, 422);
     assert.equal(res.body.error.code, 'capture_scene_required');
+    assert.equal(res.body.provisional_identification.objectName, 'Laptop');
+    assert.equal(res.body.provisional_identification.evidenceOrigin, evidenceOrigin);
     assert.equal(res.body.analysis_token, undefined);
   }
   result = { ...result, evidence_origin: 'camera_scene', object_name: 'Screwdriver', acquisition_category: 'general_goods', primary_material: 'steel' };
