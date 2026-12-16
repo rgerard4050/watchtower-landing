@@ -240,8 +240,154 @@
       mapPoints.append(marker);
     });
   }
-  async function search(measured) {
+  const useApi = form.dataset.searchApi === '/api/search';
+  const fields = ['q', 'state', 'industry'];
+  let remoteParams, nextPage, request, suggestions, timer, suggestRequest, highlighted;
+  const broader = document.createElement('button');
+  broader.type = 'button';
+  broader.className = 'link-button';
+  broader.textContent = 'Try broader matching (downloads regional listings)';
+  broader.hidden = true;
+
+  function criteria() {
+    const next = new URLSearchParams();
+    for (const key of fields) {
+      const value = form.elements[key]?.value.trim();
+      if (value) next.set(key, value);
+    }
+    return next;
+  }
+
+  function closeSuggestions() {
+    clearTimeout(timer);
+    suggestRequest?.abort();
+    if (!suggestions) return;
+    suggestions.hidden = true;
+    query.setAttribute('aria-expanded', 'false');
+    query.removeAttribute('aria-activedescendant');
+    highlighted = -1;
+  }
+
+  async function lookup(values, page, limit, controller) {
+    const params = new URLSearchParams(values);
+    params.set('limit', limit);
+    params.set('page', page);
+    const timeout = setTimeout(() => controller.abort(), 4500);
+    try {
+      const response = await fetch('/api/search?' + params, {signal: controller.signal, credentials:'omit'});
+      if (response.status === 400) throw new RangeError();
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!Array.isArray(data.items) || data.items.length > limit || data.page !== page ||
+          typeof data.hasMore !== 'boolean' ||
+          data.items.some(item => !/^place-[a-f0-9-]{36}$/.test(item.slug))) throw new Error();
+      return data;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  if (useApi) {
+    fields.push('city','county','website');
+    form.insertAdjacentHTML('afterend', '<details class="extra-filters"><summary>More filters</summary>' +
+      '<div><label>City<input form="directory-search" name="city" maxlength="100"></label>' +
+      '<label>County<input form="directory-search" name="county" maxlength="100"></label>' +
+      '<label>Website<select form="directory-search" name="website"><option value="">Any</option>' +
+      '<option value="yes">Listed</option><option value="no">Not listed</option></select></label></div></details>');
+    status.after(broader);
+    broader.addEventListener('click', () => search(true, true));
+    suggestions = document.createElement('ul');
+    suggestions.id = 'business-suggestions';
+    suggestions.setAttribute('role','listbox');
+    suggestions.setAttribute('aria-label','Business suggestions');
+    query.closest('.query-field').after(suggestions);
+    query.setAttribute('role','combobox');
+    query.setAttribute('aria-controls', suggestions.id);
+    query.setAttribute('aria-autocomplete','list');
+    closeSuggestions();
+    query.addEventListener('blur', closeSuggestions);
+    suggestions.addEventListener('mousedown', e => e.preventDefault());
+    query.addEventListener('input', () => {
+      closeSuggestions();
+      if (normalize(query.value).length < 2) return;
+      timer = setTimeout(async () => {
+        const controller = suggestRequest = new AbortController();
+        try {
+          const values = criteria();
+          values.set('suggest','1');
+          const {items} = await lookup(values, 1, 5, controller);
+          if (controller.signal.aborted || !items.length) return;
+          suggestions.replaceChildren();
+          for (const item of items) {
+            const option = document.createElement('li');
+            option.id = 'option-' + item.slug;
+            option.setAttribute('role','option');
+            option.textContent = item.name + ' · ' + item.city + ', ' + item.state;
+            option.addEventListener('click', () => location.assign(base + '/profiles/' + item.slug));
+            suggestions.append(option);
+          }
+          suggestions.hidden = false;
+          query.setAttribute('aria-expanded','true');
+        } catch { /* Suggestions never trigger a catalog download. */ }
+      }, 250);
+    });
+    query.addEventListener('keydown', event => {
+      if (suggestions.hidden) return;
+      const options = suggestions.children;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeSuggestions();
+      } else if (event.key === 'Enter' && highlighted >= 0) {
+        event.preventDefault();
+        options[highlighted].click();
+      } else if (['ArrowDown','ArrowUp'].includes(event.key)) {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        highlighted = highlighted < 0 ? (step === 1 ? 0 : options.length-1)
+          : (highlighted + step + options.length) % options.length;
+        for (const option of options) option.setAttribute('aria-selected', String(option === options[highlighted]));
+        query.setAttribute('aria-activedescendant',options[highlighted].id);
+        options[highlighted].scrollIntoView({block:'nearest'});
+      }
+    });
+  }
+
+  async function fetchPage(current) {
+    const page = nextPage;
+    more.disabled = true;
+    try {
+      const data = await lookup(remoteParams, page, 36, request);
+      if (current !== searchId) return;
+      for (const r of data.items) {
+        found.push([r.name, r.slug, r.city, r.county, r.industry, r.latitude, r.longitude,
+          r.state, r.address, 'place', '', r.postal]);
+      }
+      showMore();
+      if (page === 1) showMap();
+      nextPage = data.hasMore ? page + 1 : 0;
+      more.hidden = !nextPage;
+      status.textContent = found.length ? (nextPage ? 'Showing ' + found.length + ' businesses' :
+        found.length + (found.length === 1 ? ' business found' : ' businesses found')) : 'No matching businesses found.';
+      broader.hidden = !!found.length || remoteParams.has('website') || !remoteParams.has('q');
+    } finally {
+      if (current === searchId) more.disabled = false;
+    }
+  }
+
+  async function search(measured, staticOnly = false) {
     const current = ++searchId;
+    request?.abort();
+    closeSuggestions();
+    nextPage = 0;
+    more.disabled = false;
+    broader.hidden = true;
+    found = [];
+    shown = 0;
+    const values = criteria();
+    if (measured) {
+      history.replaceState(null, '', path + (values.size ? '?' + values : ''));
+      track('bi_search');
+    }
     const text = normalize(query.value).split(/\s+/).filter(term => term && !['in', 'near'].includes(term));
     const chosen = states.includes(select.value) ? [select.value] : states;
     results.hidden = false;
@@ -250,10 +396,40 @@
     map.hidden = true;
     status.textContent = 'Searching…';
     try {
+      let fallback = false;
+      if (useApi && !staticOnly) {
+        if (!values.size) {
+          status.textContent = 'Enter a name or choose a filter.';
+          return;
+        }
+        remoteParams = values;
+        nextPage = 1;
+        request = new AbortController();
+        try {
+          await fetchPage(current);
+          return;
+        } catch (error) {
+          if (current !== searchId) return;
+          nextPage = 0;
+          if (error instanceof RangeError) {
+            status.textContent = 'Check your filters or shorten the search.';
+            return;
+          }
+          if (values.has('website')) {
+            status.textContent = 'Website filtering is unavailable. Clear this filter to retry.';
+            return;
+          }
+          fallback = true;
+        }
+      }
       const data = await Promise.all(chosen.map(async state => [state, await load(state)]));
       if (current !== searchId) return;
       const sector = normalize(industryFilter?.value || '');
-      const accepts = entry => !sector || entry.sector.includes(sector);
+      const city = normalize(values.get('city') || '');
+      const county = normalize(values.get('county') || '').replace(/ county$/, '');
+      const accepts = entry => (!sector || entry.sector.includes(sector)) &&
+        (!city || normalize(entry.row[2]) === city) &&
+        (!county || normalize(entry.row[3]).replace(/ county$/, '') === county);
       const terms = [...text].sort((a,b) => b.length-a.length);
       const entries = data.flatMap(([, index]) => {
         if (!terms.length) return index.entries;
@@ -287,15 +463,7 @@
       status.textContent = found.length ? `${found.length.toLocaleString()} ${found.length === 1 ? 'business' : 'businesses'} found${literal.length ? '' : ' for a similar spelling'}` : 'No matching businesses found.';
       showMore();
       showMap();
-      if (measured) {
-        const next = new URLSearchParams();
-        for (const key of ['q','state','industry']) {
-          const value = form.elements[key]?.value.trim();
-          if (value) next.set(key, value);
-        }
-        history.replaceState(null, '', path + (next.size ? '?' + next : ''));
-        track('bi_search');
-      }
+      if (fallback) status.textContent += ' Using regional listings.';
     } catch {
       if (current === searchId) status.textContent = 'Search is temporarily unavailable. You can browse by state or industry below.';
     }
@@ -303,14 +471,30 @@
   form.addEventListener('submit', event => { event.preventDefault(); void search(true); });
   document.getElementById('reset-search')?.addEventListener('click', () => {
     ++searchId;
+    request?.abort();
+    closeSuggestions();
     form.reset();
     results.hidden = true;
     history.replaceState(null, '', path);
     query.focus();
   });
-  more.addEventListener('click', showMore);
+  more.addEventListener('click', async () => {
+    if (!nextPage) return showMore();
+    const current = searchId;
+    status.textContent = 'Loading more…';
+    try { await fetchPage(current); }
+    catch { if (current === searchId) status.textContent = 'Could not load more. Please retry.'; }
+  });
   map.addEventListener('toggle', showMap);
-  if (params.has('q') || params.has('state') || params.has('industry')) {
+  if (fields.some(key => params.has(key))) {
+    if (useApi) {
+      for (const key of ['city','county','website']) {
+        if (params.has(key)) {
+          form.elements[key].value = params.get(key).slice(0,100);
+          form.nextElementSibling.open = true;
+        }
+      }
+    }
     if (industryFilter) industryFilter.value = (params.get('industry') || '').slice(0,140);
     query.value = (params.get('q') || '').slice(0, 100);
     if (states.includes(params.get('state'))) select.value = params.get('state');

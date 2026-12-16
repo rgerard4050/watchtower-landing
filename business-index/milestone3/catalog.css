@@ -40,6 +40,14 @@ main>.scope{max-width:none}
 .search-form{display:grid;grid-template-columns:minmax(0,1fr) 164px 184px auto;background:white;align-items:center;border:1px solid #838994;border-radius:4px;padding:11px;transition:border-color .16s,box-shadow .16s}
 .search-form:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #1648ce12}
 .search-form label{min-width:0}
+.search-form[data-search-api]{position:relative;overflow:visible}
+#business-suggestions{position:absolute;inset:100% 0 auto;z-index:4;margin:3px 0;padding:0;background:white;list-style:none;border:1px solid var(--rule);box-shadow:0 8px 18px #181a2012}
+#business-suggestions li{padding:10px 16px;cursor:pointer;border-bottom:1px solid var(--rule);font-size:15px;overflow-wrap:anywhere}
+#business-suggestions li:hover,#business-suggestions [aria-selected=true]{color:var(--blue);background:#f0f4ff}
+.extra-filters{margin:12px 0;font-size:14px}
+.extra-filters summary{cursor:pointer;color:var(--blue);width:fit-content}
+.extra-filters div{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-top:10px}
+.extra-filters input,.extra-filters select{display:block;width:100%;background:white;border:1px solid #838994;padding:8px;font-size:16px;color:var(--ink)}
 .search-form input,.search-form select{background:transparent;border:0;padding:0;width:100%;outline:0;text-overflow:ellipsis}
 .search-form input::placeholder{opacity:1;color:#666e7c}
 .search-form :is(input,select):focus-visible{box-shadow:0 2px var(--blue)}

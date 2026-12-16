@@ -29,8 +29,14 @@ async function boot({ site, seed, port = 0, metrics = () => {} }) {
     [op, JSON.stringify(values)])).rows[0].output;
   const feedback = async values => (await db.query("select public.wt_bi_directory_feedback($1,$2,$3,$4) as output",
     [values.profile_id, values.kind, values.email, values.detail])).rows[0].output;
-  const root = path.resolve(site);
   let api;
+  const local = await serveFiles({site, port, api: (req, res) => api(req, res)});
+  api = createHandler({ read, feedback, origin: local.origin, metrics });
+  return { origin: local.origin, release, db, close: async () => { await local.close(); await db.close(); } };
+}
+
+async function serveFiles({site, port = 0, api, search, overlay = new Map()}) {
+  const root = path.resolve(site);
   const server = createServer(async (req, res) => {
     const address = `127.0.0.1:${server.address().port}`;
     const finish = (status, text) => { res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" }); res.end(text); };
@@ -39,7 +45,8 @@ async function boot({ site, seed, port = 0, metrics = () => {} }) {
     if (req.headers.host !== address) return finish(403, "Invalid host");
     try {
       const route = decodeURIComponent(new URL(req.url, `http://${address}`).pathname);
-      if (route.startsWith("/api/v1/") || route === "/business-index/mcp" || route === "/business-index/intake") {
+      if (search && route === "/api/search") return await search(req, res);
+      if (api && (route.startsWith("/api/v1/") || route === "/business-index/mcp" || route === "/business-index/intake")) {
         return await api(req, res);
       }
       if (!['GET', 'HEAD'].includes(req.method)) return finish(405, "Method not allowed");
@@ -49,6 +56,11 @@ async function boot({ site, seed, port = 0, metrics = () => {} }) {
       const clean = route.replace(/\/$/, "");
       const file = clean === "/business-index" ? "business-index/index.html" : clean.slice(1);
       const relative = path.extname(file) ? file : `${file}.html`;
+      if (overlay.has(relative)) {
+        const data = overlay.get(relative);
+        res.writeHead(200, { "Content-Type": content[path.extname(relative)] + "; charset=utf-8", "Content-Length": data.length });
+        return res.end(req.method === 'HEAD' ? undefined : data);
+      }
       const candidate = path.join(root, relative);
       const info = await stat(candidate).catch(() => null);
       if (!info?.isFile() || !Object.hasOwn(content, path.extname(candidate))) return finish(404, "Not found");
@@ -61,8 +73,7 @@ async function boot({ site, seed, port = 0, metrics = () => {} }) {
   });
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", resolve); });
   const origin = `http://127.0.0.1:${server.address().port}`;
-  api = createHandler({ read, feedback, origin, metrics });
-  return { origin, release, db, close: async () => { await new Promise(resolve => server.close(resolve)); await db.close(); } };
+  return { origin, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
 if (require.main === module) {
@@ -74,4 +85,4 @@ if (require.main === module) {
   }).catch(error => { console.error(error.message); process.exitCode = 1; });
 }
 
-module.exports = { boot };
+module.exports = { boot, serveFiles };

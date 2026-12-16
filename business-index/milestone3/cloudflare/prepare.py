@@ -28,7 +28,15 @@ def catalog_files(candidate):
     return entries
 
 
-def prepare_pages(acquisition, snapshot, target):
+def search_home(html):
+    """Opt in only on a host with the same-origin search Worker."""
+    marker = '<form id="directory-search"'
+    if html.count(marker) != 1 or 'data-search-api=' in html:
+        raise ValueError('Unexpected directory search template')
+    return html.replace(marker, marker + ' data-search-api="/api/search"')
+
+
+def prepare_pages(acquisition, snapshot, target, *, search_api=False):
     """Render directly into a Pages upload using only the pinned public field set."""
     from public_downloads import PublicDownloads
     from render_catalog import public_record, render_catalog
@@ -43,6 +51,9 @@ def prepare_pages(acquisition, snapshot, target):
         raise ValueError('Pages upload destination already exists')
     payload = {'profiles': [{k: v for k, v in row.items() if k != 'aliases'} for row in raw]}
     result = render_catalog(payload, target, origin, acquisition / 'license-evidence')
+    if search_api:
+        home = target / 'business-index/index.html'
+        home.write_text(search_home(home.read_text(encoding='utf8')), encoding='utf8')
     return {**result, **_finish_pages(reader, target)}
 
 
