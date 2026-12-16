@@ -9,7 +9,13 @@ test('verified Driver sees persisted bounties and distinguishes verified pickups
         maybeSingle: async () => table === 'drivers'
           ? { data: { verification_status: 'verified' }, error: null }
           : { data: null, error: null },
-        then(resolve) { return Promise.resolve({ data: [], error: null }).then(resolve); },
+        then(resolve) {
+          if (table === 'driver_active_loads') {
+            const count = location.search === '?fixture=active' ? 1 : null;
+            return Promise.resolve({count, status: count === null ? 404 : 200}).then(resolve);
+          }
+          return Promise.resolve({ data: [], error: null }).then(resolve);
+        },
       };
       return chain;
     };
@@ -59,7 +65,7 @@ test('verified Driver sees persisted bounties and distinguishes verified pickups
   await expect(page.locator('#jobView')).toContainText('cannot add to your Resident bucket or create a personal bounty');
   await expect(page.locator('#jobView')).not.toContainText('Analyze Resident materials');
   await expect(page.locator('#verifiedPickupsText')).toContainText('2 verified pickups');
-  await expect(page.locator('#verifiedPickupsText')).toContainText('subsequent custody transfer not recorded');
+  await expect(page.locator('#verifiedPickupsText')).toContainText('Active Load count unavailable');
   await expect(page.locator('#activeLoad')).toHaveCount(0);
   await expect(page.getByLabel('Available bounty marker')).toBeVisible();
   await page.getByLabel('Available bounty marker').click();
@@ -71,6 +77,9 @@ test('verified Driver sees persisted bounties and distinguishes verified pickups
   await expect(page.getByText(/Approximate area/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'CLAIM BOUNTY' })).toBeVisible();
   await expect(page.locator('body')).toHaveCSS('overflow-x', 'hidden');
+
+  await page.goto('/job.html?fixture=active');
+  await expect(page.locator('#verifiedPickupsText')).toHaveText('2 verified pickups | 1 Active Load');
 });
 
 for (const retry of [false,true,'transient']) {

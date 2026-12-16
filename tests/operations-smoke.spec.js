@@ -97,6 +97,7 @@ test('Command Center uses canonical job counts and events without treating picku
         { id: 11, status: 'PICKUP_VERIFIED' },
         { id: 12, status: 'PENDING' },
       ],
+      driver_active_loads: {error:{code:'PGRST205'}},
       job_events: [{ id: 5, job_id: 11, event_type: 'PICKUP_VERIFIED', created_at: '2026-12-01T12:00:00Z' }],
     };
   });
@@ -112,6 +113,16 @@ test('Command Center uses canonical job counts and events without treating picku
     query.table === 'jobs' && query.filters.some(([column, value]) => column === 'status' && value === 'PICKUP_VERIFIED')))).toBe(true);
 });
 
+test('Operator counts only active custody and excludes received loads', async ({page}) => {
+  await installOperatorSandbox(page);
+  await page.addInitScript(() => {
+    window.operatorFixtures = {driver_active_loads:[{status:'ACTIVE'}, {status:'INTAKE_RECEIVED'}]};
+  });
+  await page.goto('/operations/command.html');
+  await expect(page.locator('#statVerifiedPickups')).toHaveText('0');
+  await expect(page.locator('#statActiveLoads')).toHaveText('1');
+});
+
 test('Jobs page reads and filters canonical jobs including PICKUP_VERIFIED', async ({ page }) => {
   await installOperatorSandbox(page);
   await page.addInitScript(() => {
@@ -124,7 +135,7 @@ test('Jobs page reads and filters canonical jobs including PICKUP_VERIFIED', asy
   });
   await page.goto('/operations/jobs.html');
   await expect(page.locator('#jobsTable')).toContainText('#11');
-  await expect(page.locator('#jobsTable')).toContainText('later custody not recorded');
+  await expect(page.locator('#jobsTable')).toContainText('check custody separately');
   await page.locator('#statusFilter').selectOption('PICKUP_VERIFIED');
   await expect(page.locator('#jobsTable tr')).toHaveCount(1);
   expect(await page.evaluate(() => window.operatorQueries.some((query) => query.table === 'vw_job_dashboard' && query.filters.some(([key,value]) => key === 'status' && value === 'PICKUP_VERIFIED')))).toBe(true);

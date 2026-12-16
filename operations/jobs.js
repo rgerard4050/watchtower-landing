@@ -9,7 +9,7 @@ const STATUS_ORDER = [
 ];
 const STATE_LABELS = {
   PENDING: 'Waiting to be claimed', CLAIMED: 'Claimed', EN_ROUTE: 'On the way', ARRIVED: 'Arrived',
-  PICKUP_VERIFIED: 'Pickup verified, later custody not recorded',
+  PICKUP_VERIFIED: 'Pickup verified, check custody separately',
   SCANNING: 'Scanning material', INTAKE: 'Logged at intake', PASSPORT: 'Passport generated',
   MARKETPLACE: 'Listed for sale', COMPLETED: 'Completed', CANCELLED: 'Cancelled',
 };

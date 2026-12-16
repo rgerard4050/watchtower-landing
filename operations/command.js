@@ -52,17 +52,20 @@
   }
 
   async function refresh() {
-    const [total, pickups, activity] = await Promise.all([
+    const [total, pickups, activity, loads] = await Promise.all([
       readCount(),
       readCount('PICKUP_VERIFIED'),
       readActivity(),
+      window.watchtowerActiveLoadCount?.(window.watchtowerAuth),
     ]);
     set('statJobs', total.error || !Number.isSafeInteger(total.count) ? 'Unavailable' : String(total.count));
     set('statJobsSub', total.error ? `Canonical jobs unavailable: ${total.error.message}` : 'Authoritative rows in public.jobs');
     set('statVerifiedPickups', pickups.error || !Number.isSafeInteger(pickups.count) ? 'Unavailable' : String(pickups.count));
     set('statVerifiedPickupsSub', pickups.error ? `Verified pickup count unavailable: ${pickups.error.message}` : 'Canonical jobs with status PICKUP_VERIFIED');
-    set('statActiveLoads', 'Unavailable');
-    set('statActiveLoadsSub', 'No authoritative Active Load custody relation; verified pickup is separate.');
+    set('statActiveLoads', loads ?? 'Unavailable');
+    set('statActiveLoadsSub', loads == null
+      ? 'Custody data unavailable. Each verified pickup is separate from custody.'
+      : 'Recorded driver loads awaiting Intake');
     set('statValue', 'Unavailable');
     set('statValueSub', 'No supported network valuation aggregate is connected.');
     set('statToday', 'Unavailable');

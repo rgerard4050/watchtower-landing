@@ -96,13 +96,16 @@
     }).addTo(map);
   }
 
-  function renderVerifiedPickups(pickups) {
+  function renderVerifiedPickups(pickups, loads) {
     const box = document.getElementById('verifiedPickups');
-    if (!pickups?.count) {
+    if (!pickups?.count && !loads) {
       box.style.display = 'none';
       return;
     }
-    document.getElementById('verifiedPickupsText').textContent = `${pickups.count} verified ${pickups.count === 1 ? 'pickup' : 'pickups'} · subsequent custody transfer not recorded`;
+    const count = pickups?.count ?? 0;
+    const custody = loads == null ? 'Active Load count unavailable' : loads + (loads === 1 ? ' Active Load' : ' Active Loads');
+    document.getElementById('verifiedPickupsText').textContent =
+      count + (count === 1 ? ' verified pickup' : ' verified pickups') + ' | ' + custody;
     box.style.display = 'block';
   }
 
@@ -136,6 +139,10 @@
     const [payload, position] = await Promise.all([driverApi('map'), getPosition(false)]);
     if (revision !== jobRevision || !accessToken) return;
     renderVerifiedPickups(payload.verifiedPickups);
+    // A slow or unavailable custody read must not delay map markers.
+    window.watchtowerActiveLoadCount?.(sb, userId).then(loads => {
+      if (revision === jobRevision && accessToken) renderVerifiedPickups(payload.verifiedPickups, loads);
+    });
     (payload.bounties || []).forEach((bounty) => {
       bounty.distanceMiles = position
         ? distanceMiles(position.coords.latitude, position.coords.longitude, bounty.latitude, bounty.longitude)
@@ -225,7 +232,7 @@
       if(revision!==jobRevision)return;
       if(result.job?.job_status!=='PICKUP_VERIFIED')throw new Error('Pickup verification not confirmed.');
       pickupSubmission=null;pickupFrames=[];stopCamera();renderVerifiedPickups(result.verifiedPickups);
-      history.replaceState(null,'',location.pathname);showToast('Pickup verified. Further custody is not recorded here.');await showMap();
+      history.replaceState(null,'',location.pathname);showToast('Pickup verified.');await showMap();
     } catch(error) {
       if(revision!==jobRevision)return;
       showToast(error.message,true);

@@ -91,3 +91,30 @@ test('signed-in scanner is required before any provider request', async t => {
   assert.equal(res.statusCode,401);
   assert.equal(calls,0);
 });
+
+test('driver custody counts are scoped, read-only and never inferred from pickup', async () => {
+  const window = {};
+  const file = require.resolve('../active-load-count');
+  require('node:vm').runInNewContext(require('node:fs').readFileSync(file, 'utf8'), {window});
+  const calls = [];
+  let result = {count:0};
+  const client = {
+    from(table){calls.push(table);return this;},
+    select(fields,options){calls.push([fields, options.head, options.count]);return this;},
+    eq(field,value){calls.push([field,value]);return this;},
+    then(resolve){resolve(result);},
+  };
+  const count = () => window.watchtowerActiveLoadCount(client,'driver-1');
+  assert.equal(await count(),0);
+  assert.deepEqual(calls,['driver_active_loads',['id',true,'exact'],['status','ACTIVE'],['driver_user_id','driver-1']]);
+  for (result of [{error:{code:'42501'},count:3},{status:403,count:0},{count:-1},{count:null}]) {
+    assert.equal(await count(),null);
+  }
+  result = {count:2};
+  assert.equal(await count(),2);
+  result = {status:404};
+  assert.equal(await count(),null);
+  const attempts = calls.length;
+  assert.equal(await count(),null);
+  assert.equal(calls.length,attempts);
+});
