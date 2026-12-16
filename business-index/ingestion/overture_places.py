@@ -58,7 +58,8 @@ def assess(rows, *, state_code="FL", localities=LOCALITIES):
         if not PLACE_ID.fullmatch(key or "") or key_counts[key] > 1:
             reason = "invalid_or_repeated_source_id"
         elif (country != "US" or region not in {state_code, "US-" + state_code}
-              or (city or "").strip().casefold() not in localities):
+              or not (city or "").strip()
+              or (localities is not None and city.strip().casefold() not in localities)):
             reason = "outside_reported_locality"
         elif sector not in COMMERCIAL or not category or len(category) > 80:
             reason = "outside_selected_industries"
@@ -77,11 +78,14 @@ def assess(rows, *, state_code="FL", localities=LOCALITIES):
 
 def coverage(manifest):
     configured = manifest.get("localities")
-    localities = {city.strip().casefold() for city in configured} if configured else LOCALITIES
     state_code = manifest.get("state_code", "FL")
     region = manifest.get("region", "Florida")
+    county = manifest.get("county_geoid")
+    localities = {city.strip().casefold() for city in configured} if configured else LOCALITIES
+    if county and re.fullmatch(r"[0-9]{5}", county):
+        localities = None
     if not re.fullmatch(r"[A-Z]{2}", state_code) or not region.strip() or (
-        state_code != "FL" and not configured
+        state_code != "FL" and not configured and localities is not None
     ):
         raise ValueError("Invalid US Places coverage")
     return {"state_code": state_code, "localities": localities}, region

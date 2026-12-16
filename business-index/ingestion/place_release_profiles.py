@@ -69,7 +69,8 @@ def project(manifests, county_zip):
             if not licenses or set(licenses) - LICENSES:
                 counts["missing_or_unsupported_license"] += 1
                 continue
-            if key in ambiguous or not geoid or not county:
+            if (key in ambiguous or not geoid or not county
+                    or manifest.get("county_geoid", geoid) != geoid):
                 counts["county_unresolved"] += 1
                 continue
             if (not address or not re.match(r"\d", address.strip()) or len(address) > 160

@@ -60,14 +60,19 @@ def select_assets(bbox):
     return assets, metadata_bytes
 
 
-def acquire(destination, bbox=OCALA, *, state_code="FL", region="Florida", localities=None):
+def acquire(destination, bbox=OCALA, *, state_code="FL", region="Florida", localities=None,
+            county_zip=None, county_geoid=None, exclude_bbox=None):
     west, south, east, north = bbox
+    county_slice = county_zip is not None and re.fullmatch(r"\d{5}", county_geoid or "")
+    limit = 1 if county_slice else 0.5
     if not (-180 <= west < east <= 180 and -90 <= south < north <= 90
-            and east - west <= 0.5 and north - south <= 0.5):
-        raise ValueError("Acquire one bounding box of at most half a degree on each axis")
+            and east - west <= limit and north - south <= limit):
+        raise ValueError(f"Acquire one bounding box of at most {limit} degrees on each axis")
+    if (county_zip is not None or county_geoid or exclude_bbox) and not county_slice:
+        raise ValueError("Provide a Census county file and five-digit GEOID for a county slice")
     if not re.fullmatch(r"[A-Z]{2}", state_code) or not region.strip():
         raise ValueError("An explicit US state code and region name are required")
-    if bbox != OCALA and not localities:
+    if bbox != OCALA and not localities and not county_slice:
         raise ValueError("Specify publisher localities for a custom area")
     started = perf_counter()
     collected = datetime.now(timezone.utc).isoformat()
@@ -79,6 +84,21 @@ def acquire(destination, bbox=OCALA, *, state_code="FL", region="Florida", local
                                  "max_temp_directory_size": "128MB", "http_timeout": "25"})
     con.execute("LOAD httpfs")
     con.execute("LOAD spatial")
+    filters = ""
+    params = [[asset["url"] for asset in assets], west, east, south, north, west, east, south, north]
+    if county_slice:
+        shape = "/vsizip/" + county_zip.resolve().as_posix() + "/cb_2025_us_county_500k.shp"
+        con.execute("CREATE TEMP TABLE county AS SELECT geom FROM ST_Read(?) WHERE GEOID = ? AND STUSPS = ?",
+                    [shape, county_geoid, state_code])
+        if con.execute("SELECT count(*) FROM county").fetchone()[0] != 1:
+            raise ValueError("The county GEOID does not uniquely match the state")
+        filters += " AND ST_Covers((SELECT geom FROM county), ST_SetCRS(geometry, 'EPSG:4269'))"
+        if exclude_bbox is not None:
+            x0, y0, x1, y1 = exclude_bbox
+            if not (west <= x0 < x1 <= east and south <= y0 < y1 <= north):
+                raise ValueError("The prior slice must be inside the county download envelope")
+            filters += " AND NOT (ST_X(geometry) BETWEEN ? AND ? AND ST_Y(geometry) BETWEEN ? AND ?)"
+            params.extend([x0, x1, y0, y1])
     con.execute("SET enable_logging=true")
     con.execute("SET enabled_log_types='HTTP'")
     con.execute("PRAGMA enable_profiling='json'")
@@ -87,17 +107,19 @@ def acquire(destination, bbox=OCALA, *, state_code="FL", region="Florida", local
         """CREATE TEMP TABLE local_places AS
         SELECT * FROM read_parquet(?, filename=true)
         WHERE bbox.xmin BETWEEN ? AND ? AND bbox.ymin BETWEEN ? AND ?
-          AND ST_X(geometry) BETWEEN ? AND ? AND ST_Y(geometry) BETWEEN ? AND ?""",
-        [[asset["url"] for asset in assets], west, east, south, north, west, east, south, north],
+          AND ST_X(geometry) BETWEEN ? AND ? AND ST_Y(geometry) BETWEEN ? AND ?""" + filters,
+        params,
     )
     read_profile = json.loads(profile.read_text(encoding="utf-8")) if profile.exists() else {}
     con.execute("PRAGMA disable_profiling")
     logged = con.execute("SELECT message FROM duckdb_logs WHERE type='HTTP'").fetchall()
     (destination / "duckdb-http.json").write_text(json.dumps(logged, indent=2), encoding="utf-8")
-    con.table("local_places").write_parquet(str(raw), compression="zstd")
-    count = con.execute("SELECT count(*) FROM read_parquet(?)", [str(raw)]).fetchone()[0]
+    count = con.execute("SELECT count(*) FROM local_places").fetchall()[0][0]
     if count == 0:
         raise ValueError("Publisher slice returned zero places")
+    if county_slice and count > 35000:
+        raise ValueError("County slice exceeded the 35,000-place cap")
+    con.table("local_places").write_parquet(str(raw), compression="zstd")
     manifest = {
         "release": RELEASE, "collection": STAC, "attribution": ATTRIBUTION,
         "collected_at": collected, "bbox": bbox, "assets": assets,
@@ -108,6 +130,8 @@ def acquire(destination, bbox=OCALA, *, state_code="FL", region="Florida", local
         "parquet_sha256": hashlib.file_digest(raw.open("rb"), "sha256").hexdigest(),
         "seconds": round(perf_counter() - started, 3),
     }
+    if county_slice:
+        manifest.update(county_geoid=county_geoid, excluded_existing_bbox=exclude_bbox)
     (destination / "acquisition.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
 
@@ -119,6 +143,11 @@ if __name__ == "__main__":
     parser.add_argument("--state-code", default="FL")
     parser.add_argument("--region", default="Florida")
     parser.add_argument("--locality", action="append")
+    parser.add_argument("--county-zip", type=Path)
+    parser.add_argument("--county-geoid")
+    parser.add_argument("--exclude-bbox", type=float, nargs=4)
     args = parser.parse_args()
     print(json.dumps(acquire(args.destination.resolve(), tuple(args.bbox) if args.bbox else OCALA,
-                             state_code=args.state_code, region=args.region, localities=args.locality), indent=2))
+                             state_code=args.state_code, region=args.region, localities=args.locality,
+                             county_zip=args.county_zip, county_geoid=args.county_geoid,
+                             exclude_bbox=args.exclude_bbox), indent=2))
