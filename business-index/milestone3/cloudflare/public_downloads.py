@@ -13,6 +13,11 @@ class PublicDownloads:
         self.rows={r['slug']:r for r in json.loads(data)['rows']}
 
     def render(self,name,html):
+        if name=='index.html':
+            return (html.replace('Business name, registration number, city or ZIP code','Business name, city or ZIP code')
+                    .replace('Name, registration number, city or ZIP','Name, city or ZIP')
+                    .replace('State records describe legal filings. Place listings describe business locations.',
+                             'These listings describe business locations.'))
         if name=='sources.html':
             return html.replace('The business can submit corrections for review.',
                                 'Online claims and corrections are temporarily unavailable.')
@@ -23,9 +28,11 @@ class PublicDownloads:
         if not name.startswith('profiles/') or not name.endswith('.html'):
             return html
         row=self.rows[name[9:-5]]
-        marker='<a href="/api/v1/businesses/'+row['id']+'">Machine-readable record</a>'
-        if html.count(marker)!=1 or html.count('action="/business-index/intake"')!=2:
+        prefix='<a href="/api/v1/businesses/'+row['id']+'">'
+        markers=[prefix+label+'</a>' for label in ('Machine-readable record','View record data')]
+        if sum(html.count(m) for m in markers)!=1 or html.count('action="/business-index/intake"')!=2:
             raise ValueError('Unexpected profile template')
+        marker=next(m for m in markers if m in html)
         encoded=b64encode(json.dumps(row,ensure_ascii=False,indent=2).encode()).decode()
         download=('<a download="'+row['slug']+'.json" href="data:application/json;base64,'+
                   encoded+'">Download free business record (JSON)</a>')

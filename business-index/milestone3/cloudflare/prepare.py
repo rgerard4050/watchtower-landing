@@ -28,6 +28,55 @@ def catalog_files(candidate):
     return entries
 
 
+def prepare_pages(acquisition, snapshot, target):
+    """Render directly into a Pages upload using only the pinned public field set."""
+    from public_downloads import PublicDownloads
+    from render_catalog import public_record, render_catalog
+
+    origin = 'https://directory.ocalaassetsecurity.com'
+    reader = PublicDownloads(snapshot)
+    raw = json.loads((acquisition / 'launch-cohort-v1.json').read_bytes())['profiles']
+    records = [public_record(row, origin) for row in raw]
+    if len(records) != len(reader.rows) or {r['slug']: r for r in records} != reader.rows:
+        raise ValueError('Public fields differ from the approved download snapshot')
+    if target.exists():
+        raise ValueError('Pages upload destination already exists')
+    payload = {'profiles': [{k: v for k, v in row.items() if k != 'aliases'} for row in raw]}
+    result = render_catalog(payload, target, origin, acquisition / 'license-evidence')
+    return {**result, **_finish_pages(reader, target)}
+
+
+def _finish_pages(reader, target):
+    from seo_preflight import audit
+
+    files = catalog_files(target)
+    if {p.stem for _, p in files if p.parts[0] == 'profiles'} != reader.rows.keys():
+        raise ValueError('Pages profiles differ from the approved snapshot')
+    if {p.name for p in target.iterdir()} != {'business-index', 'robots.txt'}:
+        raise ValueError('Unexpected file in Pages upload')
+    if len(files) + 4 > 20000:
+        raise ValueError('Cloudflare Pages free file allowance exceeded')
+    for path, relative in files:
+        if path.suffix == '.html':
+            html = reader.render(relative.as_posix(), path.read_text(encoding='utf8'))
+            if 'action="/business-index/intake"' in html or 'href="/api/' in html:
+                raise ValueError(f'Unserved public interface in {relative}')
+            path.write_text(html, encoding='utf8', newline='\n')
+    results = audit(target)
+    if not results['pass'] or results['indexable_pages'] != results['sitemap_urls']:
+        raise ValueError(f'Invalid Pages sitemap or metadata: {results["issues"][:3]}')
+    (target / '_headers').write_text(
+        '/*\n  X-Content-Type-Options: nosniff\n'
+        'https://watchtower-business-index.pages.dev/*\n  X-Robots-Tag: noindex, nofollow\n'
+        'https://:deployment.watchtower-business-index.pages.dev/*\n  X-Robots-Tag: noindex, nofollow\n',
+        encoding='utf8')
+    (target / '_redirects').write_text('/ /business-index/ 302\n', encoding='utf8')
+    (target / '404.html').write_text(
+        '<!doctype html><meta name="robots" content="noindex"><title>Page unavailable</title>'
+        '<a href="/business-index/">Search the Business Index</a>', encoding='utf8')
+    return {'seo': results, 'files': len(files) + 4}
+
+
 def prepare(candidate, infrastructure, name, downloads=None, expected_profiles=3265):
     reader = None
     if downloads:
