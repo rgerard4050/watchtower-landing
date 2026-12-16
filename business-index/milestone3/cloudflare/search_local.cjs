@@ -8,7 +8,7 @@ const {serveFiles} = require('../serve_catalog.cjs');
 
 async function emulator(directory, recordMeta = () => {}) {
   const sql = fs.readFileSync(path.join(directory,'search.sql'));
-  if (createHash('sha256').update(sql).digest('hex') !== '4b4421a83c2e18e944f60e48398df609dd2bae9908c3326383f63c35957b2858')
+  if (createHash('sha256').update(sql).digest('hex') !== '14f9756bffea15141dfd2559fd38e727c8df2c7f9bd177321ba5b8f117294103')
     throw Error('Unexpected import. Rebuild with the approved snapshot and pinned Python environment.');
   const mf = new Miniflare(await convertV4MiniflareOptions({modules:true,
     scriptPath:path.join(__dirname,'search.mjs'),compatibilityDate:'2026-08-04',d1Databases:['SEARCH']}));

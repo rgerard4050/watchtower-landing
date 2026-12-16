@@ -9,7 +9,7 @@ Use the existing Python environment (SQLite 3.50.4), Node 26.5, Miniflare 5.2026
 ```powershell
 $bi = (Resolve-Path .superpowers/sdd/BUSINESS_INDEX_ACQUISITION).Path
 $env:WT_BI_OUT = "$bi/national-b04"
-$env:WT_SEARCH = "$env:WT_BI_OUT/m4-search-local"
+$env:WT_SEARCH = "$env:WT_BI_OUT/m4b-search-local"
 $env:WT_PYTHON = "$HOME/.watchtower-tools/duckdb/Scripts/python.exe"
 $env:NODE_PATH = "$PWD/node_modules;D:/Watchtower-Cloudflare-compat-20261208/toolchain/node_modules"
 $env:PYTHONDONTWRITEBYTECODE = "1"
@@ -35,33 +35,35 @@ Provide a query or filter. Name and address tokens, ZIP, city, county, state/reg
 
 Suggestions use `suggest=1&limit=5` on page one with at least two normalized characters. Name ranges use the existing B-tree. The browser waits 250 ms and cancels stale requests. Submitting performs full-text search. A no-match query can request the previous regional spelling/substring fallback explicitly. An outage permits the regional fallback except for a website filter, which the legacy data cannot apply. The static default remains unchanged until `prepare_pages(..., search_api=True)` is used for a reviewed host.
 
-## Local acceptance
+## Milestone 4B local acceptance · 16 December 2026
 
-12 candidate tests passed. Existing tests passed for the renderer (4), catalog, snapshot, gateway and monitoring Worker (9). The replay produced identical SQL and SQLite bytes. SQLite mirror 2,486,272 bytes, of which 757,760 were additional pages allocated by FTS5 and its integrity check. SQL SHA-256 `4b4421a83c2e18e944f60e48398df609dd2bae9908c3326383f63c35957b2858`. All imported IDs matched the 3,265 approved URLs in the existing 3,959-URL sitemap. Modified snapshots were rejected.
+The importer precomputes ranked row identifiers for 24 common single-word cities, counties and five-digit ZIPs in the pinned release. Each token must occur as a geographic attribute on at least 36 records. The index includes all FTS matches for each key, even if a name mentions another city. Rebuild on any approved dataset or ranking change. The Worker seeks by token and position and uses LIMIT 0 to avoid opening the FTS cursor for these hits. Other queries retain FTS or the indexed filter paths. Compound filters never use an unfiltered page.
 
-Local workerd/Miniflare D1 measured 168 requests including body reads, 12 per case. Overall p95 was 8.88 ms. Response sizes below are uncompressed JSON bytes. Read counts are local D1 metadata estimates for the same bound statements. SQLite EXPLAIN verified indexed lookups or FTS virtual indexes for each case.
+All 14 local tests passed, including replay, rejection of modified snapshots, all 3,265 public IDs and URLs, every geographic page against the prior FTS order, D1 pagination, a sanitized 503 on injected database failure, mobile and desktop keyboard selection and fallback. The 9,566 ranked references add 188,416 bytes. SQLite grew from 2,486,272 to 2,674,688 bytes. FTS remains 757,760 bytes. The SQL digest is `14f9756bffea15141dfd2559fd38e727c8df2c7f9bd177321ba5b8f117294103`. The benchmark log is under `$env:WT_SEARCH/benchmark.log`.
 
-| Input | Returned | Bytes | Rows read | p95 ms |
+Local Miniflare and workerd measurements include reading the response body. The 14 cases ran 12 times each. Overall p50/p95 was 4.65/10.43 ms against 5.14/8.77 ms on a repeat of the original commit (original published p95 8.88 ms). Wall time varies and the overall tail did not improve. Rows read are emulator estimates. Payloads below are uncompressed JSON. The six browser comparisons still transferred 15,465 bytes in total versus 646,522 bytes on the initial static search.
+
+| Input | Returned | Bytes | Reads before → after | p50 / p95 ms after |
 |---|---:|---:|---:|---:|
-| Boulon Brasserie and Bakery | 1 | 381 | 3 | 4.74 |
-| Boulon Bras | 1 | 381 | 3 | 4.59 |
-| City Ocala | 36 | 12,281 | 37 | 9.61 |
-| County Marion | 36 | 12,295 | 37 | 9.39 |
-| Industry pharmacy | 16 | 5,293 | 48 | 7.71 |
-| Ocala, Marion, FL, pharm, website yes | 6 | 1,991 | 38 | 5.49 |
-| Absent business | 0 | 37 | 1 | 6.47 |
-| State FL | 36 | 12,345 | 37 | 15.31 |
-| 211 Restaurant & Lounge | 1 | 374 | 3 | 7.29 |
-| Website no | 36 | 12,431 | 37 | 8.69 |
-| Ocala Pharmacy | 6 | 1,991 | 18 | 6.92 |
-| 34471 | 36 | 12,301 | 912 | 14.60 |
-| Free text Ocala | 36 | 12,453 | 2,412 | 16.87 |
-| Suggest oc | 5 | 1,808 | 6 | 8.44 |
+| Boulon Brasserie and Bakery | 1 | 381 | 3 → 3 | 4.10 / 6.71 |
+| Boulon Bras | 1 | 381 | 3 → 3 | 3.93 / 6.93 |
+| City Ocala | 36 | 12,281 | 37 → 37 | 4.12 / 6.45 |
+| County Marion | 36 | 12,295 | 37 → 37 | 9.15 / 15.57 |
+| Industry pharmacy | 16 | 5,293 | 48 → 48 | 4.84 / 12.04 |
+| Ocala, Marion, FL, pharm, website yes | 6 | 1,991 | 38 → 38 | 4.22 / 5.93 |
+| Absent business | 0 | 37 | 1 → 1 | 4.34 / 5.65 |
+| State FL | 36 | 12,345 | 37 → 37 | 4.63 / 7.17 |
+| 211 Restaurant & Lounge | 1 | 374 | 3 → 3 | 4.29 / 10.43 |
+| Website no | 36 | 12,431 | 37 → 37 | 4.32 / 6.85 |
+| Ocala Pharmacy | 6 | 1,991 | 18 → 18 | 3.85 / 9.93 |
+| 34471 | 36 | 12,301 | 912 → 75 | 6.95 / 12.31 |
+| Free text Ocala | 36 | 12,453 | 2,412 → 75 | 4.54 / 8.20 |
+| Suggest oc | 5 | 1,808 | 6 → 6 | 3.45 / 8.44 |
 
-The six browser comparisons returned the same first visible results and no-match behavior. The static baseline loaded 646,522 bytes once and cached the partitions. The candidate loaded 15,465 bytes cumulatively across those six searches. The browser tests used 375 and 1,366 pixel widths. These timings exclude public network latency and do not establish hosted CPU usage.
+## Staging gate
 
-## Staging decision
+The default Wrangler profile has Workers Scripts write access and the dedicated Business Index profile has Pages write access. Both match the specified account. Neither lists D1 scope. The separate connected API's reported successful list does not establish write permission in this environment. No hosted resource was provisioned. No hosted latency, CPU, database size or billed usage was measured.
 
-The Business Index Pages profile returned Cloudflare authentication error 10000 on a read-only D1 list request. No additional permissions were requested. Confirm a D1-capable staging identity and free account headroom before provisioning. [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) allows 5 million reads/day, 100,000 writes/day and 5 GB total on Free. [Worker limits](https://developers.cloudflare.com/workers/platform/limits/) include 100,000 requests/day and 10 ms CPU per invocation. The local seed reported 26,133 writes. At the equal case mix, 10,000 API calls including suggestions would read about 2.57 million rows. An all-Ocala free-text workload would exhaust the daily read allowance in about 2,073 requests. Measure actual D1 reads, writes and Worker CPU in staging and rate-limit before public exposure. Short autocomplete requests should stay on the name range index.
+[Free D1 limits](https://developers.cloudflare.com/d1/platform/pricing/) include 5 million rows read and 100,000 written daily, and 5 GB total storage. [Workers Free](https://developers.cloudflare.com/workers/platform/limits/) allows 100,000 daily requests and 10 ms CPU per invocation. One local seed reported 35,701 writes versus 26,133. At the equal case mix 10,000 calls including suggestions would read about 298,571 rows versus 2,565,714. That projects to 2.99 million reads at 100,000 requests. An all-Ocala free-text workload would consume the daily read allowance at about 66,666 calls. Check shared account use and actual D1 metrics in staging before any release decision.
 
-Use an isolated empty staging D1 database with binding `SEARCH` on the candidate module `search.mjs` and compatibility date `2026-08-04`. Apply the verified SQL once and confirm ID parity. Mount only the same-origin `/api/search` on staging, then enable the form flag. Keep the separate API gateway, private intake, production DNS and Workers untouched. Roll back the staging form flag first, then detach the staging handler. Existing regional JSON and canonical pages remain available.
+Use an authorized D1 read/write identity for the confirmed free account. List resources before creating the single isolated `watchtower-bi-search-staging` database. Import the verified SQL once into an empty database. Bind it as `SEARCH` on a single staging-only Worker running `search.mjs` with compatibility date `2026-08-04`. Test on the staging hostname only, including all cases above and pagination. Preserve the original Pages deployment and existing Workers. Keep the static default until separately approved. Roll back by disabling the staging search opt-in and detaching the staging binding without deleting data.

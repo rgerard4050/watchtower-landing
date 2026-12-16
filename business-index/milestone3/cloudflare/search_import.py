@@ -70,6 +70,24 @@ def build(snapshot, destination):
         sql.append(fts)
         sql.append("INSERT INTO terms(terms) VALUES('rebuild');")
         sql.append("INSERT INTO terms(terms,rank) VALUES('integrity-check',1);")
+        # Cache ordered rowids only for common geographic tokens in this immutable
+        # release. Use the same FTS prefix and ranking as ordinary free text.
+        sql.append("CREATE TABLE geo_hits(token TEXT, pos INTEGER, place INTEGER NOT NULL, "
+                   "PRIMARY KEY(token,pos)) WITHOUT ROWID;")
+        keys = {}
+        for row in rows:
+            for key in (row[13], row[14], (row[8] or "")[:5]):
+                if re.fullmatch(r"[a-z]{3,}|[0-9]{5}", key):
+                    keys[key] = keys.get(key, 0) + 1
+        for key, count in sorted(keys.items()):
+            if count < 36:
+                continue
+            sql.append(
+                f"INSERT INTO geo_hits SELECT '{key}',row_number() OVER (ORDER BY "
+                f"CASE WHEN p.normalized='{key}' THEN 0 WHEN p.normalized LIKE '{key}%' THEN 1 "
+                f"WHEN p.normalized LIKE '%{key}%' THEN 2 ELSE 3 END,p.normalized,p.rowid),p.rowid "
+                f"FROM terms CROSS JOIN places p ON p.rowid=terms.rowid WHERE terms MATCH '\"{key}\"*';"
+            )
         if any(len(line.encode()) > 95000 or "\n" in line or "\r" in line for line in sql):
             raise ValueError("Unbounded D1 import statement")
         raw = ("\n".join(sql) + "\n").encode()
@@ -78,11 +96,15 @@ def build(snapshot, destination):
 
         db.executescript("\n".join(sql[:index_start]))
         before = size()
-        db.executescript("\n".join(sql[index_start:]))
+        db.executescript("\n".join(sql[index_start:index_start+3]))
+        after_fts = size()
+        db.executescript("\n".join(sql[index_start+3:]))
         if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
             raise ValueError("SQLite integrity failure")
         print(json.dumps(dict(records=len(rows), sha256=hashlib.sha256(raw).hexdigest(),
-                              bytes=size(), fts_bytes=size()-before, statements=len(sql))))
+                              bytes=size(), fts_bytes=after_fts-before, geo_bytes=size()-after_fts,
+                              geo_hits=db.execute("SELECT count(*) FROM geo_hits").fetchone()[0],
+                              statements=len(sql))))
         (destination / "search.sql").write_bytes(raw)
     finally:
         db.close()

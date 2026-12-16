@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ['search.sql','search.sqlite']:
         assert (target/name).read_bytes()==(Path(sys.argv[2])/name).read_bytes()
 `,snapshot,input],{cwd:__dirname});
-  assert.equal(digest(statements),'4b4421a83c2e18e944f60e48398df609dd2bae9908c3326383f63c35957b2858');
+  assert.equal(digest(statements),'14f9756bffea15141dfd2559fd38e727c8df2c7f9bd177321ba5b8f117294103');
 });
 const queries = {
   exact:{q:'Boulon Brasserie and Bakery'}, prefix:{q:'Boulon Bras'},
@@ -43,7 +43,9 @@ const queries = {
   freeTextCity:{q:'Ocala'}, suggestion:{q:'oc',limit:5,suggest:1},
 };
 const url = params => 'http://localhost/api/search?' + new URLSearchParams(params);
-const p95 = series => series.slice().sort((a,b)=>a-b)[Math.ceil(series.length*.95)-1];
+const percentile = (series,p) => series.slice().sort((a,b)=>a-b)[Math.ceil(series.length*p)-1];
+const p95 = series => percentile(series,.95);
+const p50 = series => percentile(series,.50);
 
 test('pinned source rejects substituted Tampa, registration and modified records',()=>{
   const result = execFileSync(process.env.WT_PYTHON || 'python',['-B','-c',String.raw`
@@ -125,6 +127,40 @@ test('local D1 candidate',{timeout:180000},async t=>{
     assert.equal(new Set([...first.items,...second.items].map(r=>r.slug)).size,72);
     assert.deepEqual(second,await get({state:'FL',page:2}));
   });
+  await t.test('database failure returns a sanitized 503',async()=>{
+    const worker = (await import('./search.mjs')).default;
+    const response = await worker.fetch(new Request(url(queries.zip)),{
+      SEARCH:{prepare(){throw Error('private database detail')}}
+    });
+    assert.equal(response.status,503);
+    assert.deepEqual(await response.json(),{error:'Directory search unavailable'});
+  });
+  await t.test('geographic lookups match the complete ranked FTS sequence, including later pages',async()=>{
+    const db = new DatabaseSync(path.join(input,'search.sqlite'),{readOnly:true});
+    try {
+      const keys = db.prepare('SELECT DISTINCT token FROM geo_hits').all().map(r=>r.token);
+      assert(keys.includes('ocala') && keys.includes('34471'));
+      for(const q of [...keys,'boulon','pharmacy','zzzzmissing']){
+        const original=plan(new URLSearchParams({q}),false);
+        const all=db.prepare(original.sql).all(...original.args.slice(0,-2),-1,0);
+        for(let offset=0;offset<=all.length+36;offset+=36){
+          const params={q,page:1+offset/36};
+          const {sql,args}=plan(new URLSearchParams(params));
+          assert.deepEqual(db.prepare(sql).all(...args),all.slice(offset,offset+37),q+' at '+offset);
+        }
+      }
+      for(const q of ['Ocala','34471']){
+        for(const page of [1,2,8,50]){
+          const params = new URLSearchParams({q,page,limit:17});
+          const regular=plan(params,false);
+          const reference=await d1.prepare(regular.sql).bind(...regular.args).all();
+          const data=await get({q,page,limit:17});
+          assert.deepEqual(data.items,reference.results.slice(0,17));
+          assert.equal(data.hasMore,reference.results.length>17);
+        }
+      }
+    }finally{db.close()}
+  });
   await t.test('indexed plans, real workerd response time and reads',async()=>{
     const db = new DatabaseSync(path.join(input,'search.sqlite'),{readOnly:true});
     const totals=[];
@@ -135,6 +171,12 @@ test('local D1 candidate',{timeout:180000},async t=>{
         assert(!/SCAN p\b/.test(explain),explain);
         assert(/VIRTUAL TABLE INDEX|SEARCH p USING/.test(explain),explain);
         const {meta}=await d1.prepare(sql).bind(...args).all();
+        if(['zip','freeTextCity'].includes(name)){
+          const prior=plan(new URLSearchParams(q),false);
+          const reference=await d1.prepare(prior.sql).bind(...prior.args).all();
+          assert(meta.rows_read<=80 && meta.rows_read<reference.meta.rows_read/10);
+          assert.match(explain,/SEARCH g USING PRIMARY KEY/);
+        }
         if(name==='suggestion'){
           assert(meta.rows_read<=6);
           const {items}=await get(q);
@@ -151,9 +193,9 @@ test('local D1 candidate',{timeout:180000},async t=>{
           times.push(performance.now()-start);
         }
         totals.push(...times);
-        console.log(name,JSON.parse(body).items.length,Buffer.byteLength(body),meta.rows_read,p95(times).toFixed(2));
+        console.log(name,JSON.parse(body).items.length,Buffer.byteLength(body),meta.rows_read,p50(times).toFixed(2),p95(times).toFixed(2));
       }
-      console.log('local p95 ms',p95(totals).toFixed(2),'samples',totals.length);
+      console.log('local p50/p95 ms',p50(totals).toFixed(2),p95(totals).toFixed(2),'samples',totals.length);
     }finally{db.close()}
   });
   await browserChecks(t,mf);

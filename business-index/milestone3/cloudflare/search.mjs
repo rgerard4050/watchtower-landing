@@ -6,7 +6,7 @@ function check(condition) {
   if (!condition) throw new RangeError('Invalid search parameters');
 }
 
-export function plan(params) {
+export function plan(params, useGeo = true) {
   const input = Object.create(null);
   for (const [key, value] of params) {
     check(allowed.has(key) && !(key in input) && value.length <= (key === 'industry' ? 140 : 100)
@@ -51,12 +51,23 @@ export function plan(params) {
   const source = match.length ? 'terms CROSS JOIN places p ON p.rowid=terms.rowid' : 'places p';
   const rank = name && !suggest ? 'CASE WHEN p.normalized=? THEN 0 WHEN p.normalized LIKE ? THEN 1 WHEN p.normalized LIKE ? THEN 2 ELSE 3 END,' : '';
   if (rank) args.push(name, name + '%', '%' + name + '%');
-  args.push(+limit + 1, (+page - 1) * +limit);
-  return {
-    sql: 'SELECT p.id,p.name,p.slug,p.city,p.county,p.state,p.industry,p.address,p.postal,p.latitude,p.longitude,p.has_website FROM '
-      + source + ' WHERE ' + where.join(' AND ') + ' ORDER BY ' + rank + ' p.normalized,p.rowid LIMIT ? OFFSET ?',
-    args, limit: +limit, page: +page,
-  };
+  const offset = (+page - 1) * +limit;
+  const fields = 'SELECT p.id,p.name,p.slug,p.city,p.county,p.state,p.industry,p.address,p.postal,p.latitude,p.longitude,p.has_website FROM ';
+  const order = ' ORDER BY ' + rank + ' p.normalized,p.rowid';
+  const geo = useGeo && !suggest && !sector.length && where.length === 1 && /^[a-z]{3,}$|^[0-9]{5}$/.test(name);
+  if (geo) {
+    // Mutually exclusive branches. Missing keys keep the regular FTS plan,
+    // including businesses outside the named city and all ranking tiers.
+    const sql = 'SELECT * FROM (' + fields +
+      'geo_hits g CROSS JOIN places p ON p.rowid=g.place WHERE g.token=? AND g.pos>? ORDER BY g.pos LIMIT ?)' +
+      ' UNION ALL SELECT * FROM (' + fields + source +
+      ' WHERE terms MATCH ?' + order +
+      // A WHERE guard still visits FTS postings. LIMIT 0 skips opening that cursor.
+      ' LIMIT CASE WHEN EXISTS (SELECT 1 FROM geo_hits WHERE token=?) THEN 0 ELSE ? END OFFSET ?)';
+    return {sql, args:[name,offset,+limit+1,...args,name,+limit+1,offset], limit:+limit, page:+page};
+  }
+  return {sql:fields + source + ' WHERE ' + where.join(' AND ') + order + ' LIMIT ? OFFSET ?',
+    args:[...args,+limit+1,offset], limit:+limit, page:+page};
 }
 
 function reply(data, status = 200, headers = {}) {
