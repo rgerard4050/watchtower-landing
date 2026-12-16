@@ -4,11 +4,12 @@ const sb = window.watchtowerAuth;
 // operator reading this dashboard and a driver reading job.html never see
 // two different names for the same status.
 const STATUS_ORDER = [
-  'PENDING', 'CLAIMED', 'EN_ROUTE', 'ARRIVED', 'SCANNING', 'INTAKE',
+  'PENDING', 'CLAIMED', 'EN_ROUTE', 'ARRIVED', 'PICKUP_VERIFIED', 'SCANNING', 'INTAKE',
   'PASSPORT', 'MARKETPLACE', 'COMPLETED', 'CANCELLED',
 ];
 const STATE_LABELS = {
   PENDING: 'Waiting to be claimed', CLAIMED: 'Claimed', EN_ROUTE: 'On the way', ARRIVED: 'Arrived',
+  PICKUP_VERIFIED: 'Pickup verified, later custody not recorded',
   SCANNING: 'Scanning material', INTAKE: 'Logged at intake', PASSPORT: 'Passport generated',
   MARKETPLACE: 'Listed for sale', COMPLETED: 'Completed', CANCELLED: 'Cancelled',
 };
@@ -47,6 +48,7 @@ function statusBadge(status) {
   const toneMap = {
     PENDING: 'border-slate-600 text-slate-300', CLAIMED: 'border-sky-500/50 text-sky-300',
     EN_ROUTE: 'border-sky-500/50 text-sky-300', ARRIVED: 'border-amber-500/50 text-amber-300',
+    PICKUP_VERIFIED: 'border-emerald-500/50 text-emerald-300',
     SCANNING: 'border-amber-500/50 text-amber-300', INTAKE: 'border-emerald-500/50 text-emerald-300',
     PASSPORT: 'border-emerald-500/50 text-emerald-300', MARKETPLACE: 'border-violet-500/50 text-violet-300',
     COMPLETED: 'border-emerald-500/70 text-emerald-300', CANCELLED: 'border-rose-500/50 text-rose-300',
@@ -95,16 +97,18 @@ async function loadJobs() {
   if (!tbody) return;
   tbody.innerHTML = '<tr><td colspan="9" class="py-4 text-slate-500">Loading…</td></tr>';
 
-  let query = sb.from('vw_job_dashboard').select('*', { count: 'exact' });
-  if (currentFilter !== 'ALL') query = query.eq('status', currentFilter);
-  // created_at is a real column, so newest/oldest are true DB-side order +
-  // range(); "status priority" re-sorts the fetched page client-side (see
-  // PAGE_SIZE comment above) since status has no rank column yet.
-  query = query.order('created_at', { ascending: currentSort === 'oldest' });
   const from = currentPage * PAGE_SIZE;
-  query = query.range(from, from + PAGE_SIZE - 1);
-
-  const { data, error, count } = await query;
+  function pageOf(table, fields) {
+    let query = sb.from(table).select(fields, { count: 'exact' });
+    if (currentFilter !== 'ALL') query = query.eq('status', currentFilter);
+    return query.order('created_at', { ascending: currentSort === 'oldest' }).range(from, from + PAGE_SIZE - 1);
+  }
+  let result = await pageOf('vw_job_dashboard', '*');
+  // Staging may lack the dashboard view. Never retry permission failures.
+  if (['PGRST205', '42P01'].includes(result.error?.code)) {
+    result = await pageOf('jobs', 'job_id:id,status,source_type,driver_id,created_at');
+  }
+  const { data, error, count } = result;
   if (error) {
     tbody.innerHTML = `<tr><td colspan="9" class="py-4 text-rose-400">${esc(error.message)}</td></tr>`;
     return;

@@ -16,6 +16,13 @@ const { residentAsset, residentLabel } = require('../server/resident-presentatio
 const RESOURCES = new Set(['buyers', 'listings', 'offers', 'transactions', 'recovery', 'valuation']);
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
+function marketplaceId(value) {
+  if (!['number','string'].includes(typeof value) || !/^[1-9][0-9]*$/.test(String(value)) || !Number.isSafeInteger(Number(value))) {
+    throw new HttpError(422, 'INVALID_ID', 'A positive integer identifier is required.');
+  }
+  return String(value);
+}
+
 class HttpError extends Error {
   constructor(status, code, message, detail) {
     super(message);
@@ -200,7 +207,7 @@ async function handleListings(body, user) {
     if (!listing_id || !status) {
       throw new HttpError(400, 'MISSING_FIELD', 'listing_id and status are required.');
     }
-    const { response, data } = await serviceRequest(`material_listings?id=eq.${listing_id}`, {
+    const { response, data } = await serviceRequest(`material_listings?id=eq.${marketplaceId(listing_id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     });
@@ -216,7 +223,7 @@ async function handleListings(body, user) {
 async function handleOffers(body, user) {
   if (body.action === 'list') {
     const filters = [];
-    if (body.listing_id) filters.push(`listing_id=eq.${body.listing_id}`);
+    if (body.listing_id) filters.push(`listing_id=eq.${marketplaceId(body.listing_id)}`);
     if (body.status) filters.push(`status=eq.${encodeURIComponent(body.status)}`);
     const query = `offers?${filters.length ? `${filters.join('&')}&` : ''}select=*&order=created_at.desc`;
     const { response, data } = await serviceRequest(query, { method: 'GET' });
@@ -255,7 +262,7 @@ async function handleOffers(body, user) {
 
   if (body.action === 'reject') {
     if (!body.offer_id) throw new HttpError(400, 'MISSING_FIELD', 'offer_id is required.');
-    const { response, data } = await serviceRequest(`offers?id=eq.${body.offer_id}&status=eq.PENDING`, {
+    const { response, data } = await serviceRequest(`offers?id=eq.${marketplaceId(body.offer_id)}&status=eq.PENDING`, {
       method: 'PATCH',
       body: JSON.stringify({ status: 'REJECTED' }),
     });
@@ -320,17 +327,42 @@ async function operatorJobEvidence(jobId) {
     collection ? loadCollectionEvidence(readRecoveryRows, collection) : null,
     uuid.test(job.driver_id || '') && uuid.test(job.scan_id || '')
       ? readRecoveryRows(`job_pickup_evidence?job_id=eq.${jobId}&scan_id=eq.${job.scan_id}&driver_user_id=eq.${job.driver_id}`
-        + '&verification_status=eq.VERIFIED&select=id,object_path,captured_at&limit=1') : [],
+        + '&verification_status=eq.VERIFIED&select=id,object_path,captured_at,capture_angle,sha256_hex,ai_verification'
+        + '&order=captured_at.asc&limit=4') : [],
     uuid.test(job.intake_id || '')
       ? readRecoveryRows(`intakes?id=eq.${job.intake_id}&select=id,intake_number,weight_lb&limit=1`) : [],
   ]);
-  const [pickup] = pickupRows;
-  const pickupPhoto = pickup && evidencePath(pickup.object_path, `${job.driver_id}/${jobId}/`)
-    ? await signedPreview(pickup.object_path, { bucket: 'driver-pickup-evidence' }) : null;
+  const validPickupPath = pickup => {
+    if (typeof pickup.id !== 'string' || !uuid.test(pickup.id)) return false;
+    const stem = [job.driver_id, jobId, pickup.id].join('/');
+    // The original single-photo RPC stored <evidence-id>.jpg without an angle.
+    return pickup.object_path === stem + '/image.jpg'
+      || (pickup.capture_angle === null && pickup.object_path === stem + '.jpg');
+  };
+  if (!pickupRows.every(validPickupPath)) {
+    throw new HttpError(503, 'PICKUP_EVIDENCE_INTEGRITY', 'Verified pickup evidence could not be safely opened.');
+  }
+  const pickupEvidence = await Promise.all(pickupRows.map(async (pickup) => ({
+    id: pickup.id,
+    captureAngle: pickup.capture_angle || null,
+    capturedAt: pickup.captured_at,
+    sha256: pickup.sha256_hex || null,
+    photo: await signedPreview(pickup.object_path, { bucket: 'driver-pickup-evidence' }),
+  })));
+  const verification = pickupRows[0]?.ai_verification;
+  const pickupComparison = verification && typeof verification === 'object'
+    ? {
+      verified: verification.verified === true,
+      visuallyDistinct: verification.visually_distinct === true,
+      pairs: Array.isArray(verification.pairs) ? verification.pairs : [],
+      report: verification.report && typeof verification.report === 'object' ? verification.report : null,
+    } : null;
   return {
     jobId: job.id, scanId: job.scan_id, status: job.status,
     collection: context ? await presentCollectionEvidence(context) : null,
-    pickup: pickup ? { id: pickup.id, capturedAt: pickup.captured_at, photo: pickupPhoto } : null,
+    pickup: pickupEvidence[0] ?? null,
+    pickupEvidence,
+    pickupComparison,
     intake: intakeRows[0] ?? null, passportId: job.passport_id ?? null,
   };
 }
@@ -363,7 +395,7 @@ async function handleRecovery(body, user) {
     return { residentOutcomesRequired, requests: [...requests, ...secondary] };
   }
   if (body.action === 'close_secondary_exception') {
-    if (!secondaryEnabled() || !uuid.test(body.requestId || '')
+    if (!secondaryEnabled() || typeof body.requestId !== 'string' || !uuid.test(body.requestId)
       || !['keep_private','do_not_move','contact_support'].includes(body.outcome)
       || typeof body.reason !== 'string' || !body.reason.trim() || body.reason.length > 1000) {
       throw new HttpError(422, 'RESIDENT_OUTCOME_REQUIRED', 'Choose the Resident next step and provide a reason.');
@@ -375,7 +407,7 @@ async function handleRecovery(body, user) {
     return { closed };
   }
   if (body.action === 'update_resident_request') {
-    if (!uuid.test(body.requestId || '') || !['in_review','resolved'].includes(body.status)) {
+    if (typeof body.requestId !== 'string' || !uuid.test(body.requestId) || !['in_review','resolved'].includes(body.status)) {
       throw new HttpError(422, 'INVALID_REQUEST_STATUS', 'Choose a valid request status.');
     }
     if (body.status === 'resolved' && secondaryEnabled()) {
@@ -390,19 +422,20 @@ async function handleRecovery(body, user) {
       p_operator_id: user.id, p_request_id: body.requestId, p_status: body.status,
     }) };
   }
-  if (body.action === 'jobs') return { jobs: await readRecoveryRows('jobs?select=id,status,created_at&order=created_at.desc&limit=50') };
+  if (body.action === 'jobs') return { jobs: await readRecoveryRows('jobs?select=id,source_type,scan_id,driver_id,status,created_at,pickup_verified_at&order=created_at.desc&limit=50') };
+  if (body.action === 'bounties') return { jobs: await readRecoveryRows('jobs?source_type=eq.bounty&select=id,scan_id,driver_id,status,created_at,pickup_verified_at&order=created_at.desc&limit=50') };
   if (body.action === 'job_evidence') return operatorJobEvidence(body.jobId);
   const fields = 'id,resident_id,resident_user_id,created_at,staged_scan_id,item_count,final_staging_photo_path';
   if (body.action === 'list') {
     const collections = await readRecoveryRows(`scan_collections?status=eq.STAGED_LOCKED&select=id,created_at,item_count&order=created_at.desc&limit=50`);
     return { collections };
   }
-  if (!['detail', 'record_review'].includes(body.action) || !uuid.test(body.collectionId || '')) {
+  if (!['detail', 'record_review'].includes(body.action) || typeof body.collectionId !== 'string' || !uuid.test(body.collectionId)) {
     throw new HttpError(400, 'INVALID_RECOVERY_REQUEST', 'Choose a locked collection to review.');
   }
   const id = body.collectionId;
   if (body.action === 'record_review') {
-    if (!uuid.test(body.requestId || '') || typeof body.decision !== 'string'
+    if (typeof body.requestId !== 'string' || !uuid.test(body.requestId) || typeof body.decision !== 'string'
       || typeof body.reason !== 'string' || body.reason.trim().length < 1 || body.reason.length > 1000
       || typeof body.finalPhotoReviewed !== 'boolean') {
       throw new HttpError(422, 'INVALID_RECOVERY_REQUEST', 'Choose a review decision and enter a reason.');
@@ -572,7 +605,20 @@ async function handleValuation(body, user) {
   }
   const context = await valuationRpc('operator_saved_asset_valuation_context', { p_operator_id: user.id, p_item_id: body.itemId });
   if (!context) throw new HttpError(404, 'SAVED_ASSET_NOT_FOUND', 'Saved inventory was not found.');
-  const correction = await valuationRpc("operator_read_asset_classification",{p_operator_id:user.id,p_item_id:body.itemId}); const eligible = correction?.request_id && context.available ? await valuationRpc("operator_check_classification_eligibility",{p_operator_id:user.id,p_item_id:body.itemId}) : false; const resolvedIdentification = correctedIdentification(context.identification,eligible === true ? correction : null); const effectiveIdentification = correction?.request_id && resolvedIdentification === context.identification ? null : resolvedIdentification;
+  const correction = await valuationRpc('operator_read_asset_classification', {
+    p_operator_id: user.id, p_item_id: body.itemId,
+  });
+  const eligible = correction?.request_id && context.available
+    ? await valuationRpc('operator_check_classification_eligibility', {
+      p_operator_id: user.id, p_item_id: body.itemId,
+    }) : false;
+  const resolvedIdentification = correctedIdentification(context.identification, eligible === true ? correction : null);
+  const effectiveIdentification = correction?.request_id && resolvedIdentification === context.identification
+    ? null : resolvedIdentification;
+  const allowedMaterials = matchingMaterials(effectiveIdentification);
+  const classificationStatus = !context.available ? 'asset_unavailable'
+    : correction?.request_id && eligible !== true ? 'correction_needs_reverification'
+      : allowedMaterials.length ? 'matched' : 'no_compatible_category';
   if (manual) {
     const review = reviewedQuote(body.quote || {}, user.id, body.requestId);
     const retry = apply && context.recorded?.request_id === body.requestId.toLowerCase();
@@ -605,7 +651,8 @@ async function handleValuation(body, user) {
         expiresAt: offer.expiresAt, estimatedResidentUsd: offer.residentHighUsd } : null,
     };
     return { summary: context.summary, expectedVersion: context.version, offer, photo, additionalPhoto, assessment,
-      available: context.available, allowedMaterials: matchingMaterials(effectiveIdentification), correction };
+      available: context.available, allowedMaterials, classificationStatus,
+      correctionEligible: correction?.request_id ? eligible === true : null, correction };
   }
 
   const retry = context.recorded?.request_id === body.requestId.toLowerCase();

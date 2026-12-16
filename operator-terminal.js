@@ -342,6 +342,11 @@
         for (const evidence of identity.evidenceRequired || []) label(report, 'p', 'Evidence needed: ' + evidence.replaceAll('_', ' '));
         if (assessment.recommendation) label(report, 'p', assessment.recommendation);
         if (!assessment.pricing) label(report, 'p', 'Pricing pending: a documented quotation, grade and verified weight are required.');
+        if (detail.classificationStatus === 'correction_needs_reverification') {
+          label(report, 'p', 'Classification mismatch: the saved Operator correction is not currently eligible for this asset evidence/version. Re-verify the physical item before pricing.');
+        } else if (detail.classificationStatus === 'no_compatible_category') {
+          label(report, 'p', 'Classification mismatch: no supported buyer pricing category maps to the saved identification. Confirm the whole asset category; do not price a mixed assembly using a constituent-metal rate.');
+        }
         const download = label(panel, 'button', 'Download asset assessment');
         download.type = 'button';
         download.addEventListener('click', async () => {
@@ -353,7 +358,7 @@
       }
       if (Number.isSafeInteger(detail.expectedVersion)) recoveryPreparation(panel, detail, itemId, active);
       if (detail.available && Number.isSafeInteger(detail.expectedVersion)) { const box=label(panel,"section",""); label(box,"h3","Operator classification correction"); const feedback=label(box,"p","Checking eligibility..."); try { const check=await request("check_classification",{itemId},"valuation"); if(active!==revision)return; feedback.textContent=check.eligible?"Verify the physical asset before correcting its classification.":"Classification correction unavailable."; if(check.eligible===true){const form=label(box,"form",""); const name=label(label(form,"label","Corrected asset name "),"input",""); name.required=true;name.maxLength=200; const material=label(label(form,"label","Commercial category "),"select",""); for(const id of ["electronics_parts","circuit_board","processor","computer_memory","connector_scrap","electronics_device","hard_drive"])material.add(new Option(id.replaceAll("_"," "),id)); const reason=label(label(form,"label","Correction reason "),"textarea","");reason.required=true;reason.maxLength=1000;const evidence=label(label(form,"label","Supporting evidence "),"textarea","");evidence.required=true;evidence.maxLength=1000;const save=label(form,"button","Record classification correction");save.type="submit";let pending=null;form.addEventListener("input",()=>pending=null);form.addEventListener("submit",async e=>{e.preventDefault();if(save.disabled||active!==revision)return;save.disabled=true;pending??={itemId,requestId:crypto.randomUUID(),expectedVersion:detail.expectedVersion,objectName:name.value,materialId:material.value,reason:reason.value,evidenceReference:evidence.value};try{const r=await request("record_classification",pending,"valuation");if(active!==revision)return;if(!r.correction?.request_id)throw new Error("Correction not confirmed.");feedback.textContent="Correction recorded. Original evidence preserved. No valuation authorized.";form.hidden=true;}catch(error){if(active===revision)feedback.textContent=error.message;}finally{save.disabled=false;}});}}catch(error){if(active===revision)feedback.textContent=error.message;} }
-      if(detail.correction?.request_id){const corrected=label(panel,"section","");label(corrected,"h3","Verified operator classification");label(corrected,"p",detail.correction.corrected_object_name);label(corrected,"p","Commercial category: "+detail.correction.material_id.replaceAll("_"," "));label(corrected,"p","Reason: "+detail.correction.reason);label(corrected,"p","Evidence: "+detail.correction.evidence_reference);label(corrected,"p","Original AI identification retained.");}
+      if(detail.correction?.request_id){const corrected=label(panel,"section","");label(corrected,"h3",detail.correctionEligible===true?"Verified operator classification":"Recorded operator classification correction");label(corrected,"p",detail.correction.corrected_object_name);label(corrected,"p","Commercial category: "+detail.correction.material_id.replaceAll("_"," "));label(corrected,"p","Reason: "+detail.correction.reason);label(corrected,"p","Evidence: "+detail.correction.evidence_reference);label(corrected,"p",detail.correctionEligible===true?"Eligible for this saved asset version. Original AI identification retained.":"Not eligible for pricing until re-verified. Original AI identification retained.");}
       const offer = detail.offer;
       if (!offer) {
         label(panel, 'p', 'This asset needs documented quotation, grade, weight and recovery costs.');
@@ -361,11 +366,14 @@
           manualQuoteForm(panel, detail, itemId, active);
         } else {
           const guidance = label(panel, 'section', '');
-          label(guidance, 'h3', 'Valuation blocked');
+          label(guidance, 'h3', detail.classificationStatus === 'correction_needs_reverification'
+            ? 'Classification needs re-verification' : 'Valuation blocked');
           if (!detail.available) {
             label(guidance, 'p', 'This record is not eligible for saved-asset revaluation. Review its collection status and evidence before continuing.');
+          } else if (detail.classificationStatus === 'correction_needs_reverification') {
+            label(guidance, 'p', 'A saved Operator category correction is no longer eligible for this evidence or asset version. Re-verify the physical identification before using any commercial category.');
           } else {
-            label(guidance, 'p', 'No compatible pricing category is available for this identification. Confirm the complete asset classification before pricing; do not use a component metal price for a mixed assembly.');
+            label(guidance, 'p', 'No supported buyer category maps to this saved identification. Verify the complete physical asset and record a justified classification correction before pricing; do not use a component metal price for a mixed assembly.');
           }
           label(guidance, 'p', 'The asset remains saved. No estimate, bounty or payment has been authorized.');
           const queue = label(guidance, 'button', 'Open operator review queue');
@@ -419,6 +427,13 @@
     'cmc-orlando': 'CMC Recycling', 'cmc-jacksonville': 'CMC Recycling',
     'cmc-gainesville': 'CMC Recycling', rockaway: 'Rockaway Recycling', boardsort: 'Boardsort',
   });
+  const manualReferenceSources = Object.freeze([
+    { name: 'Cash for Computers Scrap', url: 'https://cashforcomputerscrap.com/pricing/freight', note: 'Commercial price copying is not authorized; request a current buyer quotation.' },
+    { name: 'SkillCrew USA', url: 'https://skillcrewusa.com/escrap-prices', note: 'Published prices are indicative; automated commercial reuse requires written permission.' },
+    { name: 'BoardBuy', url: 'https://www.boardbuy.com/pricing/scrap/circuit-boards', note: 'Grade labels are not normalized; request an exact-grade quotation.' },
+    { name: 'Dollar Metal', url: 'https://www.dollarmetal.com/electronics-recycling/electronics-recyclers-pricing/', note: 'Reference link only; no numeric extraction is enabled.' },
+    { name: 'Gold Refining Forum', url: 'https://goldrefiningforum.com/', note: 'Commercial research, analysis, and data mining require written permission.' },
+  ]);
   const buyerStatusHelp = Object.freeze({
     permission_pending: 'Automated collection requires documented source permission. Contact the buyer for a quotation.',
     adapter_pending: 'Automated import is not available. Obtain a documented quotation.',
@@ -658,16 +673,33 @@
           item.photos.forEach((url) => appendPhoto(itemSection, url, 'Original Resident evidence'));
         }
       } else label(card, 'p', 'No canonical Resident collection is linked to this job.');
-      if (detail.pickup) {
+      const pickupEvidence = Array.isArray(detail.pickupEvidence)
+        ? detail.pickupEvidence : (detail.pickup ? [detail.pickup] : []);
+      if (pickupEvidence.length) {
         label(card, 'h3', 'Verified Driver pickup evidence');
-        appendPhoto(card, detail.pickup.photo, 'Independent Driver pickup evidence');
+        for (const capture of pickupEvidence) {
+          const section = label(card, 'article', '');
+          label(section, 'h4', `Driver capture · ${capture.captureAngle || 'angle not recorded'}`);
+          if (capture.capturedAt) label(section, 'p', 'Captured: ' + capture.capturedAt);
+          if (capture.sha256) label(section, 'p', 'SHA-256: ' + capture.sha256);
+          appendPhoto(section, capture.photo, `Independent Driver pickup evidence · ${capture.captureAngle || 'angle not recorded'}`);
+        }
+        if (detail.pickupComparison) {
+          const comparison = label(card, 'section', '');
+          label(comparison, 'h4', 'Persisted pickup comparison');
+          label(comparison, 'p', `Batch verified: ${detail.pickupComparison.verified ? 'Yes' : 'No'} · visually distinct: ${detail.pickupComparison.visuallyDistinct ? 'Yes' : 'No'}`);
+          const results = detail.pickupComparison.report || detail.pickupComparison.pairs;
+          if (results) label(comparison, 'pre', JSON.stringify(results, null, 2));
+        } else {
+          label(card, 'p', 'Persisted pickup comparison is unavailable for these evidence records.');
+        }
       }
       if (detail.intake) label(card, 'p', `Recorded intake ${detail.intake.intake_number} · ${detail.intake.weight_lb} lb`);
       if (detail.passportId) {
         label(card, 'p', 'Passport ' + detail.passportId);
         compassReview(card, detail.jobId, active);
       }
-      if (collection && detail.pickup) inspectionPreview(card, active);
+      if (collection && pickupEvidence.length) inspectionPreview(card, active);
       label(card, 'button', 'Back to job evidence').addEventListener('click', () => void show('scanner'));
     } catch (error) {
       if (active === revision) status.textContent = error.message;
@@ -695,6 +727,18 @@
         const importDetails = label(panel, 'details', '');
         label(importDetails, 'summary', 'Import documented supplier pricing');
         quoteImportForm(importDetails, active);
+        const references = label(panel, 'section', '');
+        label(references, 'h3', 'Manual reference links');
+        label(references, 'p', 'These sources are not automatically collected. Published prices and forum discussions are not binding quotations or verified grades.');
+        for (const source of manualReferenceSources) {
+          const row = label(references, 'article', '');
+          label(row, 'h4', source.name);
+          label(row, 'p', source.note);
+          const link = label(row, 'a', 'Open reference');
+          link.href = source.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+        }
         for (const source of data.sources) {
           const row = label(panel, 'article', '');
           label(row, 'h3', (buyerNames[source.id] || 'Buyer') + ' - ' + source.facility);
@@ -731,7 +775,9 @@
         return;
       }
       const isValuation = view === 'valuation';
-      const data = isValuation ? await request('list', {}, 'valuation') : await request(view === 'queue' ? 'list' : 'jobs');
+      const isBounties = view === 'bounties';
+      const data = isValuation ? await request('list', {}, 'valuation')
+        : await request(view === 'queue' ? 'list' : isBounties ? 'bounties' : 'jobs');
       if (active !== revision) return;
       if (isValuation) {
         status.textContent = data.items.length ? '' : 'No unvalued assets in editable collections.';
@@ -744,12 +790,13 @@
         return;
       }
       const records = view === 'queue' ? data.collections : data.jobs;
-      status.textContent = records.length ? '' : 'No records returned.';
+      status.textContent = records.length ? '' : isBounties ? 'No canonical bounty jobs returned.' : 'No records returned.';
       label(panel, 'h2', view === 'queue' ? 'Private collections awaiting review'
-        : view === 'scanner' ? 'Scan and compare authorized job evidence' : 'Recovery jobs');
+        : view === 'scanner' ? 'Scan and compare authorized job evidence'
+          : isBounties ? 'Canonical bounty jobs' : 'Recovery jobs');
       for (const record of records) {
         const row = label(panel, 'article', '');
-        label(row, 'p', record.id + ' | ' + new Date(record.created_at).toLocaleString());
+        label(row, 'p', (isBounties ? 'Bounty job #' : 'Job #') + record.id + ' | ' + new Date(record.created_at).toLocaleString());
         if (view === 'queue') {
           const button = label(row, 'button', 'Review ' + record.item_count + ' materials');
           button.addEventListener('click', () => void showDetail(record.id));

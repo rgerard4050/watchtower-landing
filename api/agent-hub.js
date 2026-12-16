@@ -5,7 +5,6 @@ const { ApiError, asObject, clampInteger, optionalString, requiredString, sendEr
 const { searchActiveListings } = require('../server/agent/ebay-agent');
 const { extractProcurementMatrix, refineData } = require('../server/agent/gemini-agent');
 const { fetchSamOpportunity } = require('../server/agent/sam-agent');
-const { generateLegacyListing } = require('../server/agent/listing-agent');
 const { publicCatalog } = require('../server/agent/x402-agent');
 
 const RESOURCE_PATHS = {
@@ -17,7 +16,10 @@ const RESOURCE_PATHS = {
 
 const app = express();
 app.disable('x-powered-by');
-app.use((req,res,next)=>{if(['/api/v1/refine-data','/api/v1/asset/value','/api/v1/procurement/matrix'].includes(req.path.toLowerCase().replace(/\/$/,'')))return require('../server/pilot-isolation').denyPilotRoute(req,res);next();});
+app.use((req, res, next) => {
+  if (req.path === RESOURCE_PATHS.catalog && ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  return require('../server/pilot-isolation').denyPilotRoute(req, res);
+});
 app.use(express.json({ limit: '64kb', strict: true }));
 
 app.use((req, res, next) => {
@@ -32,7 +34,7 @@ app.use((req, res, next) => {
 app.options('*splat', (_req, res) => res.status(204).end());
 app.get('/api/v1/catalog', (_req, res) => res.status(200).json({
   ...publicCatalog(),
-  status: 'nonpayable_preview',
+  status: process.env.VERCEL_ENV === 'production' ? 'nonpayable' : 'nonpayable_preview',
   execution_allowed: false,
 }));
 

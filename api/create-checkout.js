@@ -12,7 +12,10 @@ function getBody(req) {
   return {};
 }
 
-module.exports = async (req, res) => {
+module.exports = require('./pilot-denied');
+
+// Retained for a separately authorized payment-enabled release.
+const legacyHandler = async (req, res) => {
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Method not allowed.' });

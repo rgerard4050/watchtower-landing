@@ -61,7 +61,7 @@ test('Driver map rejects a missing session', async (context) => {
   assert.equal(res.body.error.code, 'unauthorized');
 });
 
-test('Driver map returns only persisted open, located bounties and Active Load', async (context) => {
+test('Driver map keeps verified pickups separate from active loads', async (context) => {
   const calls = [];
   driverFixture(context, { SUPABASE_SECRET_KEY: 'sb_secret_test-only' });
   global.fetch = async (url, options = {}) => {
@@ -73,7 +73,7 @@ test('Driver map returns only persisted open, located bounties and Active Load',
     if (value.includes('/jobs?driver_id=eq.driver-1')) return response(200, [{ id: 7, scan_id: 'scan-load', status: 'PICKUP_VERIFIED', pickup_verified_at: '2026-08-09T12:00:00Z' }]);
     if (value.includes('/rest/v1/scans?id=in.(scan-load)')) return response(200, [{ id: 'scan-load', summary: 'Steel', items_seen: ['Steel'], pickup_lat: 29.1, pickup_lng: -82.1, bounty_status: 'claimed' }]);
     if (value.includes('/rest/v1/scans?id=in.(scan-open,scan-stale)')) return response(200, [
-      { id: 'scan-open', items_seen: ['Copper'], pickup_lat: 29.2, pickup_lng: -82.2, pickup_photo_url: 'resident/collection/item/evidence.jpg', bounty_status: 'open' },
+      { id: 'scan-open', items_seen: ['Copper'], pickup_lat: 29.20341, pickup_lng: -82.20271, pickup_photo_url: 'resident/collection/item/evidence.jpg', bounty_status: 'open' },
       { id: 'scan-stale', items_seen: ['Aluminum'], pickup_lat: 29.3, pickup_lng: -82.3, bounty_status: 'claimed' },
     ]);
     if (value.includes('/scan_offer_estimates_private?scan_id=in.(scan-load)')) return response(200, [{ scan_id: 'scan-load', driver_offer_usd: 2 }]);
@@ -88,18 +88,21 @@ test('Driver map returns only persisted open, located bounties and Active Load',
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.bounties.length, 1);
   assert.equal(res.body.bounties[0].jobId, 9);
-  assert.equal(res.body.activeLoad.count, 1);
-  assert.equal(res.body.activeLoad.estimatedDriverOfferUsd, 2);
+  assert.equal(res.body.verifiedPickups.count, 1);
+  assert.equal(res.body.verifiedPickups.estimatedDriverOfferUsd, 2);
+  assert.equal('activeLoad' in res.body, false);
   assert.equal(res.body.bounties[0].estimatedDriverOfferUsd, 1.2);
   assert.equal('estimatedRecoverableUsd' in res.body.bounties[0], false);
   assert.equal('residentOfferUsd' in res.body.bounties[0], false);
   assert.equal('watchtowerShareUsd' in res.body.bounties[0], false);
-  assert.equal('est_high' in res.body.activeLoad.pickups[0].scan, false);
+  assert.equal('est_high' in res.body.verifiedPickups.pickups[0].scan, false);
   assert.equal(calls[0].options.headers.apikey, 'anon-key');
   assert.equal(calls[0].options.headers.Authorization, 'Bearer driver-token');
   assert.equal(calls[1].options.headers.apikey, 'sb_secret_test-only');
   assert.equal(calls[1].options.headers.Authorization, undefined);
-  assert.ok(calls.some((call) => call.url.includes('/object/sign/collection-evidence/')));
+  assert.equal(res.body.bounties[0].latitude, 29.2);
+  assert.equal(res.body.bounties[0].longitude, -82.2);
+  assert.equal(calls.some(call => call.url.includes('/object/sign/')), false);
 });
 
 test('Driver verification uploads immutable evidence and invokes the server-only atomic RPC', async (context) => {
@@ -160,7 +163,7 @@ test('Driver verification uploads immutable evidence and invokes the server-only
     }
     if (value.includes('/job_pickup_evidence?job_id=eq.22')) return response(200,receipts);
     if (value.includes('/jobs?driver_id=eq.' + driver)) return response(200, [{ id: 22, scan_id: scan, status: 'PICKUP_VERIFIED' }]);
-    if (value.includes('/rest/v1/scans?id=in.(' + scan + ')')) return response(200, [{ id: scan, bounty_status: 'claimed' }]);
+    if (value.includes('/rest/v1/scans?id=in.(' + scan + ')')) return response(200, [{ id: scan, bounty_status: 'claimed', pickup_lat: 29.20341, pickup_lng: -82.20271 }]);
     if (value.includes('/scan_offer_estimates_private?scan_id=in.(' + scan + ')')) return response(200, [{ scan_id: scan, driver_offer_usd: 3 }]);
     throw new Error(`Unexpected fetch ${value}`);
   };
@@ -175,14 +178,30 @@ test('Driver verification uploads immutable evidence and invokes the server-only
   assert.equal(detail.statusCode, 200);
   assert.equal(detail.body.collectionId, collection);
   assert.equal(detail.body.items[0].assetId, item);
+  assert.deepEqual(detail.body.location, { latitude: 29.20341, longitude: -82.20271 });
   assert.equal(detail.body.ready, true);
   assert.equal(Object.hasOwn(detail.body.items[0], 'estimatedGrossHigh'), false);
 
   const frame=(id,angle,bytes)=>({captureId:id,captureAngle:angle,objectPath:driver+'/22/'+id+'/image.jpg',sha256:hash(bytes),latitude:29.1,longitude:-82.1,gpsAccuracyM:8,imageBase64:bytes.toString('base64')});
   const body={jobId:22,pickupEvidence:[frame(evidenceId,'wide',pickup),frame(detailId,'detail',detailPhoto)]};
+  for (const jobId of [['22'], '22&select=*', '2.2e1', 0]) {
+    const rejected = createRes();
+    await handler({method:'GET',query:{resource:'evidence',jobId},headers},rejected);
+    assert.equal(rejected.statusCode,422);
+  }
+  for (const change of [{objectPath:'other/photo.jpg'}, {sha256:'0'.repeat(64)}, {captureAngle:'detail'}]) {
+    const rejected = createRes();
+    await handler({method:'POST',query:{resource:'verify'},headers,body:{...body,
+      pickupEvidence:[{...body.pickupEvidence[0],...change},body.pickupEvidence[1]]}}, rejected);
+    assert.equal(rejected.statusCode,422);
+  }
   const savedPilot=pilot;
   for(const invalid of [null,{...savedPilot,expires_at:'2000-01-01T00:00:00Z'},{...savedPilot,designated_driver_user_id:operator}]){
-    pilot=invalid;const deniedPilot=createRes();await handler({method:'POST',query:{resource:'verify'},headers,body},deniedPilot);assert.equal(deniedPilot.statusCode,403);
+    pilot=invalid;
+    const hidden = createRes();
+    await handler({method:'GET',query:{resource:'evidence',jobId:'22'},headers},hidden);
+    assert.equal(hidden.statusCode,403);
+    const deniedPilot=createRes();await handler({method:'POST',query:{resource:'verify'},headers,body},deniedPilot);assert.equal(deniedPilot.statusCode,403);
   }
   pilot=savedPilot;
   const copied=createRes();await handler({method:'POST',query:{resource:'verify'},headers,body:{...body,pickupEvidence:[frame(evidenceId,'wide',original),body.pickupEvidence[1]]}},copied);assert.equal(copied.statusCode,422);assert.ok(!calls.some(({url})=>url.includes('api.anthropic.com')));

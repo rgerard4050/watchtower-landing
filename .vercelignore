@@ -12,7 +12,7 @@ api/resident-pickup.js
 api/compass.py.backup
 api/generate-listing.js
 
-# The Preview stops at verified pickup / Active Load. Payment handlers
+# RC1 stops at verified pickup. Payment handlers
 # are excluded from the deployment package.
 api/create-business-checkout.js
 api/create-checkout.js
@@ -20,6 +20,8 @@ api/driver-connect-onboarding.js
 api/driver-connect-return.js
 api/pay-driver.js
 api/stripe-webhook.js
+server/stripe-webhook.js
+server/create-business-checkout.js
 
 # Independent application and site directories are excluded from Watchtower.
 /apps/

@@ -2,7 +2,10 @@ const crypto = require('node:crypto');
 const { getBrowserSupabaseConfig, getSupabaseConfig } = require('./supabase-config');
 
 function cors(req, res, methods = 'GET,POST,DELETE,OPTIONS') {
-  res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+  const origin = req.headers?.origin;
+  const allowed = ['https://app.ocalaassetsecurity.com', 'https://ocalaassetsecurity.com'];
+  if (process.env.VERCEL_URL) allowed.push('https://' + process.env.VERCEL_URL);
+  if (origin && allowed.includes(origin)) res.setHeader('Access-Control-Allow-Origin', origin);
   res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key');
   res.setHeader('Access-Control-Allow-Methods', methods);

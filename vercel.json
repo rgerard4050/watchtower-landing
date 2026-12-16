@@ -99,6 +99,30 @@
   ],
   "rewrites": [
     {
+      "source": "/api/verify-pickup.js",
+      "destination": "/api/pilot-denied"
+    },
+    {
+      "source": "/api/verify-pickup",
+      "destination": "/api/pilot-denied"
+    },
+    {
+      "source": "/api/scan-operator.js",
+      "destination": "/api/pilot-denied"
+    },
+    {
+      "source": "/api/scan-operator",
+      "destination": "/api/pilot-denied"
+    },
+    {
+      "source": "/api/grade.js",
+      "destination": "/api/pilot-denied"
+    },
+    {
+      "source": "/api/grade",
+      "destination": "/api/pilot-denied"
+    },
+    {
       "source": "/api/stripe-webhook.js",
       "destination": "/api/pilot-denied"
     },

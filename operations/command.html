@@ -37,21 +37,31 @@
       <main class="mt-8 space-y-8">
         <section>
           <h2 class="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">Network Health</h2>
-          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
-              <p class="text-xs uppercase tracking-wide text-slate-500">Inventory</p>
-              <p class="mt-2 text-4xl font-bold" id="statInventory">—</p>
-              <p class="mt-1 text-xs text-slate-500" id="statInventorySub">&nbsp;</p>
+              <p class="text-xs uppercase tracking-wide text-slate-500">Canonical Jobs</p>
+              <p class="mt-2 text-4xl font-bold" id="statJobs">—</p>
+              <p class="mt-1 text-xs text-slate-500" id="statJobsSub">&nbsp;</p>
+            </div>
+            <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
+              <p class="text-xs uppercase tracking-wide text-slate-500">Verified Pickups</p>
+              <p class="mt-2 text-4xl font-bold" id="statVerifiedPickups">—</p>
+              <p class="mt-1 text-xs text-slate-500" id="statVerifiedPickupsSub">&nbsp;</p>
+            </div>
+            <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
+              <p class="text-xs uppercase tracking-wide text-slate-500">Active Loads</p>
+              <p class="mt-2 text-4xl font-bold" id="statActiveLoads">—</p>
+              <p class="mt-1 text-xs text-slate-500" id="statActiveLoadsSub">&nbsp;</p>
             </div>
             <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
               <p class="text-xs uppercase tracking-wide text-slate-500">Estimated Network Value</p>
               <p class="mt-2 text-4xl font-bold text-amber-400" id="statValue">—</p>
-              <p class="mt-1 text-xs text-slate-500">Unrealized. See Marketplace for listings and recorded transactions.</p>
+              <p class="mt-1 text-xs text-slate-500" id="statValueSub">&nbsp;</p>
             </div>
             <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
               <p class="text-xs uppercase tracking-wide text-slate-500">Today's Intake</p>
               <p class="mt-2 text-4xl font-bold" id="statToday">—</p>
-              <p class="mt-1 text-xs text-slate-500">&nbsp;</p>
+              <p class="mt-1 text-xs text-slate-500" id="statTodaySub">&nbsp;</p>
             </div>
             <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
               <p class="text-xs uppercase tracking-wide text-slate-500">Dispatch Runs</p>
@@ -61,25 +71,9 @@
           </div>
         </section>
 
-        <!-- SECTION 2: MATERIAL INVENTORY -->
         <section class="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
-          <h2 class="text-lg font-semibold">Material Inventory</h2>
-          <p class="mt-1 text-xs text-slate-500">Acquired material only, from vw_inventory_summary.</p>
-          <div class="mt-4 overflow-x-auto">
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="border-b border-slate-800 text-left text-xs uppercase tracking-wide text-slate-500">
-                  <th class="pb-2 pr-4">Material</th>
-                  <th class="pb-2 pr-4">Item Count</th>
-                  <th class="pb-2 pr-4">Weight</th>
-                  <th class="pb-2">Estimated Value</th>
-                </tr>
-              </thead>
-              <tbody id="inventoryTable">
-                <tr><td colspan="4" class="py-4 text-slate-500">Loading…</td></tr>
-              </tbody>
-            </table>
-          </div>
+          <h2 class="text-lg font-semibold">Custody Boundary</h2>
+          <p class="mt-2 text-sm text-slate-400">PICKUP_VERIFIED records independent pickup evidence only. It is not an Active Load; no later custody relation is available in this release.</p>
         </section>
 
         <div class="grid gap-8 lg:grid-cols-2">
@@ -99,7 +93,7 @@
             <h2 class="text-lg font-semibold">Alerts</h2>
             <p class="mt-1 text-xs text-slate-500">From vw_alert_queue — genuine, provable conditions only.</p>
             <ul class="mt-4 space-y-3" id="alertsList">
-              <li class="text-sm text-slate-500">Loading…</li>
+              <li class="text-sm text-slate-500">Unavailable: no authoritative alert queue is connected.</li>
             </ul>
           </section>
         </div>
@@ -107,46 +101,22 @@
         <!-- SECTION 5: MISSION PROGRESS -->
         <section class="rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
           <h2 class="text-lg font-semibold">Platform readiness</h2>
-          <p class="mt-1 text-xs text-slate-500">Static configuration, updated by hand as phases complete — not live data.</p>
-          <div class="mt-5 space-y-4" id="missionProgress"></div>
+          <p class="mt-1 text-xs text-slate-500">Static configuration, not live operational data.</p>
+          <div class="mt-5 space-y-4" id="missionProgress">
+            <p class="text-sm text-slate-400">Private collection review and canonical jobs are available in Operator Terminal. Intake, manifests, and dispatch depend on unavailable downstream capabilities.</p>
+          </div>
         </section>
 
         <!-- SECTION 6: COMING SOON -->
         <section>
           <h2 class="mb-4 text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">Coming Soon</h2>
-          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5" id="comingSoonGrid"></div>
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5" id="comingSoonGrid">
+            <p class="text-sm text-slate-400">Receiving, settlement, and payout are outside this release.</p>
+          </div>
         </section>
       </main>
     </div>
 
-    <script>
-      window.watchtowerOperatorReady?.then((ready) => {
-        if (!ready) return;
-        const set = (id, text) => { const node = document.getElementById(id); if (node) node.textContent = text; };
-        set('dbStatus', 'Operator access verified');
-        set('clock', new Date().toLocaleString());
-        set('lastRefresh', 'Verified at ' + new Date().toLocaleTimeString());
-        for (const id of ['statInventory', 'statValue', 'statToday', 'statDispatch']) set(id, 'Unavailable');
-        set('statInventorySub', 'Intake and inventory source unavailable');
-        set('statDispatchSub', 'Manifest and dispatch source unavailable');
-        const entry = (parentId, tag, text) => {
-          const parent = document.getElementById(parentId);
-          if (!parent) return;
-          const child = document.createElement(tag);
-          child.textContent = text;
-          parent.replaceChildren(child);
-        };
-        const row = document.createElement('tr');
-        const cell = document.createElement('td');
-        cell.colSpan = 4;
-        cell.textContent = 'Material inventory data is unavailable.';
-        row.append(cell);
-        document.getElementById('inventoryTable')?.replaceChildren(row);
-        entry('activityFeed','li','Intake activity is unavailable.');
-        entry('alertsList','li','Alert data is unavailable.');
-        entry('missionProgress','p','Private collection review and canonical jobs are available in Operator Terminal. Downstream intake, manifests, and dispatch require compatible database dependencies.');
-        entry('comingSoonGrid','p','Receiving, settlement, and payout are outside this release.');
-      });
-    </script>
+    <script src="./command.js"></script>
   </body>
 </html>

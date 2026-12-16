@@ -1,8 +1,5 @@
 'use strict';
 
-const { createX402Server } = require('@coinbase/cdp-sdk/x402');
-const { paymentMiddlewareFromHTTPServer } = require('@x402/express');
-const { declareDiscoveryExtension } = require('@x402/extensions/bazaar');
 const { ApiError } = require('./agent-http');
 const { logSettlement } = require('./x402-events');
 
@@ -121,6 +118,7 @@ function paymentOptions(product, payTo) {
 }
 
 function buildRoutes(payTo) {
+  const { declareDiscoveryExtension } = require('@x402/extensions/bazaar');
   const routes = {};
   for (const product of Object.values(PRODUCTS)) {
     routes[`POST ${product.path}`] = {
@@ -171,6 +169,7 @@ async function createMiddleware() {
     throw new ApiError(503, 'X402_PAY_TO_INVALID', 'X402_PAY_TO must be a valid EVM address.');
   }
 
+  const { createX402Server } = await import('@coinbase/cdp-sdk/x402');
   const server = await createX402Server({
     environment: 'production',
     apiKeyId: process.env.CDP_API_KEY_ID,
@@ -180,10 +179,16 @@ async function createMiddleware() {
     routes: buildRoutes(process.env.X402_PAY_TO),
   });
   server.onAfterSettle(logSettlement);
+  const { paymentMiddlewareFromHTTPServer } = require('@x402/express');
   return paymentMiddlewareFromHTTPServer(server);
 }
 
-async function x402PaymentGate(req, res, next) {
+function x402PaymentGate(req, res) {
+  return require('../pilot-isolation').denyPilotRoute(req, res);
+}
+
+// Kept private for a separately authorized payment release.
+async function legacyPaymentGate(req, res, next) {
   try {
     if (!middlewarePromise) middlewarePromise = createMiddleware();
     const middleware = await middlewarePromise;

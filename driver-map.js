@@ -96,13 +96,13 @@
     }).addTo(map);
   }
 
-  function renderActiveLoad(load) {
-    const box = document.getElementById('activeLoad');
-    if (!load?.count) {
+  function renderVerifiedPickups(pickups) {
+    const box = document.getElementById('verifiedPickups');
+    if (!pickups?.count) {
       box.style.display = 'none';
       return;
     }
-    document.getElementById('activeLoadText').textContent = `${load.count} ${load.count === 1 ? 'pickup' : 'pickups'} · ${money(load.estimatedDriverOfferUsd)} estimated Driver offer · not payment`;
+    document.getElementById('verifiedPickupsText').textContent = `${pickups.count} verified ${pickups.count === 1 ? 'pickup' : 'pickups'} · subsequent custody transfer not recorded`;
     box.style.display = 'block';
   }
 
@@ -110,12 +110,10 @@
     const sheet = document.getElementById('targetSheet');
     sheet.innerHTML = `
       <div class="card-top"><div class="card-title">${escapeHtml(bounty.material)}</div><div class="card-value">${money(bounty.estimatedDriverOfferUsd)}<small> EST. DRIVER OFFER</small></div></div>
-      ${bounty.residentEvidencePreviewUrl
-        ? `<img class="resident-photo" src="${escapeHtml(bounty.residentEvidencePreviewUrl)}" alt="Resident pickup evidence">`
-        : '<div class="card-sub">Resident evidence preview unavailable.</div>'}
+      <div class="card-sub">Claim to view pickup evidence and exact location.</div>
       <div class="card-sub">Estimate only; not a payment or guaranteed amount.</div>
       <div class="card-sub">${bounty.distanceMiles == null ? 'Distance unavailable' : `${bounty.distanceMiles.toFixed(1)} mi away`}</div>
-      <div class="card-sub address-wrap">Pickup location: ${Number(bounty.latitude).toFixed(5)}, ${Number(bounty.longitude).toFixed(5)}</div>
+      <div class="card-sub address-wrap">Approximate area: ${Number(bounty.latitude).toFixed(2)}, ${Number(bounty.longitude).toFixed(2)}</div>
       <button class="btn" id="sheetClaimBtn">CLAIM BOUNTY</button>`;
     sheet.className = 'target-sheet open';
     document.getElementById('sheetClaimBtn').onclick = (event) => claimJob(bounty.jobId, event.currentTarget);
@@ -137,7 +135,7 @@
 
     const [payload, position] = await Promise.all([driverApi('map'), getPosition(false)]);
     if (revision !== jobRevision || !accessToken) return;
-    renderActiveLoad(payload.activeLoad);
+    renderVerifiedPickups(payload.verifiedPickups);
     (payload.bounties || []).forEach((bounty) => {
       bounty.distanceMiles = position
         ? distanceMiles(position.coords.latitude, position.coords.longitude, bounty.latitude, bounty.longitude)
@@ -226,8 +224,8 @@
       const result=await driverApi('verify',{method:'POST',body:JSON.stringify(pickupSubmission)});
       if(revision!==jobRevision)return;
       if(result.job?.job_status!=='PICKUP_VERIFIED')throw new Error('Pickup verification not confirmed.');
-      pickupSubmission=null;pickupFrames=[];stopCamera();renderActiveLoad(result.activeLoad);
-      history.replaceState(null,'',location.pathname);showToast('Pickup verified and added to Active Load');await showMap();
+      pickupSubmission=null;pickupFrames=[];stopCamera();renderVerifiedPickups(result.verifiedPickups);
+      history.replaceState(null,'',location.pathname);showToast('Pickup verified. Further custody is not recorded here.');await showMap();
     } catch(error) {
       if(revision!==jobRevision)return;
       showToast(error.message,true);
@@ -243,6 +241,7 @@
     root.replaceChildren(title);
     const details = document.createElement('p');
     details.textContent = `${result.itemCount} recorded items · Collection ${result.collectionId}`;
+    if (result.location) details.textContent += ' | Pickup location: ' + result.location.latitude + ', ' + result.location.longitude;
     root.append(details);
     const photo = (src, alt) => {
       if (!src) return;
