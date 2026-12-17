@@ -1,5 +1,7 @@
 BEGIN;
 
+CREATE SCHEMA IF NOT EXISTS business_index;
+
 CREATE TABLE business_index.directory_releases (
   release_id text PRIMARY KEY CHECK (release_id ~ '^[a-f0-9]{64}$'),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -20,6 +22,10 @@ CREATE TABLE business_index.directory_release_profiles (
   CHECK (document ?& ARRAY['id','name','canonical_url','last_observed_at','verification_status','sources'])
 );
 
+ALTER TABLE business_index.directory_releases ENABLE ROW LEVEL SECURITY;
+ALTER TABLE business_index.directory_release_profiles ENABLE ROW LEVEL SECURITY;
+
+GRANT USAGE ON SCHEMA business_index TO service_role;
 REVOKE ALL ON business_index.directory_releases, business_index.directory_release_profiles FROM PUBLIC,anon,authenticated,service_role;
 GRANT SELECT ON business_index.directory_releases, business_index.directory_release_profiles TO service_role;
 
@@ -38,7 +44,28 @@ BEGIN
   SELECT * INTO release FROM business_index.directory_releases WHERE active;
   IF NOT FOUND THEN RETURN jsonb_build_object('unavailable',true); END IF;
   IF operation IN ('business','history') THEN
-    IF parameters ? 'id' AND (parameters ->> 'id') ~* '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}
+    IF parameters ? 'id' AND (parameters ->> 'id') ~* '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$' THEN
+      id := (parameters ->> 'id')::uuid;
+      IF slug_arg IS NOT NULL AND slug_arg LIKE 'place-%' AND substring(slug_arg FROM 7) <> id::text THEN
+        RETURN NULL;
+      END IF;
+      SELECT entry.document INTO result
+      FROM business_index.directory_release_profiles entry
+      WHERE entry.release_id = release.release_id
+        AND entry.business_id = id
+        AND (slug_arg IS NULL OR entry.document ->> 'slug' = slug_arg);
+    ELSIF slug_arg IS NOT NULL THEN
+      IF slug_arg LIKE 'place-%' AND NOT (substring(slug_arg FROM 7) ~* '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$') THEN
+        RETURN NULL;
+      END IF;
+      SELECT entry.business_id, entry.document INTO id, result
+      FROM business_index.directory_release_profiles entry
+      WHERE entry.release_id = release.release_id
+        AND entry.document ->> 'slug' = slug_arg
+        AND (NOT (slug_arg LIKE 'place-%') OR entry.business_id::text = substring(slug_arg FROM 7));
+    ELSE
+      RETURN NULL;
+    END IF;
     IF result IS NULL OR operation='business' THEN RETURN result; END IF;
     WITH records AS (
       SELECT DISTINCT ON (entry.document ->> 'last_observed_at') entry.document, entry.document ->> 'last_observed_at' observed
