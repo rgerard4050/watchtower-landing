@@ -12,14 +12,21 @@ Our work began with a straightforward question: how can valuable materials be id
 
 We learn by building, testing, finding mistakes, and correcting them. AI-assisted development is part of our method; accountable engineering decisions, transparent limitations and reproducible evidence are what make our work credible.
 
-## What we do
+## Our five pillars
 
-- **Resource recovery:** help people identify, collect and exchange recoverable materials through an accountable workflow.
-- **Operational intelligence:** connect observations, assets, inventory, custody and dispatch so participants can make better decisions.
-- **Business intelligence:** organize public business information into searchable, evidence-backed records.
-- **Applied automation:** build and test integrations, data workflows and practical software tools that reduce repetitive work.
+1. **Recovery** starts with identifying useful materials and tracking their movement from collection through verified intake.
+2. **[Business Index](https://directory.ocalaassetsecurity.com/business-index/)** gives local businesses free visibility and helps people find services, processors and potential buyers. We organize public information into searchable records with supporting sources.
+3. **Technology** makes websites, AI tools and workflow automation accessible to local businesses.
+4. **Marketplace** connects sellers and buyers around documented materials and clear terms.
+5. **Community** creates opportunities to learn, teach and earn through verified contributions.
 
-These are product directions and engineering capabilities, not promises that every feature is currently live.
+### How the Business Index connects the network
+
+A resident looking for a place to take copper and a contractor looking for a buyer can start with the same directory. A business owner can use a listing to show what the business does. A listing alone does not establish a partnership or confirm a current offer.
+
+We maintain the Index independently. Public links connect projects while customer records, permissions and payment systems stay separate. Nationwide coverage and AI-assisted discovery are expansion goals.
+
+These pillars describe our direction. Each service should state what is available today and what remains in development.
 
 ## What we believe
 
