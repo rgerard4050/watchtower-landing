@@ -2,7 +2,39 @@
 
 **AI-assisted recycling and resource-recovery platform connecting residents, operators, dispatch, and buyers through one auditable workflow.**
 
-[Live demo](https://watchtower-landing-lime.vercel.app)
+[Live demo](https://watchtower-landing-lime.vercel.app) · [Watchtower Charter](CHARTER.md)
+
+## Current focus
+
+**Separate the projects and preserve unique work.** Recovery needs to run independently so that a directory or commercial change cannot disrupt a pickup or affect payments.
+
+**Next action** — Reconcile the existing separation work against the latest branches. For each product, identify its source, deployment, data, and payment boundaries. Record only safe references here. Keep credentials and private records out of Git.
+
+**Finish when**
+
+- [ ] Each branch with unique work has a recorded destination or a preservation decision before cleanup.
+- [ ] Recovery, Business Index and commercial services have documented boundaries. Adreama remains independent.
+- [ ] Independent checks demonstrate that a change to one product leaves the others' data and payment paths untouched. Link the test results and commit here.
+
+**Handoff** — Separation is open. Start with the latest comparison from the existing workstream. If unavailable, compare branch tips with the production commit before proposing changes.
+
+### How we stay aligned
+
+- **Start** — Pick one deliverable and name the check that will prove it works. Check for work already underway before starting a second implementation.
+- **Finish** — Record what passed, what remains uncertain and the next action in the handoff. Link evidence in the relevant pull request. Update this section with meaningful changes in the same commit as the work when practical.
+- **New idea** — Save it for the weekly review. Change direction only for an explicit decision or an urgent issue such as exposed data, incorrect payments or a production outage. Record why and where to resume.
+
+### Roadmap
+
+1. Separate the projects and consolidate preserved work.
+2. Verify the scanner, pickup, custody and inventory flow through Active Load.
+3. Connect reproducible tests to the exact GitHub commit deployed on Vercel.
+4. Align the lighthouse website, Google Business Profile and Facebook with verified services.
+5. Find a paying pilot and measure recovery proceeds after participant pay and operating costs.
+6. Test sustainable community websites, education and contribution rewards.
+7. Expand the marketplace and partnerships as results support them.
+
+The [charter](CHARTER.md) carries the mission. This section carries the current priority. Keep day-to-day notes in the relevant work thread.
 
 ## Why this project exists
 
