@@ -112,6 +112,11 @@ export default {
       return new Response(request.method === 'HEAD' ? null : 'User-agent: *\nDisallow: /\n',
         {headers:{'Cache-Control':'no-store','Content-Type':'text/plain'}});
     }
+    // Phase 1 is strictly read-only, including when the legacy handler supports intake.
+    if (request.method === 'POST' || url.pathname === base + '/intake') {
+      return finish(Response.json({ error: 'Read-only pilot: writes disabled' },
+        { status: 403, headers: { 'Cache-Control': 'no-store' } }), false);
+    }
     const response = lookup.test(url.pathname) || [base + '/mcp', base + '/intake'].includes(url.pathname)
       ? await invoke(request, url, env, isPublic)
       : await serveAsset(request, url, env.ASSETS);
