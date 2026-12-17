@@ -60,28 +60,25 @@ function referenceOptions(asset, now = Date.now(), rates = []) {
   };
 }
 
-function discoveryValuation(asset, captureId, streakCount = 1) {
-  const categoryBase = {
-    raw_metal: 4,
-    electronics: 3,
-    circuit_board: 6,
-    industrial_component: 5,
-  }[asset?.acquisitionCategory] || 0;
-  const material = getMaterial(asset?.pricingMaterialId);
-  const observed = [asset?.primaryMaterial, ...(asset?.secondaryMaterials || []), asset?.objectName]
-    .filter((value) => typeof value === 'string').join(' ').toLowerCase();
-  const materialFactor = /\b(?:copper|processor|cpu)\b/.test(observed) ? 2
-    : /\b(?:circuit board|motherboard|memory|ram)\b/.test(observed) ? 1.7
-      : /\b(?:aluminum|aluminium)\b/.test(observed) ? 1.4
-        : material?.family === 'electronics' ? 1.35
-          : material?.family === 'metal' ? 1.25 : categoryBase ? 1 : 0;
-  const assemblyFactor = asset?.assemblyState === 'component' ? 1.25
-    : asset?.assemblyState === 'loose_material' ? 1.1
-      : asset?.assemblyState === 'complete_product' ? 0.9 : 1;
-  const matched = categoryBase > 0 && materialFactor > 0;
-  const amount = matched
-    ? Math.min(30, Math.max(1, Math.round(categoryBase * materialFactor * assemblyFactor * 100) / 100))
-    : 1;
+// One measured 15-inch laptop teardown, Table 4.9. A comparison only.
+// https://escholarship.org/content/qt9tj3t93z/qt9tj3t93z_noSplash_77ecc24c0219b7bc86827d71ad861c07.pdf#page=101
+function discoveryValuation(asset, captureId, streakCount = 1, rates = [], now = Date.now()) {
+  const laptop = asset?.acquisitionCategory === 'circuit_board'
+    && asset.evidenceOrigin === 'camera_scene' && asset.confidence >= 0.75
+    && ['component', 'assembly'].includes(asset.assemblyState)
+    && /^(?:laptop|notebook) (?:motherboard|mainboard)$/i.test(asset.objectName?.trim() || '')
+    && matchingMaterials(asset).includes('circuit_board');
+  const reference = laptop && currentGrades(asset, rates, now)
+    .find(rate => /^laptop motherboards?$/i.test(rate.grade.trim()));
+  const weight = 161.3 / 453.59237;
+  // Preview illustration only. Never supply this example to the buyer catalog or an offer.
+  // https://boardsort.com/payout.php - laptop motherboards, 2026-12-16.
+  const exampleOnly = laptop && !reference && process.env.VERCEL_ENV === 'preview'
+    && now >= Date.parse('2026-12-16T00:00:00Z') && now < Date.parse('2026-12-23T00:00:00Z');
+  const amounts = (reference || exampleOnly) && recoveryAmounts({ pricePerLb: reference?.pricePerLb ?? 6.50,
+    weightLowLb: weight, weightHighLb: weight, nonPayablePercent: 0, operatingCostCents: null });
+  const comparison = amounts?.low?.resident > 0 ? amounts.low.resident / 100 : null;
+  const amount = exampleOnly ? null : comparison;
   const safeStreak = Number.isSafeInteger(streakCount) ? Math.max(1, streakCount) : 1;
   let hash = 0;
   for (const character of String(captureId || '')) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
@@ -90,7 +87,8 @@ function discoveryValuation(asset, captureId, streakCount = 1) {
     residentLowUsd: amount,
     residentHighUsd: amount,
     countsTowardThreshold: false,
-    estimateSource: matched ? 'material_component_rules_v1' : 'discovery_floor_v1',
+    estimateSource: amount !== null ? 'reference_board_v1' : 'pending',
+    exampleUsd: exampleOnly ? comparison : null,
     streakMultiplier: Math.min(2, 1 + Math.floor((safeStreak - 1) / 3) * 0.25),
     godOffer: hash % 97 === 0,
   };
@@ -126,6 +124,34 @@ function indicativeValuation(asset, input, now = Date.now(), rates = []) {
     companyContributionLowUsd: amounts.low.contribution === null ? null : amounts.low.contribution / 100,
     countsTowardThreshold: false,
   };
+}
+
+// Preview-only predictions stay separate from all offer and threshold fields.
+function scanComparison(asset, raw, rates = [], now = Date.now()) {
+  if (process.env.VERCEL_ENV !== 'preview' || asset.evidenceOrigin !== 'camera_scene'
+    || !asset.recoverableObject || !(asset.confidence >= 0.75)
+    || !['electronics', 'circuit_board', 'industrial_component', 'raw_metal'].includes(asset.acquisitionCategory)
+    || (asset.safetyHold && asset.handlingStatus !== 'conditional')) return null;
+  const low = raw?.typical_low_g, high = raw?.typical_high_g;
+  if (![low, high].every(Number.isSafeInteger) || low < 1 || high <= low || high > 500000 || high > low * 10) return null;
+  const result = { version: 1, basis: 'typical_part', lowGrams: low, highGrams: high, countsTowardThreshold: false };
+  const name = asset.objectName || '';
+  const cooling = asset.acquisitionCategory === 'electronics'
+    && /^(?:(?:computer|laptop|notebook|cpu) )?(?:cooling assembly|heat ?sink(?: assembly)?|heat pipe assembly)$/i.test(name);
+  const board = asset.acquisitionCategory === 'circuit_board' && /^(?:laptop|notebook) (?:motherboard|mainboard)$/i.test(name);
+  if ((!cooling && !board) || !['assembly','component'].includes(asset.assemblyState)
+    || high > 3000) return result;
+  const catalog = board && currentGrades(asset, rates, now).find(r => /^laptop motherboards?$/i.test(r.grade.trim()));
+  // Dated public comparisons only. BoardBuy mixed heat sinks, never a pure copper price.
+  // https://www.boardbuy.com/pricing/scrap and https://boardsort.com/payout.php
+  if (!catalog && (now < Date.parse('2026-12-16') || now >= Date.parse('2026-12-23'))) return result;
+  const pricePerLb = catalog?.pricePerLb ?? (cooling ? 0.61 : 6.5);
+  const range = recoveryAmounts({ pricePerLb, weightLowLb: low / 453.59237,
+    weightHighLb: high / 453.59237, nonPayablePercent: 0, operatingCostCents: null });
+  if (!range || !range.high.resident) return result;
+  return { ...result, lowCents: range.low.resident, highCents: range.high.resident,
+    benchmark: catalog ? 'Catalog laptop board' : cooling ? 'BoardBuy mixed aluminum/copper heat sink' : 'BoardSort laptop board',
+    benchmarkDate: catalog?.publishedOn || '2026-12-16' };
 }
 
 function residentValuationView(value) {
@@ -182,6 +208,6 @@ async function lookupApprovedValuation(analysis) {
 }
 
 module.exports = {
-  correctedIdentification, referenceOptions, indicativeValuation, discoveryValuation,
+  scanComparison, correctedIdentification, referenceOptions, indicativeValuation, discoveryValuation,
   approvedValuation, lookupApprovedValuation, residentValuationView, matchingMaterials, currentGrades,
 };

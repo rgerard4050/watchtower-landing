@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "functions": { "api/scan.js": { "maxDuration": 60 } },
   "buildCommand": "node -e \"require('./server/pilot-isolation').assertPilotPreviewBuild(process.env)\"",
   "outputDirectory": ".",
   "cleanUrls": true,

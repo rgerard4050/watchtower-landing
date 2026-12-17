@@ -395,6 +395,7 @@
     syncCamera();
     if (!stream) {
       setStatus(`${message} Enable the camera to continue.`);
+      void resumeGrantedCamera();
       return;
     }
     const check = new AbortController();
@@ -520,14 +521,30 @@
   function renderAnalysis(data) {
     $('summary').textContent = publicDescription(data.summary);
     const instantAmount = data.instant_estimate?.amount_usd;
-    const amount = Number.isFinite(instantAmount) ? instantAmount
-      : Number.isFinite(data.resident_offer) ? data.resident_offer : 1;
-    const confirmed = data.resident_offer != null && data.instant_estimate?.counts_toward_threshold !== false;
-    $('estimate').textContent = !confirmed && data.instant_estimate?.rule === 'discovery_floor_v1'
-      ? 'Valuation pending' : `$${Number(confirmed ? data.resident_offer : amount).toFixed(2)}`;
+    const confirmed = Number.isFinite(data.resident_offer) && data.instant_estimate?.counts_toward_threshold !== false;
+    $('estimate').textContent = confirmed ? dollarRange(data.resident_offer, data.resident_offer)
+      : Number.isFinite(instantAmount) ? 'About ' + dollarRange(instantAmount, instantAmount) : 'Valuation pending';
     $('estimate-notice').textContent = confirmed
       ? 'Confirmed Resident offer. Pickup remains subject to eligibility and funding.'
-      : data.estimate_notice || 'Indicative discovery estimate only; not a confirmed offer and excluded from the $40 staging minimum.';
+      : data.estimate_notice || 'No confirmed offer yet.';
+    const comparison = data.scan_comparison;
+    if (!confirmed && comparison) {
+      const priced = Number.isInteger(comparison.lowCents) && Number.isInteger(comparison.highCents);
+      const weight = comparison.lowGrams + ' to ' + comparison.highGrams + ' g';
+      $('estimate').textContent = 'Est. ' + weight + (priced ? ' / ' + dollarRange(comparison.lowCents / 100, comparison.highCents / 100) : '');
+      $('estimate-notice').textContent = (priced
+        ? 'Typical weight and possible resident value using ' + comparison.benchmark + ' (' + comparison.benchmarkDate + '). '
+        : 'Typical weight for similar parts. No matching price available. ')
+        + (handlingToken ? 'Specialist review required. ' : 'Weight and grade need verification. ')
+        + 'No offer. Excluded from the $40 minimum.';
+    }
+    const uncertain = !confirmed && !data.safety_warning && data.scan_metadata?.status === 'matched'
+      && data.scan_metadata.confidence < 0.75;
+    if (uncertain) {
+      $('summary').textContent = 'Identification uncertain';
+      $('estimate').textContent = '';
+      $('estimate-notice').textContent = 'Add a different angle or correct the identification. No offer created.';
+    }
     const items = $('items');
     items.replaceChildren();
     for (const label of data.items_seen) {
@@ -535,14 +552,14 @@
       item.textContent = label;
       items.append(item);
     }
-    $('tip').textContent = data.coaching_tip || 'Retake in even light with the item centered and in focus.';
+    $('tip').textContent = uncertain ? 'Include both ends, connections and any markings.' : data.coaching_tip || 'Retake in even light with the item centered and in focus.';
     streakBadge.textContent = `${Number(data.gamification?.streak_multiplier || 1).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}× scan streak · feedback only`;
     streakBadge.hidden = false;
     godOfferBadge.hidden = data.gamification?.god_offer !== true;
     $('safety-text').textContent = data.safety_warning;
     $('safety').hidden = !data.safety_warning;
     const asset = data.identification;
-    const observed = asset ? [asset.manufacturer, asset.modelNumber, asset.visibleCondition, asset.completeness].filter(Boolean) : [];
+    const observed = asset ? [uncertain ? 'Possible match: ' + publicDescription(data.summary) : null, asset.manufacturer, asset.modelNumber, asset.visibleCondition, asset.completeness].filter(Boolean) : [];
     $('asset-details').textContent = asset ? [
       observed.length && `Observed: ${observed.join(' · ')}`,
       data.items_seen.length && 'Material composition inferred from photos.',
@@ -551,7 +568,7 @@
     $('asset-evidence').textContent = (asset?.evidenceRequired || [])
       .filter((code) => Object.hasOwn(guidance, code)).map((code) => guidance[code]).join(' ');
     $('acquisition-status').textContent = handlingToken
-      ? 'This item requires specialist handling. Watchtower will review it.' : data.acquisition?.message || '';
+      ? (data.reviewId ? 'Handling review queued.' : 'Handling is unconfirmed. Add another view or request a review.') : data.acquisition?.message || '';
     $('acquisition-review-link').hidden = !handlingToken || Boolean(data.reviewId);
     if (data.reviewId) $('handling-review-status').textContent = 'Review queued. Follow updates from your Resident dashboard.';
     else if (data.reviewUnavailable) $('handling-review-status').textContent = 'Automatic review is temporarily unavailable.';
@@ -605,6 +622,10 @@
       if (activeValuation !== op || result.captureId !== captureId) return;
       analysisToken = result.analysis_token;
       valuationDetails(target, result.valuation);
+      if (!nextOffer && result.valuation.kind === 'indicative_market' && !Number.isFinite(analyzedOffer)) {
+        $('estimate').textContent = dollarRange(result.valuation.residentLowUsd, result.valuation.residentHighUsd);
+        $('estimate-notice').textContent = 'Preliminary estimate using your weight. Excluded from the $40 minimum until approved.';
+      }
       if (nextOffer) {
         analyzedOffer = result.resident_offer;
         saveWithoutValuation = false;
@@ -901,7 +922,7 @@
       saveItem.textContent = hasConfirmedOffer ? 'Accept approved offer and add item' : 'Save to collection';
       addPhoto.hidden = additionalImageBase64 != null;
       correctId.hidden = false;
-      if (saveWithoutValuation) setStatus('Identification complete. The discovery estimate is nonbinding; save this item to private inventory.');
+      if (saveWithoutValuation) setStatus('Item identified. Save it to your collection for review.');
       else if (saveItem.hidden && body.reviewId) setStatus('Review queued. You can continue scanning other items.');
       else if (saveItem.hidden) setStatus(body.acquisition?.message || 'Identification complete. Inventory recording is currently unavailable.');
       else if (hasConfirmedOffer) setStatus(`Confirmed offer: $${body.resident_offer.toFixed(2)}. Accept it to add this asset.`);
@@ -1133,7 +1154,20 @@
     }
   }
 
-  startCamera.addEventListener('click', async () => {
+  async function resumeGrantedCamera() {
+    const attempt = cameraAttempt;
+    const ready = () => attempt === cameraAttempt && document.visibilityState === 'visible'
+      && accessToken && collection && menu.hidden && preview.hidden && !pendingCapture
+      && !stream && !openingCamera && !busy && !previewCheck;
+    if (!ready() || !navigator.permissions?.query) return;
+    try {
+      const permission = await navigator.permissions.query({ name: 'camera' });
+      if (permission.state === 'granted' && ready()) await openCamera();
+    } catch { /* Keep the explicit Enable camera control on unsupported browsers. */ }
+  }
+
+  startCamera.addEventListener('click', openCamera);
+  async function openCamera() {
     if (!accessToken || !collection || !preview.hidden || busy || openingCamera) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       setStatus('Camera access is not available in this browser.', true);
@@ -1171,7 +1205,7 @@
       syncCamera();
       setStatus(`Camera unavailable: ${error.message || 'permission was not granted.'}`, true);
     }
-  });
+  }
 
   function loseCameraFrame() {
     if (!stream) return;
@@ -1296,7 +1330,7 @@
     syncCamera();
   });
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted && accessToken && collection) setStatus('Enable the camera to resume scanning.');
+    if (event.persisted) void resumeGrantedCamera();
   });
 
   (async () => {
@@ -1364,10 +1398,11 @@
       };
       setInterval(refreshUpdates, 30_000);
       document.addEventListener('visibilitychange', refreshUpdates);
+      document.addEventListener('visibilitychange', resumeGrantedCamera);
       if (window.location.hash === '#collections') {
         setMenuOpen(true);
         historyButton.click();
-      }
+      } else void resumeGrantedCamera();
       const { data: driver, error: driverError } = await client.from('drivers')
         .select('verification_status').eq('user_id', user.id).maybeSingle();
       if (version === sessionVersion && !driverError) $('driver-mode-link').hidden = driver?.verification_status !== 'verified';

@@ -95,7 +95,7 @@ test('authenticated scan checks valuation without invoking database lifecycle mu
   assert.equal('resident_offer_high' in res.body, false);
   assert.equal('estimated_value_high' in res.body, false);
   assert.equal(res.body.captureId, input.captureId);
-  assert.ok(res.body.instant_estimate.amount_usd >= 1);
+  assert.equal(res.body.instant_estimate.amount_usd, null);
   assert.equal(res.body.instant_estimate.counts_toward_threshold, false);
   assert.equal(res.body.gamification.cash_bonus, false);
   assert.equal(res.body.scan_metadata.capture_id, input.captureId);
@@ -153,14 +153,14 @@ test('configured OpenRouter vision returns discovery feedback and preserves refe
   assert.equal(request.model, 'openrouter/free');
   assert.equal(res.body.scan_metadata.provider, 'openrouter');
   assert.equal(res.body.scan_metadata.status, 'matched');
-  assert.ok(res.body.instant_estimate.amount_usd >= 1);
+  assert.equal(res.body.instant_estimate.amount_usd, null);
   assert.equal(res.body.instant_estimate.counts_toward_threshold, false);
   assert.equal(res.body.valuationOptions?.estimateAvailable, true);
   assert.equal(res.body.resident_offer, null);
   assert.equal(res.body.coaching_tip, 'Keep the board dry and avoid bending its components.');
 });
 
-test('provider failures return a deterministic discovery floor with fallback metadata', async () => {
+test('provider failures return no price with fallback metadata', async () => {
   process.env.VERCEL_ENV = 'preview';
   process.env.SUPABASE_URL = 'https://mxfpeayghriqoctjzqlz.supabase.co';
   process.env.SUPABASE_EXPECTED_PROJECT_REF = 'mxfpeayghriqoctjzqlz';
@@ -180,10 +180,10 @@ test('provider failures return a deterministic discovery floor with fallback met
   await handler({ method: 'POST', headers, body: input }, res);
 
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.instant_estimate.amount_usd, 1);
-  assert.equal(res.body.instant_estimate.rule, 'discovery_floor_v1');
+  assert.equal(res.body.instant_estimate.amount_usd, null);
+  assert.equal(res.body.instant_estimate.rule, 'pending');
   assert.equal(res.body.scan_metadata.status, 'deterministic_fallback');
-  assert.equal(res.body.scan_metadata.offer_amount_usd, 1);
+  assert.equal(res.body.scan_metadata.offer_amount_usd, null);
   assert.equal(res.body.can_add_unvalued, false);
 });
 

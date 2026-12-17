@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const { schema, prompt, parseIdentification } = require('../server/asset-identification');
 const { auth, cors, evidenceBytes, evidenceHash, fail, rpc, serviceRpc, signAnalysis, uploadEvidence, verifyAnalysis } = require('../server/resident');
 const {
-  discoveryValuation, indicativeValuation, lookupApprovedValuation, referenceOptions, residentValuationView,
+  scanComparison, discoveryValuation, indicativeValuation, lookupApprovedValuation, referenceOptions, residentValuationView,
 } = require('../server/resident-valuation');
 const { lookupReferenceRates } = require('../server/buyer-catalog-service');
 const { residentAsset, residentLabel } = require('../server/resident-presentation');
@@ -15,7 +15,7 @@ const DEFAULT_MODEL = 'claude-haiku-4-5-20251001';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CAPTURE_PROTOCOL = 'resident_camera_v1';
 const CAPTURE_LIFETIME_MS = 15 * 60 * 1000;
-const VISION_TIMEOUT_MS = 25000;
+const VISION_TIMEOUT_MS = 45000;
 
 function requireCaptureProof(token, { userId, collectionId, captureId, view, parentId = null }) {
   let proof;
@@ -232,9 +232,9 @@ module.exports = async function handler(req, res) {
     }
     const providerLatencyMs = Math.round(performance.now() - providerStart);
     const text = Array.isArray(data?.content) && data.content.find((block) => block.type === 'text')?.text;
-    let identification;
+    let identification, rawPrediction;
     if (!providerFailure && data && !data.error && !['max_tokens', 'refusal'].includes(data.stop_reason)) {
-      try { identification = parseIdentification(JSON.parse(text)); } catch { identification = null; }
+      try { rawPrediction = JSON.parse(text); identification = parseIdentification(rawPrediction); } catch { identification = null; }
     }
     if (!identification && !providerFailure) {
       return fail(res, 502, 'invalid_analysis', 'The scanner returned an incomplete result. Try again.');
@@ -318,7 +318,11 @@ module.exports = async function handler(req, res) {
       itemsSeen: [approvedOffer.materialName], estimatedValueLow: approvedOffer.grossLowUsd, estimatedValueHigh: approvedOffer.grossHighUsd,
       expiresAt: Math.min(receipt.expiresAt, Date.parse(approvedOffer.expiresAt)),
     } : receipt;
-    const discovery = discoveryValuation(identification, captureId, req.body?.scanStreak);
+    const rates = canSave && !approvedOffer ? await lookupReferenceRates() : [];
+    const discovery = discoveryValuation(canSave && !hint ? identification : {}, captureId, req.body?.scanStreak, rates);
+    const comparison = !approvedOffer && !fallbackUsed && !hint && providerName === 'cloudflare'
+      ? scanComparison(identification, rawPrediction, rates) : null;
+    if (comparison) valuedReceipt.scanComparison = comparison;
     const displayValue = approvedOffer?.residentLowUsd ?? discovery.residentLowUsd;
     const scanMetadata = {
       capture_id: captureId,
@@ -332,15 +336,16 @@ module.exports = async function handler(req, res) {
       confidence: identification.confidence,
       ...(fallbackUsed ? { failure_reason: String(providerFailure || 'unknown').slice(0, 64) } : {}),
       valuation_rule: approvedOffer ? 'approved_buyer_quote' : discovery.estimateSource,
-      offer_amount_usd: displayValue,
+      offer_amount_usd: approvedOffer?.residentLowUsd ?? null,
     };
     logScanAttempt(scanMetadata);
     return res.status(200).json({
       captureId, summary, items_seen: approvedOffer ? [approvedOffer.materialName] : itemsSeen, resident_offer: approvedOffer?.residentLowUsd ?? null, can_add: !!approvedOffer,
       can_add_unvalued: canSave && !approvedOffer,
+      ...(comparison ? { scan_comparison: comparison } : {}),
       instant_estimate: {
         amount_usd: displayValue,
-        kind: approvedOffer ? 'approved_acquisition' : 'indicative_discovery',
+        kind: approvedOffer ? 'approved_acquisition' : displayValue === null ? 'pending' : 'indicative_discovery',
         counts_toward_threshold: approvedOffer?.countsTowardThreshold === true,
         rule: approvedOffer ? 'approved_buyer_quote' : discovery.estimateSource,
       },
@@ -352,13 +357,20 @@ module.exports = async function handler(req, res) {
       ...(approvedOffer ? { valuation: residentValuationView(approvedOffer) } : {}),
       acquisition: { ...identification.acquisition, inventoryAllowed: canSave },
       valuationOptions: canSave && !approvedOffer
-        ? referenceOptions(identification, Date.now(), await lookupReferenceRates()) : null,
+        ? referenceOptions(identification, Date.now(), rates) : null,
       identification: fallbackUsed ? null : residentAsset(identification), analysis_id: analysisId, safety_warning: safetyWarning,
       coaching_tip: identification.coachingTip, analysis_metrics: analysisMetrics, scan_metadata: scanMetadata,
       ...(reviewId ? { reviewId } : reviewUnavailable ? { reviewUnavailable: true } : {}),
       estimate_notice: approvedOffer
         ? 'Confirmed Resident offer, subject to its validity period.'
-        : 'Indicative discovery estimate only; not a confirmed offer and excluded from the $40 staging minimum.',
+        : displayValue !== null
+          ? 'Preliminary comparison using a 161.3 g example board. Actual weight and grade need verification. Excluded from the $40 minimum.'
+          : discovery.exampleUsd != null
+            ? 'Example only: a 161.3 g board at the Dec 16 BoardSort rate gives $' + discovery.exampleUsd.toFixed(2) + ' for the resident. Save yours for weighing and grading. No offer yet.'
+            : !canSave ? 'No offer available.'
+            : referenceOptions(identification, Date.now(), rates).estimateAvailable
+              ? 'Enter weight in Scan details for a preliminary estimate, or save now for review.'
+              : 'Save now for weighing and grading. No offer yet. Excluded from the $40 minimum.',
       analysis_token: canSave ? signAnalysis({ ...valuedReceipt, kind: 'resident_asset_analysis_v1' }) : null,
       handling_token: identification.safetyHold ? signAnalysis({ ...receipt, kind: 'resident_handling_review_v1' }) : null,
     });

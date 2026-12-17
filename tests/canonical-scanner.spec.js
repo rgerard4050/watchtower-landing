@@ -144,6 +144,19 @@ test('requires a Resident session and contains no demo or XP workflow', async ({
   await expect(page.locator('#capture-btn')).toBeDisabled();
 });
 
+test('previously granted camera resumes once without tapping enable', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.permissions.query = async () => ({ state: 'granted' });
+  });
+  await page.goto('/scanner.html');
+  await expect(page.locator('#capture-btn')).toBeEnabled();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  expect(await page.evaluate(() => window.__cameraRequests)).toBe(1);
+  await page.reload();
+  await expect(page.locator('#capture-btn')).toBeEnabled();
+  expect(await page.evaluate(() => window.__cameraRequests)).toBe(1);
+});
+
 test('camera permission starts only after the user action', async ({ page }) => {
   await page.goto('/scanner.html');
   expect(await page.evaluate(() => window.__cameraRequests)).toBe(0);

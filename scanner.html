@@ -34,7 +34,7 @@
     .camera {
       position: absolute; inset: 0; overflow: hidden; background: #000;
     }
-    video, #preview { width: 100%; height: 100%; object-fit: cover; }
+    video, #preview { width: 100%; height: 100%; object-fit: contain; }
     #preview { position: absolute; inset: 0; }
     .reticle { display: none; }
     .camera-controls { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
@@ -113,6 +113,18 @@
     .scan-badge.god-offer { border-color: var(--amber); color: var(--amber); font-weight: 800; }
     .quick-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
     .quick-actions button { min-height: 48px; }
+    #result { max-height: 53dvh; padding: 16px 18px max(18px, env(safe-area-inset-bottom)); background: #0c141b; }
+    #result:has(details[open]) { max-height: 83dvh; }
+    main:has(#result:not([hidden])) #preview { height: 47dvh; }
+    #result p { margin: 0 0 8px; }
+    #result #summary { font-size: 22px; line-height: 1.2; }
+    #result #estimate { font-size: clamp(20px, 4vw, 28px); line-height: 1.15; }
+    #result #estimate-notice, #result #tip, #result .notice { font-size: 16px; color: #eaf3fa; line-height: 1.4; }
+    .quick-actions { margin-top: 10px; grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr)); }
+    .quick-actions button { padding: 9px; font-size: 16px; line-height: 1.25; border-color: #7692a6; }
+    #save-item-btn { background: var(--green); color: #04150e; }
+    #result-details summary { padding: 12px 0; font-size: 17px; }
+    #result .scan-badges { margin: 0; }
     #items { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
     #items span { padding: 6px 10px; border: 1px solid var(--border); border-radius: 99px; color: var(--text); font-size: 13px; }
     #safety { border-color: var(--red); }
@@ -220,6 +232,10 @@
         <button id="save-item-btn" type="button" hidden>Save to collection</button>
         <button id="retake-btn" class="secondary" type="button" hidden>Retake</button>
       </div>
+      <div class="quick-actions corrections">
+        <button id="add-photo-btn" type="button" hidden>Add another photograph</button>
+        <button id="correct-id-btn" type="button" hidden>Correct identification</button>
+      </div>
       <details id="result-details">
         <summary>Scan details</summary>
         <article class="card">
@@ -267,8 +283,6 @@
           <p id="safety-text"></p>
         </article>
         <button id="analyze-btn" class="secondary" type="button" hidden>Retry analysis</button>
-        <button id="add-photo-btn" type="button" hidden>Add another photograph</button>
-        <button id="correct-id-btn" type="button" hidden>Correct identification</button>
       </details>
     </section>
   </main>

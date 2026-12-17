@@ -351,13 +351,71 @@ test('discovery valuation is deterministic, bounded, and keeps streak and God-ro
   const streak = discoveryValuation(asset, 'capture-two', 4);
   const godOffer = discoveryValuation(asset, '127', 4);
 
-  assert.equal(first.residentLowUsd, 8.8);
+  assert.equal(first.residentLowUsd, null);
   assert.equal(first.residentHighUsd, first.residentLowUsd);
   assert.equal(first.countsTowardThreshold, false);
-  assert.equal(first.estimateSource, 'material_component_rules_v1');
+  assert.equal(first.estimateSource, 'pending');
   assert.equal(streak.streakMultiplier, 1.25);
   assert.equal(streak.residentLowUsd, first.residentLowUsd);
   assert.equal(godOffer.godOffer, true);
   assert.equal(godOffer.residentLowUsd, first.residentLowUsd);
-  assert.equal(discoveryValuation({}, 'unknown').residentLowUsd, 1);
+  assert.equal(discoveryValuation({}, 'unknown').residentLowUsd, null);
+});
+test('laptop reference uses recovery economics, never credits a sample or stale quote', () => {
+  const at = Date.parse('2026-12-17T00:00:00Z');
+  const asset = { acquisitionCategory: 'circuit_board', objectName: 'Laptop motherboard',
+    assemblyState: 'component', evidenceOrigin: 'camera_scene', confidence: 0.9,
+    pricingMaterialId: 'circuit_board', acquisition: { inventoryAllowed: true }, secondaryMaterials: ['Copper', 'CPU'] };
+  const rate = { grade: 'Laptop Motherboards', materialId: 'circuit_board', pricePerLb: 8,
+    sourceType: 'published_reference', publishedOn: '2026-12-16', expiresAt: '2026-12-18T00:00:00Z' };
+  const prior = process.env.VERCEL_ENV;
+  try {
+    process.env.VERCEL_ENV = 'preview';
+    const compare = (item, rates, now = at) => discoveryValuation(item, 'sample', 4, rates, now);
+    const current = compare(asset, [rate]);
+    assert.equal(current.residentLowUsd, 0.85);
+    assert.equal(current.countsTowardThreshold, false);
+    assert.equal(current.exampleUsd, null);
+    const sample = compare(asset, []);
+    assert.equal(sample.residentLowUsd, null);
+    assert.equal(sample.exampleUsd, 0.69);
+    assert.equal(compare(asset, [rate], Date.parse('2026-12-24T00:00:00Z')).exampleUsd, null);
+    assert.equal(compare(asset, [{ ...rate, grade: 'Server motherboard' }]).residentLowUsd, null);
+    assert.equal(compare(asset, [{ ...rate, expiresAt: new Date(at).toISOString() }]).residentLowUsd, null);
+    for (const change of [{ safetyHold: true }, { evidenceOrigin: 'uncertain' }, { confidence: 0.2 }, { objectName: 'Circuit board' }]) {
+      assert.equal(compare({ ...asset, ...change }, [rate]).residentLowUsd, null);
+      assert.equal(compare({ ...asset, ...change }, []).exampleUsd, null);
+    }
+    process.env.VERCEL_ENV = 'production';
+    assert.equal(compare(asset, []).exampleUsd, null);
+  } finally {
+    if (prior === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prior;
+  }
+});
+
+test('preview comparisons never authorize payment or substitute pure metal rates', () => {
+  const { scanComparison } = require('../server/resident-valuation');
+  const asset = { objectName: 'Computer cooling assembly', confidence: 0.9,
+    acquisitionCategory: 'electronics', recoverableObject: true, assemblyState: 'assembly',
+    evidenceOrigin: 'camera_scene', safetyHold: true, handlingStatus: 'conditional' };
+  const range = { typical_low_g: 100, typical_high_g: 200 };
+  const at = Date.parse('2026-12-17');
+  const prior = process.env.VERCEL_ENV;
+  try {
+    process.env.VERCEL_ENV = 'preview';
+    const result = scanComparison(asset, range, [], at);
+    assert.equal(result.lowCents, 4);
+    assert.equal(result.highCents, 8);
+    assert.equal(result.countsTowardThreshold, false);
+    assert.equal(scanComparison(asset, range, [], Date.parse('2026-12-24')).highCents, undefined);
+    assert.equal(scanComparison(asset, { typical_low_g: 10, typical_high_g: 2 }, [], at), null);
+    assert.equal(scanComparison({ ...asset, handlingStatus: 'observed_damage' }, range, [], at), null);
+    assert.equal(scanComparison({ ...asset, evidenceOrigin: 'uncertain' }, range, [], at), null);
+    process.env.VERCEL_ENV = 'production';
+    assert.equal(scanComparison(asset, range, [], at), null);
+  } finally {
+    if (prior === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prior;
+  }
 });
