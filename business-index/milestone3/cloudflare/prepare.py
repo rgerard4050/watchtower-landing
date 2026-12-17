@@ -100,7 +100,7 @@ def prepare(candidate, infrastructure, name, downloads=None, expected_profiles=3
         raise ValueError('The existing Wrangler toolchain is required')
     entries = catalog_files(candidate)
     profiles = sum(relative.parts[0] == 'profiles' for _, relative in entries)
-    if expected_profiles not in (3265, 16512):
+    if expected_profiles not in (25, 3265, 16512):
         raise ValueError('Only independently verified profile cohorts are supported')
     if profiles != expected_profiles:
         raise ValueError(f'Expected {expected_profiles} profiles, found {profiles}')
@@ -109,8 +109,8 @@ def prepare(candidate, infrastructure, name, downloads=None, expected_profiles=3
     overlay = infrastructure / 'business-index-pages-5c52986' / 'indexing-candidate' / 'overlay'
     if expected_profiles == 3265 and not (overlay / 'robots.txt').is_file():
         raise ValueError('Verified directory overlay required')
-    if expected_profiles == 16512 and not (candidate / 'robots.txt').is_file():
-        raise ValueError('National cohort requires its own reviewed robots file')
+    if expected_profiles in (25, 16512) and not (candidate / 'robots.txt').is_file():
+        raise ValueError('Pilot or national cohort requires its own reviewed robots file')
     target = infrastructure / name
     target.mkdir(exist_ok=False)
     manifest = {'profiles': profiles, 'static_assets': len(entries), 'asset_bytes': 0, 'sha256': {}}
@@ -160,7 +160,7 @@ if __name__ == '__main__':
     cli.add_argument('infrastructure', type=Path)
     cli.add_argument('name')
     cli.add_argument('--downloads', type=Path, help='Pinned public cohort for offline profile downloads without intake')
-    cli.add_argument('--expected-profiles', type=int, choices=(3265, 16512), default=3265,
+    cli.add_argument('--expected-profiles', type=int, choices=(25, 3265, 16512), default=3265,
                      help='Explicit opt-in to the reviewed national cohort; default preserves first launch')
     args = cli.parse_args()
     print(json.dumps(prepare(args.candidate, args.infrastructure, args.name, args.downloads, args.expected_profiles)))
