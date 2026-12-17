@@ -20,6 +20,7 @@ import businessIndex from './runtime/bi-api.cjs';
 const canonicalOrigin = 'https://directory.ocalaassetsecurity.com';
 const base = '/business-index';
 const lookup = /^\/api\/v1\/(?:businesses(?:\/search|\/[a-z0-9-]{1,80}(?:\/history)?)|locations|industries|commercial-activity|coverage)$/;
+const profilePath = /^\/business-index\/profiles\/([a-z0-9-]+)\/?$/;
 const assetPath = /^\/business-index(?:\/[a-z0-9._-]+)*\/?$/;
 
 function finish(response, isPublic) {
@@ -102,7 +103,40 @@ function serveAsset(request, url, assets) {
   return assets.fetch(new Request(url, request));
 }
 
-export default {
+export function createWorker({ readProfile, timeoutMs = 1500 } = {}) {
+  async function pilotProfile(request, url, env) {
+    const match = profilePath.exec(url.pathname);
+    if (!match || env.WT_BI_PILOT_ENABLED !== '1' || request.method !== 'GET') return null;
+    const slug = match[1];
+    if (!/^place-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(slug)) return null;
+    const backend = { url: env.WT_BI_SUPABASE_URL ?? '', key: env.WT_BI_SERVER_KEY ?? '' };
+    if (!readProfile && (!backend.url || !backend.key)) return null;
+    const controller = new AbortController();
+    let timer;
+    try {
+      const lookup = readProfile
+        ? Promise.resolve().then(() => readProfile(slug, backend, controller.signal))
+        : businessIndex.supabaseRpc('wt_bi_directory_read',
+            { operation: 'business', parameters: { slug } }, backend);
+      const doc = await Promise.race([
+        lookup,
+        new Promise((_, reject) => { timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error('Pilot profile timeout'));
+        }, timeoutMs); }),
+      ]);
+      if (!doc || typeof doc !== 'object' || Array.isArray(doc) ||
+          typeof doc.id !== 'string' || doc.slug !== slug || doc.id !== slug.slice(6)) return null;
+      // Phase 1 validates the read path but preserves the existing approved static HTML.
+      // Never publish unreviewed RPC fields into a public HTML response.
+      return null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return {
   async fetch(request, env) {
     const url = new URL(request.url);
     const isPublic = url.origin === canonicalOrigin && env.WT_BI_PUBLIC_APPROVED === '1';
@@ -117,6 +151,11 @@ export default {
       return finish(Response.json({ error: 'Read-only pilot: writes disabled' },
         { status: 403, headers: { 'Cache-Control': 'no-store' } }), false);
     }
+    // Only exact, feature-flagged profile paths may perform pilot reads.
+    // All pilot outcomes preserve the approved static asset.
+    if (profilePath.test(url.pathname) && env.WT_BI_PILOT_ENABLED === '1') {
+      await pilotProfile(request, url, env);
+    }
     const response = lookup.test(url.pathname) || [base + '/mcp', base + '/intake'].includes(url.pathname)
       ? await invoke(request, url, env, isPublic)
       : await serveAsset(request, url, env.ASSETS);
@@ -124,4 +163,7 @@ export default {
       && response.ok && assetPath.test(url.pathname) && ![base + '/mcp', base + '/intake'].includes(url.pathname);
     return finish(response, indexable);
   },
-};
+  };
+}
+
+export default createWorker();
