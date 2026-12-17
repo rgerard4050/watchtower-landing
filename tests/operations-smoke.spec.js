@@ -60,6 +60,7 @@ async function installOperatorSandbox(page) {
   await page.route('**/api/marketplace**', (route) => {
     const { action } = route.request().postDataJSON() || {};
     if (action === 'authorize') return route.fulfill({ json: { operator: { id: 'operator-test', email: 'verified@example.test' } } });
+    if (action === 'list' && route.request().url().includes('resource=valuation')) return route.fulfill({json:{items:[]}});
     if (action === 'list') return route.fulfill({ json: { collections: [{ id: 'fixture', item_count: 16, created_at: '2026-11-25T12:00:00Z' }] } });
     if (action === 'detail') return route.fulfill({ json: {
       collectionId: 'fixture', residentId: 'resident-fixture', itemCount: 16,
@@ -87,7 +88,7 @@ test('operator lifecycle surfaces load with isolated runtime configuration', asy
 
 test('Operator Terminal loads a locked review with one auth client and an honest funding state', async ({ page }) => {
   await installOperatorSandbox(page);
-  await page.goto('/terminal.html');
+  await page.goto('/terminal.html?view=queue');
   await expect(page.getByText('verified@example.test')).toBeVisible();
   await page.getByRole('button', { name: 'Review 16 materials' }).click();
   await expect(page.getByText('Estimated Resident offer $41.25')).toBeVisible();
@@ -215,7 +216,7 @@ test('Operator Purchasing shows private catalog history and unavailable source s
       { group: 'Copper', grade: 'Fixture Grade', rawPrice: '4.55/LB' },
     ] } } });
   });
-  await page.goto('/terminal.html');
+  await page.goto('/terminal.html?view=purchasing');
   await page.getByRole('button', { name: 'Purchasing', exact: true }).click();
   await expect(page.getByText('permission pending')).toBeVisible();
   await expect(page.getByText('stale', { exact: true })).toBeVisible();
@@ -283,7 +284,7 @@ test('Purchasing imports inactive supplier candidates with preview invalidation'
     if(body.action === 'record_quote_import') return route.fulfill({json:{recorded:{candidateCount:1}}});
     throw Error('Unexpected action '+body.action);
   });
-  await page.goto('/terminal.html');
+  await page.goto('/terminal.html?view=purchasing');
   await page.getByRole('button',{name:'Purchasing',exact:true}).click();
   await expect(page.getByRole('heading',{name:'CMC Recycling - Apopka, FL'})).toBeVisible();
   await expect(page.getByRole('link',{name:'Open buyer website'})).toHaveAttribute('href','https://www.cmcrecycling.com/locations/orlando');
@@ -396,3 +397,5 @@ test('operator classification is guarded, retries unchanged and preserves origin
   await expect(page.getByText('Verified operator classification',{exact:true})).toBeVisible();
   await expect(page.getByText('Original AI identification retained.')).toBeVisible();
 });
+
+ test('canonical release defaults to valuation and supports direct purchasing',async({page})=>{await installOperatorSandbox(page);await page.route('**/api/marketplace?resource=valuation',async route=>{const {action}=route.request().postDataJSON();return route.fulfill({json:action==='catalog_sources'?{sources:[]}:{items:[]}})});await page.goto('/terminal.html');await expect(page.getByRole('heading',{name:'Saved unvalued assets'})).toBeVisible();await expect(page.getByLabel('Release identifier')).toContainText('WT-CONSOLIDATED-20261202-R2');await page.goto('/terminal.html?view=purchasing');await expect(page.getByRole('heading',{name:'Private purchasing references'})).toBeVisible();});

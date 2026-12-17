@@ -501,7 +501,7 @@
     $('valuation-weight-high-label').hidden = false;
     $('valuation-weight-high').required = true;
     $('valuation-availability').textContent = options.estimateAvailable
-      ? 'Enter a weight range or scale reading to see an estimate.' : 'Valuation pending';
+      ? 'Enter a weight range or scale reading to see an estimate.' : 'No current compatible buyer reference. Save the asset for Operator valuation; a confirmed offer requires a verified buyer quote and measurement.';
   }
 
   function valuationDetails(target, valuation) {

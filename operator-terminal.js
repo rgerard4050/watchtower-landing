@@ -806,7 +806,7 @@
       if (event.target.dataset.view) void show(event.target.dataset.view);
     });
     const view = new URLSearchParams(location.search).get('view');
-    void show(['bounties', 'scanner'].includes(view) ? view : 'queue');
+    void show(['bounties', 'scanner', 'queue', 'valuation', 'purchasing', 'intake', 'nodes', 'dispatch', 'cashier', 'ledger'].includes(view) ? view : 'valuation');
   });
   window.addEventListener('pagehide', closeInspection);
 })();
