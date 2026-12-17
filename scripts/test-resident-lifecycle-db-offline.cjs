@@ -35,6 +35,7 @@ const migrations = [
   '20261202050833_pilot_pickup_require_authorization',
   '20261202061100_resident_asset_lifecycle',
   '20261204090000_pilot_pickup_evidence_angle_uniqueness',
+  '20261211090000_driver_active_load_custody',
 ];
 
 async function main() {
@@ -82,7 +83,7 @@ async function main() {
       await run('supabase/tests/resident_staging_verification_test.sql');
       console.log('PASS: verified staging and publication guard');
       await run('supabase/tests/resident_asset_lifecycle_test.sql');
-      console.log('PASS: asset lifecycle and pickup evidence');
+      console.log('PASS: Active Load, Intake transfer, history, access isolation and nonpayable custody');
       await run('supabase/rollbacks/20261202061100_resident_asset_lifecycle.rollback.sql');
       await run('supabase/tests/resident_asset_lifecycle_rollback_test.sql');
       console.log('PASS: actual lifecycle rollback');

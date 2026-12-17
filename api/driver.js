@@ -63,10 +63,33 @@ async function verifiedPickups(driverId) {
   return { count: pickups.length, estimatedDriverOfferUsd, pickups };
 }
 
+async function activeLoads(driverId) {
+  const loads = await request(`/rest/v1/driver_active_loads?driver_user_id=eq.${encodeURIComponent(driverId)}`
+    + '&status=in.(ACTIVE,INTAKE_RECEIVED)&select=id,job_id,scan_id,collection_id,status,started_at,'
+    + 'intake_id,received_at,destination&order=started_at.desc&limit=20');
+  if (!Array.isArray(loads)) throw new Error('Active Load service returned an invalid response.');
+  if (!loads.length) return { count: 0, loads: [] };
+  const ids = loads.map((load) => load.id).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (ids.length !== loads.length) throw new Error('Active Load service returned an invalid relation ID.');
+  const items = await request(`/rest/v1/driver_active_load_items?active_load_id=in.(${ids.map(encodeURIComponent).join(',')})`
+    + '&select=id,active_load_id,collection_item_id,material_snapshot,verification_report&order=created_at.asc');
+  if (!Array.isArray(items)) throw new Error('Active Load item service returned an invalid response.');
+  const byLoad = new Map(loads.map((load) => [load.id, []]));
+  for (const item of items) {
+    if (byLoad.has(item.active_load_id)) byLoad.get(item.active_load_id).push(item);
+  }
+  const result = loads.filter((load) => byLoad.has(load.id)).map((load) => ({
+    ...load,
+    items: byLoad.get(load.id),
+  }));
+  return { count: result.filter((load) => load.status === 'ACTIVE').length, loads: result };
+}
+
 async function mapPayload(user) {
-  const [jobs, pickups] = await Promise.all([
+  const [jobs, pickups, loads] = await Promise.all([
     request('/rest/v1/jobs?status=eq.PENDING&source_type=eq.bounty&select=id,scan_id,status&order=created_at.asc'),
     verifiedPickups(user.id),
+    activeLoads(user.id),
   ]);
   const allowed = [];
   for (const job of jobs) if (await activePilot(job.scan_id, user.id)) allowed.push(job);
@@ -84,7 +107,7 @@ async function mapPayload(user) {
       longitude: Number(scan.pickup_lng),
       residentEvidencePreviewUrl: await signedPreview(scan.pickup_photo_url),
     })));
-  return { bounties, verifiedPickups: pickups };
+  return { bounties, verifiedPickups: pickups, activeLoads: loads };
 }
 
 async function uploadEvidence(path, bytes) {
@@ -165,7 +188,7 @@ async function verify(req, res, user) {
   if(!report.visuallyMatched) return invalid('Each staged asset must be matched.');
   const pairs=checkVisualDistinctness({captures,referenceBytes});
   for(const f of captures) await uploadEvidence(f.objectPath,f.bytes);
-  // Verified pickup is not proof of a later custody transfer into an Active Load.
+  // The database creates an Active Load only when this atomic transition binds every item to Driver evidence.
   const result=await request('/rest/v1/rpc/job_verify_pickup_multi',{method:'POST',body:JSON.stringify({p_job_id:jobId,p_driver_user_id:user.id,p_ai_verification:{verified:true,visually_distinct:true,pairs,report,collectionId:collection.id,stagingHash},p_captures:captures.map(f=>({capture_id:f.captureId,object_path:f.objectPath,sha256_hex:f.hash,capture_angle:f.captureAngle,latitude:f.latitude,longitude:f.longitude,gps_accuracy_m:f.gpsAccuracyM,captured_at:new Date().toISOString()}))})});
   return res.status(200).json({job:result,verifiedPickups:await verifiedPickups(user.id)});
 }

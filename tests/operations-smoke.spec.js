@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 
 const operationsSurfaces = [
@@ -80,6 +81,27 @@ async function installOperatorSandbox(page) {
     if (action === 'authorize') return route.fulfill({ json: { operator: { id: 'operator-test', email: 'verified@example.test' } } });
     if (action === 'list') return route.fulfill({ json: { collections: [{ id: 'fixture', item_count: 16, created_at: '2026-11-25T12:00:00Z' }] } });
     if (action === 'bounties') return route.fulfill({ json: { jobs: [{ id: 21, status: 'PENDING', created_at: '2026-12-01T00:00:00Z' }] } });
+    if (action === 'active_loads') return route.fulfill({ json: { loads: [{
+      id: '00000000-0000-4000-8000-000000000031',
+      job_id: 17,
+      scan_id: 'scan-17',
+      collection_id: 'collection-17',
+      driver_user_id: 'driver-17',
+      status: 'ACTIVE',
+      staging_verification_id: 'stage-17',
+      started_at: '2026-12-01T12:00:00Z',
+      items: [{
+        collection_item_id: 'item-17',
+        material_snapshot: { summary: 'Copper pipe', materials: ['copper'] },
+      }],
+      events: [{
+        event_type: 'DRIVER_CUSTODY_CONFIRMED',
+        actor_role: 'driver',
+        actor_user_id: 'driver-17',
+        created_at: '2026-12-01T12:01:00Z',
+      }],
+      intakeMaterials: [],
+    }] } });
     if (action === 'detail') return route.fulfill({ json: {
       collectionId: 'fixture', residentId: 'resident-fixture', itemCount: 16,
       estimate: { resident_offer_usd: 41.25 }, fundingStatus: 'Not verified', items: [], events: [],
@@ -88,7 +110,7 @@ async function installOperatorSandbox(page) {
   });
 }
 
-test('Command Center uses canonical job counts and events without treating pickups as Active Loads', async ({ page }) => {
+test('Command Center reads canonical pickup events and counts persisted Active Loads separately', async ({ page }) => {
   await installOperatorSandbox(page);
   await page.addInitScript(() => {
     window.operatorFixtures = {
@@ -97,18 +119,25 @@ test('Command Center uses canonical job counts and events without treating picku
         { id: 12, status: 'PENDING' },
       ],
       job_events: [{ id: 5, job_id: 11, event_type: 'PICKUP_VERIFIED', created_at: '2026-12-01T12:00:00Z' }],
+      driver_active_loads: [
+        { id: 'load-1', status: 'ACTIVE' },
+        { id: 'load-2', status: 'INTAKE_RECEIVED' },
+      ],
     };
   });
   await page.goto('/operations/command.html');
 
   await expect(page.locator('#statJobs')).toHaveText('2');
   await expect(page.locator('#statVerifiedPickups')).toHaveText('1');
-  await expect(page.locator('#statActiveLoads')).toHaveText('Unavailable');
-  await expect(page.locator('#statActiveLoadsSub')).toContainText('verified pickup is separate');
+  await expect(page.locator('#statActiveLoads')).toHaveText('1');
+  await expect(page.locator('#statActiveLoadsSub')).toContainText('public.driver_active_loads');
   await expect(page.locator('#activityFeed')).toContainText('Job #11 · PICKUP VERIFIED');
   expect(await page.evaluate(() => window.operatorQueries.some((query) => query.table === 'job_events'))).toBe(true);
   expect(await page.evaluate(() => window.operatorQueries.some((query) =>
     query.table === 'jobs' && query.filters.some(([column, value]) => column === 'status' && value === 'PICKUP_VERIFIED')))).toBe(true);
+  expect(await page.evaluate(() => window.operatorQueries.some((query) =>
+    query.table === 'driver_active_loads'
+    && query.filters.some(([column, value]) => column === 'status' && value === 'ACTIVE')))).toBe(true);
 });
 
 test('Jobs page reads and filters canonical jobs including PICKUP_VERIFIED', async ({ page }) => {
@@ -123,7 +152,7 @@ test('Jobs page reads and filters canonical jobs including PICKUP_VERIFIED', asy
   });
   await page.goto('/operations/jobs.html');
   await expect(page.locator('#jobsTable')).toContainText('#11');
-  await expect(page.locator('#jobsTable')).toContainText('later custody not recorded');
+  await expect(page.locator('#jobsTable')).toContainText('check Active Loads separately');
   await page.locator('#statusFilter').selectOption('PICKUP_VERIFIED');
   await expect(page.locator('#jobsTable tr')).toHaveCount(1);
   expect(await page.evaluate(() => window.operatorQueries.some((query) => query.table === 'jobs'))).toBe(true);
@@ -147,6 +176,68 @@ test('Operator Bounties tab uses filtered canonical bounty jobs', async ({ page 
   await expect(page.getByText('Bounty job #21')).toBeVisible();
   await page.getByRole('button', { name: 'Open job evidence' }).click();
   expect(actions).toEqual(['bounties', 'job_evidence']);
+});
+
+test('Operator Terminal renders Active Load material and driver custody from the authoritative recovery endpoint', async ({ page }) => {
+  await installOperatorSandbox(page);
+  const actions = [];
+  let received = false;
+  await page.route('**/api/marketplace?resource=recovery', async (route) => {
+    const body = route.request().postDataJSON() || {};
+    if (body.action === 'authorize') return route.fallback();
+    actions.push(body.action);
+    if (body.action === 'active_loads') return route.fulfill({ json: { loads: [{
+      id: '00000000-0000-4000-8000-000000000031',
+      job_id: 17,
+      scan_id: 'scan-17',
+      collection_id: 'collection-17',
+      driver_user_id: 'driver-17',
+      status: received ? 'INTAKE_RECEIVED' : 'ACTIVE',
+      staging_verification_id: 'stage-17',
+      started_at: '2026-12-01T12:00:00Z',
+      ...(received ? {
+        received_by: 'operator-test', destination: 'Ocala receiving bay',
+        net_lb: 90, receipt_reference: 'ticket-17', intake_id: 'intake-17',
+      } : {}),
+      items: [{
+        collection_item_id: 'item-17',
+        material_snapshot: { summary: 'Copper pipe', materials: ['copper'] },
+      }],
+      events: [{
+        event_type: 'DRIVER_CUSTODY_CONFIRMED',
+        actor_role: 'driver',
+        actor_user_id: 'driver-17',
+        created_at: '2026-12-01T12:01:00Z',
+      }],
+      intakeMaterials: received ? [{ passport_id: 41 }] : [],
+    }] } });
+    if (body.action === 'receive_active_load') {
+      received = true;
+      assert.equal(body.activeLoadId, '00000000-0000-4000-8000-000000000031');
+      assert.equal(body.destination, 'Ocala receiving bay');
+      assert.equal(body.receiptReference, 'ticket-17');
+      assert.equal(body.grossLb, 100);
+      assert.equal(body.tareLb, 10);
+      assert.match(body.idempotencyKey, /^[0-9a-f-]{36}$/i);
+      return route.fulfill({ json: { receipt: { status: 'INTAKE_RECEIVED', net_lb: 90 } } });
+    }
+    return route.fallback();
+  });
+  await page.goto('/terminal.html?view=active-loads');
+  await expect(page.getByRole('heading', { name: 'Authoritative Active Loads and Intake receipts' })).toBeVisible();
+  await expect(page.getByText(/^Driver driver-17/).first()).toBeVisible();
+  await expect(page.getByText(/Copper pipe — copper/)).toBeVisible();
+  await expect(page.getByText(/DRIVER CUSTODY CONFIRMED/)).toBeVisible();
+  await expect(page.getByText(/PICKUP_VERIFIED alone is not an Active Load/)).toBeVisible();
+  await page.locator('summary').filter({ hasText: 'Record Intake receipt' }).click();
+  await page.getByLabel('Receiving destination').fill('Ocala receiving bay');
+  await page.getByLabel('Operator-reported receipt reference').fill('ticket-17');
+  await page.getByLabel('Gross weight (lb)').fill('100');
+  await page.getByLabel('Tare weight (lb)').fill('10');
+  await page.getByRole('button', { name: 'Record Intake receipt' }).click();
+  await expect(page.getByText(/Received by operator-test at Ocala receiving bay/)).toBeVisible();
+  await expect(page.getByText('Intake intake-17 · Passport 41')).toBeVisible();
+  expect(actions).toEqual(['active_loads', 'receive_active_load', 'active_loads']);
 });
 
 test('operator lifecycle surfaces load with isolated runtime configuration', async ({ page }) => {

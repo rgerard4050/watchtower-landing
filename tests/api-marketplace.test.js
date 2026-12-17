@@ -164,6 +164,94 @@ test('Operator job evidence recovers the UUID-linked Intake and existing Passpor
   assert.ok(calls.some(({ url }) => url.includes(`/rest/v1/intakes?id=eq.${intakeId}`)));
 });
 
+test('Operator Active Loads reads persisted driver custody items and transfer events', async (t) => {
+  marketplaceFixture(t);
+  const loadId = '00000000-0000-4000-8000-000000000031';
+  const itemId = '00000000-0000-4000-8000-000000000032';
+  const calls = [];
+  global.fetch = async (url, options = {}) => {
+    const value = String(url);
+    calls.push({ url: value, options });
+    if (value.endsWith('/auth/v1/user')) {
+      return response(200, { id: options.headers.Authorization === 'Bearer operator-token' ? 'operator-1' : 'driver-1' });
+    }
+    if (value.includes('/rest/v1/operators?')) {
+      return response(200, value.includes('id=eq.operator-1') ? [{ id: 'operator-1' }] : []);
+    }
+    if (value.includes('/rest/v1/driver_active_loads?')) return response(200, [{
+      id: loadId, job_id: 17, scan_id: 'scan-1', collection_id: 'collection-1',
+      driver_user_id: 'driver-1', status: 'ACTIVE', staging_verification_id: 'stage-1',
+      started_at: '2026-08-09T12:00:00Z',
+    }]);
+    if (value.includes('/rest/v1/driver_active_load_items?')) return response(200, [{
+      id: itemId, active_load_id: loadId, collection_item_id: 'collection-item-1',
+      material_snapshot: { summary: 'Copper pipe', materials: ['copper'] },
+      verification_report: { outcome: 'matched' },
+    }]);
+    if (value.includes('/rest/v1/active_load_events?')) return response(200, [{
+      id: 'event-1', active_load_id: loadId, event_type: 'DRIVER_CUSTODY_CONFIRMED',
+      actor_role: 'driver', metadata: { itemCount: 1 },
+    }]);
+    if (value.includes('/rest/v1/intake_materials?')) return response(200, []);
+    if (value.endsWith('/rest/v1/rpc/receive_driver_active_load')) {
+      return response(200, {
+        active_load_id: loadId, status: 'INTAKE_RECEIVED',
+        intake_id: 'intake-1', passport_id: 41, net_lb: 90,
+      });
+    }
+    throw new Error(`Unexpected Active Load request: ${value}`);
+  };
+
+  const denied = await invoke({
+    resource: 'recovery',
+    headers: { authorization: 'Bearer driver-token' },
+    body: { action: 'active_loads' },
+  });
+  assert.equal(denied.statusCode, 403);
+  assert.equal(calls.some(({ url }) => url.includes('/rest/v1/driver_active_loads?')), false);
+
+  const allowed = await invoke({
+    resource: 'recovery',
+    headers: { authorization: 'Bearer operator-token' },
+    body: { action: 'active_loads' },
+  });
+  assert.equal(allowed.statusCode, 200);
+  assert.equal(allowed.body.loads[0].items[0].collection_item_id, 'collection-item-1');
+  assert.equal(allowed.body.loads[0].events[0].event_type, 'DRIVER_CUSTODY_CONFIRMED');
+  assert.ok(calls.some(({ url }) => url.includes('/rest/v1/intake_materials?')));
+
+  const invalid = await invoke({
+    resource: 'recovery',
+    headers: { authorization: 'Bearer operator-token' },
+    body: {
+      action: 'receive_active_load', activeLoadId: loadId,
+      destination: 'Ocala receiving bay', receiptReference: 'ticket-17',
+      grossLb: 10, tareLb: 10, idempotencyKey: '00000000-0000-4000-8000-000000000033',
+    },
+  });
+  assert.equal(invalid.statusCode, 422);
+  assert.equal(calls.some(({ url }) => url.endsWith('/rest/v1/rpc/receive_driver_active_load')), false);
+
+  const received = await invoke({
+    resource: 'recovery',
+    headers: { authorization: 'Bearer operator-token' },
+    body: {
+      action: 'receive_active_load', activeLoadId: loadId,
+      destination: 'Ocala receiving bay', receiptReference: 'ticket-17',
+      grossLb: 100, tareLb: 10, idempotencyKey: '00000000-0000-4000-8000-000000000033',
+    },
+  });
+  assert.equal(received.statusCode, 200);
+  assert.equal(received.body.receipt.status, 'INTAKE_RECEIVED');
+  const rpc = calls.find(({ url }) => url.endsWith('/rest/v1/rpc/receive_driver_active_load'));
+  assert.deepEqual(JSON.parse(rpc.options.body), {
+    p_active_load_id: loadId, p_operator_user_id: 'operator-1',
+    p_gross_lb: 100, p_tare_lb: 10,
+    p_destination: 'Ocala receiving bay', p_receipt_reference: 'ticket-17',
+    p_idempotency_key: '00000000-0000-4000-8000-000000000033',
+  });
+});
+
 test('Operator job evidence returns every verified Driver angle and the persisted comparison', async (t) => {
   marketplaceFixture(t);
   const scanId = '00000000-0000-4000-8000-000000000021';

@@ -14,7 +14,7 @@
     flag_safety: 'Flag safety concern',
   };
   const unavailable = {
-    intake: 'Intake is unavailable in this release. Verified intake and processing are downstream of Active Load.',
+    intake: 'Manual Intake editing is unavailable. Authoritative receipts created from verified Active Loads are visible in Active Loads.',
     nodes: 'No verified node operations source is connected to this terminal.',
     dispatch: 'Manifest, dispatch run, and stop data are unavailable in staging.',
     cashier: 'Money movement is disabled. Verified settlement has not been enabled.',
@@ -776,8 +776,10 @@
       }
       const isValuation = view === 'valuation';
       const isBounties = view === 'bounties';
+      const isActiveLoads = view === 'active-loads';
       const data = isValuation ? await request('list', {}, 'valuation')
-        : await request(view === 'queue' ? 'list' : isBounties ? 'bounties' : 'jobs');
+        : await request(view === 'queue' ? 'list' : isBounties ? 'bounties'
+          : isActiveLoads ? 'active_loads' : 'jobs');
       if (active !== revision) return;
       if (isValuation) {
         status.textContent = data.items.length ? '' : 'No unvalued assets in editable collections.';
@@ -786,6 +788,78 @@
           const row = label(panel, 'article', '');
           const button = label(row, 'button', item.summary);
           button.addEventListener('click', () => void showValuation(item.id));
+        }
+        return;
+      }
+      if (isActiveLoads) {
+        status.textContent = data.loads.length ? '' : 'No authoritative Active Load custody records.';
+        label(panel, 'h2', 'Authoritative Active Loads and Intake receipts');
+        label(panel, 'p', 'Loaded materials and custody status come from persisted load, item, and event records. PICKUP_VERIFIED alone is not an Active Load.');
+        for (const load of data.loads) {
+          const row = label(panel, 'article', '');
+          label(row, 'h3', `Load ${load.id}`);
+          label(row, 'p', `Status: ${load.status} · Job #${load.job_id} · Scan ${load.scan_id}`);
+          label(row, 'p', `Driver ${load.driver_user_id} · started ${new Date(load.started_at).toLocaleString()}`);
+          label(row, 'p', `Verified collection ${load.collection_id} · staging verification ${load.staging_verification_id}`);
+          if (load.status === 'INTAKE_RECEIVED') {
+            label(row, 'p', `Received by ${load.received_by} at ${load.destination} · ${load.net_lb} lb net`);
+            label(row, 'p', `Operator-reported receipt reference: ${load.receipt_reference}`);
+            label(row, 'p', `Intake ${load.intake_id} · Passport ${load.intakeMaterials[0]?.passport_id ?? 'unavailable'}`);
+          }
+          const materials = label(row, 'ul', '');
+          for (const item of load.items) {
+            const snapshot = item.material_snapshot || {};
+            const names = Array.isArray(snapshot.materials) ? snapshot.materials.join(', ') : 'Recorded materials unavailable';
+            label(materials, 'li', `${snapshot.summary || 'Recorded material'} — ${names} · source item ${item.collection_item_id}`);
+          }
+          const events = label(row, 'ol', '');
+          for (const event of load.events) {
+            label(events, 'li', `${event.event_type.replaceAll('_', ' ')} · ${event.actor_role} ${event.actor_user_id} · ${new Date(event.created_at).toLocaleString()}`);
+          }
+          if (load.status === 'ACTIVE') {
+            const details = label(row, 'details', '');
+            label(details, 'summary', 'Record Intake receipt');
+            label(details, 'p', 'Only record receipt after the listed materials are physically presented. Weights and receipt reference are Operator-reported; this form does not verify a scale or external ticket.');
+            const form = label(details, 'form', '');
+            const field = (caption, type, maxLength) => {
+              const container = label(form, 'label', caption);
+              const input = document.createElement('input');
+              input.type = type;
+              input.required = true;
+              if (maxLength) input.maxLength = maxLength;
+              if (type === 'number') {
+                input.min = '0';
+                input.step = '0.001';
+              }
+              container.append(input);
+              return input;
+            };
+            const destination = field('Receiving destination', 'text', 200);
+            const receiptReference = field('Operator-reported receipt reference', 'text', 200);
+            const gross = field('Gross weight (lb)', 'number');
+            const tare = field('Tare weight (lb)', 'number');
+            const submit = label(form, 'button', 'Record Intake receipt');
+            submit.type = 'submit';
+            const idempotencyKey = crypto.randomUUID();
+            form.addEventListener('submit', async (event) => {
+              event.preventDefault();
+              submit.disabled = true;
+              try {
+                await request('receive_active_load', {
+                  activeLoadId: load.id,
+                  destination: destination.value,
+                  receiptReference: receiptReference.value,
+                  grossLb: Number(gross.value),
+                  tareLb: Number(tare.value),
+                  idempotencyKey,
+                });
+                if (active === revision) void show('active-loads');
+              } catch (error) {
+                if (active === revision) status.textContent = error.message;
+                submit.disabled = false;
+              }
+            });
+          }
         }
         return;
       }
@@ -895,7 +969,7 @@
       if (event.target.dataset.view) void show(event.target.dataset.view);
     });
     const view = new URLSearchParams(location.search).get('view');
-    void show(['bounties', 'scanner'].includes(view) ? view : 'queue');
+    void show(['bounties', 'scanner', 'active-loads'].includes(view) ? view : 'queue');
   });
   window.addEventListener('pagehide', closeInspection);
 })();

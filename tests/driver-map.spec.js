@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-test('verified Driver sees persisted bounties and distinguishes verified pickups from custody transfer', async ({ page }) => {
+test('verified Driver sees persisted bounties, verified pickups, and authoritative Active Load contents', async ({ page }) => {
   await page.addInitScript(() => {
     window.__supabaseCreateClientCalls = 0;
     const query = (table) => {
@@ -47,6 +47,10 @@ test('verified Driver sees persisted bounties and distinguishes verified pickups
       latitude: 29.1872, longitude: -82.1401, residentEvidencePreviewUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
     }],
     verifiedPickups: { count: 2 },
+    activeLoads: { count: 1, loads: [{
+      status: 'ACTIVE',
+      items: [{ material_snapshot: { summary: 'Copper pipe', materials: ['copper'] } }],
+    }] },
   } }));
 
   await page.goto('/job.html');
@@ -59,8 +63,10 @@ test('verified Driver sees persisted bounties and distinguishes verified pickups
   await expect(page.locator('#jobView')).toContainText('cannot add to your Resident bucket or create a personal bounty');
   await expect(page.locator('#jobView')).not.toContainText('Analyze Resident materials');
   await expect(page.locator('#verifiedPickupsText')).toContainText('2 verified pickups');
-  await expect(page.locator('#verifiedPickupsText')).toContainText('subsequent custody transfer not recorded');
-  await expect(page.locator('#activeLoad')).toHaveCount(0);
+  await expect(page.locator('#verifiedPickupsText')).toContainText('pickup evidence is distinct from Active Load custody');
+  await expect(page.locator('#activeLoads')).toBeVisible();
+  await expect(page.locator('#activeLoadsText')).toContainText('Driver custody');
+  await expect(page.locator('#activeLoadsText')).toContainText('Copper pipe (copper)');
   await expect(page.getByLabel('Available bounty marker')).toBeVisible();
   await page.getByLabel('Available bounty marker').click();
   await expect(page.locator('#targetSheet')).toContainText('Copper, Aluminum');

@@ -17,6 +17,17 @@
     }
   }
 
+  async function readActiveLoadCount() {
+    try {
+      const { count, error } = await window.watchtowerAuth.from('driver_active_loads')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'ACTIVE');
+      return { count, error };
+    } catch (error) {
+      return { error };
+    }
+  }
+
   async function readActivity() {
     try {
       const { data, error } = await window.watchtowerAuth.from('job_events')
@@ -53,17 +64,20 @@
   }
 
   async function refresh() {
-    const [total, pickups, activity] = await Promise.all([
+    const [total, pickups, loads, activity] = await Promise.all([
       readCount(),
       readCount('PICKUP_VERIFIED'),
+      readActiveLoadCount(),
       readActivity(),
     ]);
     set('statJobs', total.error || !Number.isSafeInteger(total.count) ? 'Unavailable' : String(total.count));
     set('statJobsSub', total.error ? `Canonical jobs unavailable: ${total.error.message}` : 'Authoritative rows in public.jobs');
     set('statVerifiedPickups', pickups.error || !Number.isSafeInteger(pickups.count) ? 'Unavailable' : String(pickups.count));
     set('statVerifiedPickupsSub', pickups.error ? `Verified pickup count unavailable: ${pickups.error.message}` : 'Canonical jobs with status PICKUP_VERIFIED');
-    set('statActiveLoads', 'Unavailable');
-    set('statActiveLoadsSub', 'No authoritative Active Load custody relation; verified pickup is separate.');
+    set('statActiveLoads', loads.error || !Number.isSafeInteger(loads.count) ? 'Unavailable' : String(loads.count));
+    set('statActiveLoadsSub', loads.error
+      ? `Authoritative Active Load relation unavailable: ${loads.error.message}`
+      : 'Active custody rows in public.driver_active_loads');
     set('statValue', 'Unavailable');
     set('statValueSub', 'No supported network valuation aggregate is connected.');
     set('statToday', 'Unavailable');
@@ -71,7 +85,7 @@
     set('statDispatch', 'Unavailable');
     set('statDispatchSub', 'Dispatch data is not configured in this release.');
     const activityReady = renderActivity(activity);
-    set('dbStatus', total.error || pickups.error ? 'Canonical jobs unavailable'
+    set('dbStatus', total.error || pickups.error || loads.error ? 'Canonical recovery data unavailable'
       : activityReady ? 'Canonical jobs connected' : 'Jobs connected · activity unavailable');
     set('clock', new Date().toLocaleString());
     set('lastRefresh', 'Checked at ' + new Date().toLocaleTimeString());

@@ -1,6 +1,6 @@
 # Watchtower integration release candidate
 
-Date: 2026-12-10
+Date: 2026-12-11
 Worktree: `C:\Users\rdg83\.codex\worktrees\watchtower-commodity-intel-review`
 Branch: `codex/watchtower-commodity-intel-review`
 Frozen Recovery base: `80e9dd0645b689bb787dafa7a8c35f75bec2c422`
@@ -8,9 +8,9 @@ Manifest: `docs/recovery/INTEGRATION_RELEASE_MANIFEST.json`
 
 ## Candidate boundary
 
-This candidate preserves the frozen Recovery/Slice 1 projection and adds the integration changes currently present in the worktree. It makes no production deployment, staging SQL mutation, provider call, scraping run, payment, paid inference or schedule activation.
+This candidate preserves the frozen Recovery/Slice 1 projection and adds the integration changes recorded in the Git-blob release manifest. It makes no production deployment, hosted SQL mutation, provider call, scraping run, payment, paid inference or schedule activation.
 
-The frozen candidate stops at `PICKUP_VERIFIED`. `PICKUP_VERIFIED` is independent multi-angle pickup evidence, not an Active Load. A later custody authority must create Intake and Passport/custody facts before any Active Load, yard receiving or settlement claim.
+The original frozen candidate stops at `PICKUP_VERIFIED`. This incremental candidate adds a persisted Active Load from verified pickup through `INTAKE_RECEIVED`; it does not activate yard receiving, marketplace operations, payouts or settlement.
 
 ## Regression totals
 
@@ -67,7 +67,7 @@ The supplemental work explicitly denies paid execution and reuses existing authe
 
 ## Integration additions
 
-The current worktree changes extend the frozen surface through operator recovery, UUID evidence lineage, pricing imports, evidence comparison, Cloudflare preparation, and resident lifecycle projection. The exact changed-file inventory is generated from `git status --porcelain=v1` and recorded by SHA256 in `INTEGRATION_RELEASE_MANIFEST.json`.
+The candidate changes extend the frozen surface through operator recovery, UUID evidence lineage, pricing imports, evidence comparison, Cloudflare preparation, resident lifecycle projection and explicit Active Load custody. The exact changed-file inventory is generated from the frozen Git base and recorded as SHA-256 hashes of staged Git blob bytes in `INTEGRATION_RELEASE_MANIFEST.json`.
 
 ## Authorization and data boundaries
 
@@ -81,15 +81,17 @@ The current worktree changes extend the frozen surface through operator recovery
 - Signed evidence URLs: previews use short-lived signed URLs in the 300-second range; no evidence is made public.
 - Nonpayable guard: payment routes, payouts, checkout and settlement routes return 403 or remain disabled. Pilot settlement is `payment_mode=nonpayable`, `payable=false`, `actual_funds_transferred_usd=0`.
 
-## Active Load custody decision
+## Active Load custody implementation
 
-Existing authority is sufficient to establish `PICKUP_VERIFIED`, but not an Active Load:
+The additive `20261211090000_driver_active_load_custody.sql` migration establishes the missing custody relation:
 
-1. `PICKUP_VERIFIED` requires the designated Driver, two independent wide/detail captures, hash/path/angle validation and a matching staged collection.
-2. `PICKUP_VERIFIED` does not create or imply Intake, Passport, manifest or settlement.
-3. The separate service-role `complete_pilot_job_custody` function requires `PICKUP_VERIFIED`, pilot authorization and designated Driver match, then may create Intake/Passport and a nonpayable audit settlement.
-4. This integration still does not invoke that service-role function in local or hosted acceptance.
-5. Active Load remains unresolved until a separately authorized custody transfer record, measured custody facts and authoritative handoff contract exist.
+1. Successful service-only pickup verification atomically binds an Active Load to the assigned Driver, job, scan, locked collection, staging verification and item-wise pickup comparison.
+2. Each load item links to the original collection item and immutable material snapshot; per-item pickup evidence IDs and the verified comparison are retained.
+3. Drivers can read only their own load; authenticated users cannot write load, item, evidence, event or Intake-material rows. Operator views are bearer-authenticated and Operator-gated.
+4. `receive_driver_active_load` transfers the exact item rows into `intake_materials`, links the Intake and existing Passport, records operator/destination/receipt reference/weights in an append-only event, and is idempotent by key.
+5. The old direct `complete_pilot_job_custody` service RPC is revoked. The replacement transition retains `payment_mode=nonpayable`, `payable=false`, zero allocations and zero actual funds transferred.
+6. Job status, Intake, Passport or UI labels are not used to infer Active Load membership; the relation and item rows are authoritative.
+7. Local PGlite verifies verified pickup → Active Load → Intake receipt, duplicate replay, Driver isolation, material history and nonpayable constraints. No hosted migration or physical hosted custody operation has been run.
 
 ## Business Index Batch 03
 
@@ -100,31 +102,27 @@ Preserve Batch 03 as an unresolved recovery item. Do not recreate missing rows, 
 - Buyer source permissions for Boardsort and CMC, Rockaway and other publishers.
 - Host account entitlement and exact public Worker/Access routing.
 - A hosted provider synthetic and physical acceptance run.
-- A separate authoritative Active Load custody contract and migration.
+- Hosted execution and compatibility verification of the Active Load custody migration; no hosted SQL was run.
+- A physical receiving/scale acceptance; operator-entered receipt details are explicitly not independently verified.
 - Missing upstream Morrow, EVE and Business Index data/ownership details.
-- Staging SQL activation and hosted Preview deployment remain separately authorized.
+- Staging SQL activation and any hosted Worker deployment remain separately authorized.
 
-## Consolidated release authorization request
-
-Approve only the following local integration candidate, with no production or hosted mutation:
+## Incremental custody checkpoint boundary
 
 ```text
-Approve the release-preparation candidate on codex/watchtower-commodity-intel-review:
-- preserve the frozen 80e9dd0 Recovery candidate and approved supplemental files;
-- retain the PICKUP_VERIFIED-only custody boundary;
-- prepare, but do not deploy, the protected Cloudflare Worker workspace;
-- allow only local Miniflare and synthetic hosted-acceptance planning.
-
-No release authorization is requested for:
+Preserve original checkpoint 5ff3186ee957795a2bd6e022cf3b489db3339e27.
+Commit the Active Load/Intake custody implementation separately after local tests.
+Keep Business Index, Commercial Services, Morrow and EVE unchanged.
+No release authorization is granted for:
 - live Supabase schema or data mutation;
 - production or Preview deployment;
 - buyer or publisher scraping;
 - paid inference or AI execution;
 - payment, checkout, payout or settlement;
-- Git commit, branch push or merge;
+- branch push or merge;
 - schedule activation;
 - recreation of Business Index Batch 03;
-- an Active Load, yard, receiving or downstream settlement slice.
+- yard receiving, marketplace operations or downstream settlement.
 ```
 
 ## Reproduction

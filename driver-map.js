@@ -102,7 +102,27 @@
       box.style.display = 'none';
       return;
     }
-    document.getElementById('verifiedPickupsText').textContent = `${pickups.count} verified ${pickups.count === 1 ? 'pickup' : 'pickups'} · subsequent custody transfer not recorded`;
+    document.getElementById('verifiedPickupsText').textContent = `${pickups.count} verified ${pickups.count === 1 ? 'pickup' : 'pickups'} · pickup evidence is distinct from Active Load custody`;
+    box.style.display = 'block';
+  }
+
+  function renderActiveLoads(payload) {
+    const box = document.getElementById('activeLoads');
+    const text = document.getElementById('activeLoadsText');
+    const loads = Array.isArray(payload?.loads) ? payload.loads : [];
+    if (!loads.length) {
+      box.style.display = 'none';
+      text.textContent = '';
+      return;
+    }
+    text.textContent = loads.map((load) => {
+      const contents = (load.items || []).map((item) => {
+        const materials = Array.isArray(item.material_snapshot?.materials)
+          ? item.material_snapshot.materials.join(', ') : 'materials unavailable';
+        return `${item.material_snapshot?.summary || 'Recorded material'} (${materials})`;
+      }).join('; ');
+      return `${load.status === 'ACTIVE' ? 'Driver custody' : 'Received at Intake'} · ${contents || 'no linked material items'}`;
+    }).join(' | ');
     box.style.display = 'block';
   }
 
@@ -138,6 +158,7 @@
     const [payload, position] = await Promise.all([driverApi('map'), getPosition(false)]);
     if (revision !== jobRevision || !accessToken) return;
     renderVerifiedPickups(payload.verifiedPickups);
+    renderActiveLoads(payload.activeLoads);
     (payload.bounties || []).forEach((bounty) => {
       bounty.distanceMiles = position
         ? distanceMiles(position.coords.latitude, position.coords.longitude, bounty.latitude, bounty.longitude)
@@ -227,7 +248,7 @@
       if(revision!==jobRevision)return;
       if(result.job?.job_status!=='PICKUP_VERIFIED')throw new Error('Pickup verification not confirmed.');
       pickupSubmission=null;pickupFrames=[];stopCamera();renderVerifiedPickups(result.verifiedPickups);
-      history.replaceState(null,'',location.pathname);showToast('Pickup verified. Further custody is not recorded here.');await showMap();
+      history.replaceState(null,'',location.pathname);showToast('Pickup verified and recorded in your Active Load.');await showMap();
     } catch(error) {
       if(revision!==jobRevision)return;
       showToast(error.message,true);

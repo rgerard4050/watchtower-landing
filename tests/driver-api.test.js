@@ -61,7 +61,7 @@ test('Driver map rejects a missing session', async (context) => {
   assert.equal(res.body.error.code, 'unauthorized');
 });
 
-test('Driver map keeps verified pickups separate from active loads', async (context) => {
+test('Driver map keeps pickup evidence separate and reads only the authenticated driver Active Load', async (context) => {
   const calls = [];
   driverFixture(context, { SUPABASE_SECRET_KEY: 'sb_secret_test-only' });
   global.fetch = async (url, options = {}) => {
@@ -71,6 +71,17 @@ test('Driver map keeps verified pickups separate from active loads', async (cont
     if (value.includes('/jobs?status=eq.PENDING')) return response(200, [{ id: 9, scan_id: 'scan-open', status: 'PENDING' }, { id: 10, scan_id: 'scan-stale', status: 'PENDING' }]);
     if (value.includes('/pilot_authorizations?')) return response(200,[{status:'active',payment_mode:'nonpayable',designated_driver_user_id:'driver-1',expires_at:'2099-01-01T00:00:00Z'}]);
     if (value.includes('/jobs?driver_id=eq.driver-1')) return response(200, [{ id: 7, scan_id: 'scan-load', status: 'PICKUP_VERIFIED', pickup_verified_at: '2026-08-09T12:00:00Z' }]);
+    if (value.includes('/driver_active_loads?driver_user_id=eq.driver-1')) return response(200, [{
+      id: '00000000-0000-4000-8000-000000000033', job_id: 7, scan_id: 'scan-load',
+      collection_id: 'collection-1', status: 'ACTIVE', started_at: '2026-08-09T12:00:00Z',
+    }]);
+    if (value.includes('/driver_active_load_items?active_load_id=in.(')) return response(200, [{
+      id: '00000000-0000-4000-8000-000000000034',
+      active_load_id: '00000000-0000-4000-8000-000000000033',
+      collection_item_id: '00000000-0000-4000-8000-000000000035',
+      material_snapshot: { summary: 'Steel beam', materials: ['steel'] },
+      verification_report: { outcome: 'matched' },
+    }]);
     if (value.includes('/rest/v1/scans?id=in.(scan-load)')) return response(200, [{ id: 'scan-load', summary: 'Steel', items_seen: ['Steel'], pickup_lat: 29.1, pickup_lng: -82.1, bounty_status: 'claimed' }]);
     if (value.includes('/rest/v1/scans?id=in.(scan-open,scan-stale)')) return response(200, [
       { id: 'scan-open', items_seen: ['Copper'], pickup_lat: 29.2, pickup_lng: -82.2, pickup_photo_url: 'resident/collection/item/evidence.jpg', bounty_status: 'open' },
@@ -90,6 +101,8 @@ test('Driver map keeps verified pickups separate from active loads', async (cont
   assert.equal(res.body.bounties[0].jobId, 9);
   assert.equal(res.body.verifiedPickups.count, 1);
   assert.equal(res.body.verifiedPickups.estimatedDriverOfferUsd, 2);
+  assert.equal(res.body.activeLoads.count, 1);
+  assert.equal(res.body.activeLoads.loads[0].items[0].material_snapshot.materials[0], 'steel');
   assert.equal('activeLoad' in res.body, false);
   assert.equal(res.body.bounties[0].estimatedDriverOfferUsd, 1.2);
   assert.equal('estimatedRecoverableUsd' in res.body.bounties[0], false);
@@ -101,6 +114,8 @@ test('Driver map keeps verified pickups separate from active loads', async (cont
   assert.equal(calls[1].options.headers.apikey, 'sb_secret_test-only');
   assert.equal(calls[1].options.headers.Authorization, undefined);
   assert.ok(calls.some((call) => call.url.includes('/object/sign/collection-evidence/')));
+  assert.ok(calls.some((call) => call.url.includes('/driver_active_loads?driver_user_id=eq.driver-1')
+    && call.url.includes('status=in.(ACTIVE,INTAKE_RECEIVED)')));
 });
 
 test('Driver verification uploads immutable evidence and invokes the server-only atomic RPC', async (context) => {

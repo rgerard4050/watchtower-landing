@@ -353,6 +353,32 @@ async function operatorJobEvidence(jobId) {
   };
 }
 
+async function operatorActiveLoads() {
+  const loads = await readRecoveryRows('driver_active_loads?status=in.(ACTIVE,INTAKE_RECEIVED)'
+    + '&select=id,job_id,scan_id,collection_id,driver_user_id,status,staging_verification_id,started_at,'
+    + 'intake_id,received_by,received_at,destination,receipt_reference,gross_lb,tare_lb,net_lb'
+    + '&order=started_at.desc&limit=50');
+  if (!loads.length) return { loads: [] };
+  const ids = loads.map((load) => load.id).filter((id) => uuid.test(id || ''));
+  if (ids.length !== loads.length) {
+    throw new HttpError(503, 'ACTIVE_LOAD_INTEGRITY', 'Active Load records could not be verified.');
+  }
+  const filter = `active_load_id=in.(${ids.map(encodeURIComponent).join(',')})`;
+  const [items, events, intakeMaterials] = await Promise.all([
+    readRecoveryRows(`driver_active_load_items?${filter}&select=id,active_load_id,collection_item_id,material_snapshot,verification_report&order=created_at.asc`),
+    readRecoveryRows(`active_load_events?${filter}&select=id,active_load_id,event_type,actor_user_id,actor_role,idempotency_key,metadata,created_at&order=created_at.asc`),
+    readRecoveryRows(`intake_materials?${filter}&select=id,active_load_id,intake_id,passport_id,collection_item_id,material_snapshot,received_by,received_at&order=received_at.asc`),
+  ]);
+  return {
+    loads: loads.filter((load) => ids.includes(load.id)).map((load) => ({
+      ...load,
+      items: items.filter((item) => item.active_load_id === load.id),
+      events: events.filter((event) => event.active_load_id === load.id),
+      intakeMaterials: intakeMaterials.filter((item) => item.active_load_id === load.id),
+    })),
+  };
+}
+
 async function handleRecovery(body, user) {
   if (body.action === 'authorize') return { operator: { id: user.id, email: user.email || null } };
   if (body.action === 'resident_requests') {
@@ -410,6 +436,34 @@ async function handleRecovery(body, user) {
   }
   if (body.action === 'jobs') return { jobs: await readRecoveryRows('jobs?select=id,source_type,scan_id,driver_id,status,created_at,pickup_verified_at&order=created_at.desc&limit=50') };
   if (body.action === 'bounties') return { jobs: await readRecoveryRows('jobs?source_type=eq.bounty&select=id,scan_id,driver_id,status,created_at,pickup_verified_at&order=created_at.desc&limit=50') };
+  if (body.action === 'active_loads') return operatorActiveLoads();
+  if (body.action === 'receive_active_load') {
+    if (!uuid.test(body.activeLoadId || '') || !uuid.test(body.idempotencyKey || '')
+      || !Number.isFinite(body.grossLb) || !Number.isFinite(body.tareLb)
+      || body.tareLb < 0 || body.grossLb <= body.tareLb
+      || typeof body.destination !== 'string' || body.destination.trim().length < 1
+      || body.destination.trim().length > 200
+      || typeof body.receiptReference !== 'string' || body.receiptReference.trim().length < 1
+      || body.receiptReference.trim().length > 200) {
+      throw new HttpError(422, 'INVALID_INTAKE_RECEIPT', 'Enter a valid Active Load, receiving destination, operator-reported reference, and gross/tare weights.');
+    }
+    const { response, data } = await serviceRpc('receive_driver_active_load', {
+      p_active_load_id: body.activeLoadId,
+      p_operator_user_id: user.id,
+      p_gross_lb: body.grossLb,
+      p_tare_lb: body.tareLb,
+      p_destination: body.destination.trim(),
+      p_receipt_reference: body.receiptReference.trim(),
+      p_idempotency_key: body.idempotencyKey,
+    });
+    if (!response.ok) {
+      if (data?.code === '42501') throw new HttpError(403, 'INTAKE_OPERATOR_REQUIRED', 'This Operator is not authorized to receive the Active Load.');
+      if (data?.code === '22023') throw new HttpError(422, 'INVALID_INTAKE_RECEIPT', databaseError(data, 'The Intake receipt details are invalid.'));
+      if (['55000', '23505'].includes(data?.code)) throw new HttpError(409, 'INTAKE_RECEIPT_CONFLICT', databaseError(data, 'The Active Load is not available for Intake receipt.'));
+      throw new HttpError(503, 'INTAKE_RECEIPT_UNAVAILABLE', 'The Intake receipt could not be recorded.');
+    }
+    return { receipt: data };
+  }
   if (body.action === 'job_evidence') return operatorJobEvidence(body.jobId);
   const fields = 'id,resident_id,resident_user_id,created_at,staged_scan_id,item_count,final_staging_photo_path';
   if (body.action === 'list') {

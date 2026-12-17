@@ -42,11 +42,15 @@ declare
   v_valid_wide_hash text := repeat('1',64);
   v_valid_detail_hash text := repeat('2',64);
   v_authorization uuid := gen_random_uuid();
+  v_active_load uuid;
+  v_transfer_key uuid := gen_random_uuid();
+  v_transfer jsonb;
   v_job bigint;
   v_hash text := repeat('a',64);
   v_projection jsonb;
   v_captures jsonb;
   v_verified jsonb := '{"verified":true,"visually_distinct":true}';
+  v_bad_pickup_report jsonb;
 begin
   insert into auth.users(id) values(v_owner),(v_other),(v_above_owner),(v_pickup_owner),(v_operator),(v_driver);
   insert into public.operators(id) values(v_operator);
@@ -63,7 +67,9 @@ begin
     estimated_value_low,estimated_value_high,estimated_resident_dollars,estimated_wtwr,
     confidence,review_state,evidence_status,evidence_id,evidence_object_path)
   select f.item_id,f.collection_id,f.capture_id,'accepted',f.analysis_id,f.label,'["copper"]'::jsonb,
-    f.gross,f.gross,round(f.gross*0.30,2),0,0.9,'verified','attached',f.analysis_id,
+    f.gross,f.gross,round(f.gross*0.30,2),0,0.9,
+    case when f.collection_id=v_pickup_collection then 'proposed' else 'verified' end,
+    'attached',f.analysis_id,
     format('%s/%s/%s/%s.jpg',f.owner_id,f.collection_id,f.item_id,f.analysis_id)
   from (values
     (v_below_item,v_below_collection,v_below_capture,v_below_analysis,v_owner,'Below fixture',133.31::numeric),
@@ -227,6 +233,17 @@ begin
   v_captures := jsonb_build_array(
     jsonb_build_object('capture_id',v_wide,'object_path',v_driver||'/'||v_job||'/'||v_wide||'/image.jpg','sha256_hex',v_valid_wide_hash,'capture_angle','wide','latitude',29.18,'longitude',-82.14,'gps_accuracy_m',5,'captured_at',now()),
     jsonb_build_object('capture_id',v_detail,'object_path',v_driver||'/'||v_job||'/'||v_detail||'/image.jpg','sha256_hex',v_valid_detail_hash,'capture_angle','detail','latitude',29.18,'longitude',-82.14,'gps_accuracy_m',5,'captured_at',now()));
+  v_verified := jsonb_build_object(
+    'verified',true,'visually_distinct',true,'collectionId',v_pickup_collection,
+    'report',jsonb_build_object(
+      'phase','pickup','visuallyMatched',true,'findings','[]'::jsonb,
+      'items',jsonb_build_array(jsonb_build_object(
+        'assetId',v_pickup_item,'outcome','matched',
+        'checkpointPhotoIds',jsonb_build_array(v_wide,v_detail)
+      ))
+    )
+  );
+  v_bad_pickup_report := jsonb_set(v_verified,'{report,items,0,assetId}',to_jsonb(v_other::text));
 
   begin
     update public.pilot_authorizations set status='revoked',revoked_at=now() where authorization_id=v_authorization;
@@ -254,8 +271,19 @@ begin
     raise exception 'A failed pickup batch retained partial evidence.';
   end if;
   begin
-    perform public.complete_pilot_job_custody(v_job,v_operator,100,10,150,null);
-    raise exception 'Custody completion succeeded before pickup.';
+    perform public.job_verify_pickup_multi(v_job,v_driver,v_captures,v_bad_pickup_report);
+    raise exception 'Pickup evidence for another material created an Active Load.';
+  exception when object_not_in_prerequisite_state then
+    if sqlerrm not like 'Pickup comparison must match every staged material%' then raise; end if;
+  end;
+  if exists(select 1 from public.job_pickup_evidence where job_id=v_job)
+    or exists(select 1 from public.driver_active_loads where job_id=v_job) then
+    raise exception 'Rejected comparison retained pickup evidence or custody.';
+  end if;
+  begin
+    perform public.receive_driver_active_load(gen_random_uuid(),v_operator,100,10,
+      'Ocala receiving bay','pilot-ticket-001',v_transfer_key);
+    raise exception 'Intake received a load that was never verified.';
   exception when object_not_in_prerequisite_state then null;
   end;
 
@@ -292,6 +320,61 @@ begin
   if public.resident_asset_lifecycle_status(v_pickup_collection,v_pickup_item)<>'PICKUP_VERIFIED' then
     raise exception 'Verified multi-angle pickup did not derive PICKUP_VERIFIED.';
   end if;
+  select id into strict v_active_load from public.driver_active_loads
+    where job_id=v_job and scan_id=v_scan and collection_id=v_pickup_collection
+      and driver_user_id=v_driver and status='ACTIVE';
+  if (select count(*) from public.driver_active_load_items
+      where active_load_id=v_active_load and collection_item_id=v_pickup_item)<>1
+    or (select count(*) from public.driver_active_load_item_evidence e
+      join public.driver_active_load_items i on i.id=e.active_load_item_id
+      where i.active_load_id=v_active_load and e.pickup_evidence_id in (v_wide,v_detail))<>2
+    or (select count(*) from public.active_load_events
+      where active_load_id=v_active_load and event_type='DRIVER_CUSTODY_CONFIRMED')<>1
+    or exists(select 1 from public.pilot_nonpayable_settlements where job_id=v_job) then
+    raise exception 'Verified pickup did not atomically create exactly one material-bound Driver Active Load.';
+  end if;
+  if has_table_privilege('service_role','public.job_pickup_evidence','UPDATE')
+    or has_table_privilege('service_role','public.job_pickup_evidence','DELETE') then
+    raise exception 'Service role can mutate immutable Driver pickup evidence directly.';
+  end if;
+  set local role service_role;
+  begin
+    update public.job_pickup_evidence set verification_status='REJECTED' where id=v_wide;
+    raise exception 'Service role directly mutated verified pickup evidence.';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+
+  perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',v_driver)::text,true);
+  set local role authenticated;
+  if (select count(*) from public.driver_active_loads where id=v_active_load)<>1
+    or (select count(*) from public.driver_active_load_items where active_load_id=v_active_load)<>1 then
+    raise exception 'The assigned Driver cannot read their Active Load and material membership.';
+  end if;
+  begin
+    update public.driver_active_loads set status='INTAKE_RECEIVED' where id=v_active_load;
+    raise exception 'A Driver directly modified Active Load custody.';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+  perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',v_other)::text,true);
+  set local role authenticated;
+  if exists(select 1 from public.driver_active_loads where id=v_active_load)
+    or exists(select 1 from public.driver_active_load_items where active_load_id=v_active_load) then
+    raise exception 'An unauthorized Driver read another Driver Active Load.';
+  end if;
+  reset role;
+  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+
+  begin
+    perform public.job_verify_pickup_multi(v_job,v_driver,v_captures,v_verified);
+    raise exception 'Duplicate pickup verification created a second Active Load.';
+  exception when object_not_in_prerequisite_state then
+    if sqlerrm not like 'Assigned ARRIVED job required%' then raise; end if;
+  end;
+  if (select count(*) from public.driver_active_loads where job_id=v_job)<>1 then
+    raise exception 'Duplicate pickup verification duplicated custody.';
+  end if;
 
   perform set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',v_pickup_owner)::text,true);
   v_projection := public.resident_collection_release_projection(v_pickup_collection);
@@ -306,16 +389,89 @@ begin
   end;
   perform set_config('request.jwt.claims','{"role":"service_role"}',true);
 
-  v_projection := public.complete_pilot_job_custody(v_job,v_operator,100,10,150,null);
-  if v_projection->>'job_status' is distinct from 'COMPLETED'
-    or not exists(select 1 from public.pilot_nonpayable_settlements where job_id=v_job
-      and payment_mode='nonpayable' and payable=false and actual_funds_transferred_usd=0) then
-    raise exception 'Separate custody completion failed to enforce nonpayable settlement.';
-  end if;
-  if public.resident_asset_lifecycle_status(v_pickup_collection,v_pickup_item)<>'PICKUP_VERIFIED' then
-    raise exception 'Custody completion lost verified pickup lifecycle.';
-  end if;
+  begin
+    perform public.receive_driver_active_load(v_active_load,v_other,100,10,
+      'Ocala receiving bay','unauthorized-ticket',gen_random_uuid());
+    raise exception 'An unauthorized operator transferred Driver custody.';
+  exception when insufficient_privilege then
+    if sqlerrm is distinct from 'Active designated nonpayable pilot authorization required.' then raise; end if;
+  end;
 
+  v_transfer := public.receive_driver_active_load(v_active_load,v_operator,100,10,
+    'Ocala receiving bay','pilot-ticket-001',v_transfer_key);
+  if v_transfer->>'status' is distinct from 'INTAKE_RECEIVED'
+    or v_transfer->>'active_load_id' is distinct from v_active_load::text
+    or not exists(select 1 from public.driver_active_loads where id=v_active_load
+      and status='INTAKE_RECEIVED' and driver_user_id=v_driver and intake_id=(v_transfer->>'intake_id')::uuid
+      and received_by=v_operator and destination='Ocala receiving bay'
+      and receipt_reference='pilot-ticket-001' and gross_lb=100 and tare_lb=10 and net_lb=90)
+    or not exists(select 1 from public.intake_materials where intake_id=(v_transfer->>'intake_id')::uuid
+      and passport_id=(v_transfer->>'passport_id')::bigint and active_load_id=v_active_load
+      and collection_item_id=v_pickup_item and material_snapshot->'materials'='["copper"]'::jsonb)
+    or (select count(*) from public.passports where id=(v_transfer->>'passport_id')::bigint
+      and intake_id=(v_transfer->>'intake_id')::uuid)<>1
+    or not exists(select 1 from public.intakes where id=(v_transfer->>'intake_id')::uuid
+      and weight_lb=90 and operator=v_operator::text)
+    or not exists(select 1 from public.jobs where id=v_job and status='COMPLETED'
+      and intake_id=(v_transfer->>'intake_id')::uuid and passport_id=(v_transfer->>'passport_id')::bigint)
+    or (select count(*) from public.active_load_events where active_load_id=v_active_load)<>2
+    or not exists(select 1 from public.active_load_events where active_load_id=v_active_load
+      and event_type='CUSTODY_TRANSFERRED_TO_INTAKE' and actor_user_id=v_operator
+      and metadata->>'receiptReference'='pilot-ticket-001'
+      and metadata->>'intakeId'=v_transfer->>'intake_id'
+      and metadata->>'passportId'=v_transfer->>'passport_id'
+      and metadata->>'materialCount'='1')
+    or not exists(select 1 from public.pilot_nonpayable_settlements where job_id=v_job
+      and payment_mode='nonpayable' and payable=false and actual_funds_transferred_usd=0
+      and estimated_gross_usd=0 and resident_allocation_usd=0
+      and driver_allocation_usd=0 and watchtower_allocation_usd=0) then
+    raise exception 'Intake did not receive the exact verified load with auditable, nonpayable custody transfer.';
+  end if;
+  if public.resident_asset_lifecycle_status(v_pickup_collection,v_pickup_item)<>'PICKUP_VERIFIED'
+    or not exists(select 1 from public.scan_collection_items where id=v_pickup_item
+      and collection_id=v_pickup_collection and status='accepted'
+      and normalized_materials='["copper"]'::jsonb) then
+    raise exception 'Intake transfer did not preserve original material history.';
+  end if;
+  begin
+    update public.driver_active_load_items set verification_report='{}'::jsonb
+    where active_load_id=v_active_load;
+    raise exception 'Active Load material membership was mutable.';
+  exception when object_not_in_prerequisite_state then
+    if sqlerrm is distinct from 'Custody history is append-only.' then raise; end if;
+  end;
+  begin
+    delete from public.driver_active_load_item_evidence where active_load_id=v_active_load;
+    raise exception 'Pickup evidence links were mutable.';
+  exception when object_not_in_prerequisite_state then
+    if sqlerrm is distinct from 'Custody history is append-only.' then raise; end if;
+  end;
+  begin
+    update public.active_load_events set metadata='{}'::jsonb where active_load_id=v_active_load;
+    raise exception 'Custody events were mutable.';
+  exception when object_not_in_prerequisite_state then
+    if sqlerrm is distinct from 'Custody history is append-only.' then raise; end if;
+  end;
+  begin
+    delete from public.intake_materials where active_load_id=v_active_load;
+    raise exception 'Intake material transfer history was mutable.';
+  exception when object_not_in_prerequisite_state then
+    if sqlerrm is distinct from 'Custody history is append-only.' then raise; end if;
+  end;
+  v_projection := public.receive_driver_active_load(v_active_load,v_operator,100,10,
+    'Ocala receiving bay','pilot-ticket-001',v_transfer_key);
+  if v_projection->>'idempotent_replay' is distinct from 'true'
+    or v_projection->>'intake_id' is distinct from v_transfer->>'intake_id'
+    or (select count(*) from public.intake_materials where active_load_id=v_active_load)<>1
+    or (select count(*) from public.active_load_events where active_load_id=v_active_load)<>2 then
+    raise exception 'Idempotent Intake replay duplicated custody, material, or audit records.';
+  end if;
+  begin
+    perform public.receive_driver_active_load(v_active_load,v_operator,100,10,
+      'Ocala receiving bay','different-ticket',gen_random_uuid());
+    raise exception 'A second idempotency key duplicated Intake custody.';
+  exception when unique_violation then null;
+  end;
   begin
     update public.pilot_nonpayable_settlements set payable=true where job_id=v_job;
     raise exception 'Pilot settlement could become payable.';
@@ -355,8 +511,15 @@ begin
   if has_function_privilege('service_role','public.job_verify_pickup(uuid,bigint,uuid,text,timestamptz,numeric,numeric,numeric,jsonb)','execute')
     or has_function_privilege('authenticated','public.job_verify_pickup_multi(bigint,uuid,jsonb,jsonb)','execute')
     or has_function_privilege('authenticated','public.complete_pilot_job_custody(bigint,uuid,numeric,numeric,numeric,bigint)','execute')
+    or has_function_privilege('service_role','public.complete_pilot_job_custody(bigint,uuid,numeric,numeric,numeric,bigint)','execute')
+    or has_function_privilege('authenticated','public.receive_driver_active_load(uuid,uuid,numeric,numeric,text,text,uuid)','execute')
+    or has_table_privilege('authenticated','public.driver_active_loads','UPDATE')
+    or has_table_privilege('authenticated','public.driver_active_load_items','UPDATE')
+    or has_table_privilege('authenticated','public.active_load_events','DELETE')
+    or has_table_privilege('service_role','public.job_pickup_evidence','UPDATE')
+    or has_table_privilege('service_role','public.job_pickup_evidence','DELETE')
     or has_table_privilege('service_role','public.pilot_nonpayable_settlements','UPDATE') then
-    raise exception 'Pilot pickup or settlement grants widened.';
+    raise exception 'Pilot pickup, Active Load, or settlement grants widened.';
   end if;
   if exists(select 1 from pg_attribute a join pg_class c on c.oid=a.attrelid
     where c.relname='scan_collection_items' and a.attname like 'lifecycle_%')
