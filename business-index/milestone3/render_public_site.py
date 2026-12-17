@@ -125,7 +125,7 @@ Watchtower<span>Business Index</span></a>
 <main>{body}</main><footer>{footer}</footer></body></html>'''
 
 
-def render(payload, destination, *, mode="staging", origin=DEFAULT_ORIGIN):
+def render(payload, destination, *, mode="staging", origin=DEFAULT_ORIGIN, include_forms=False):
     origin = valid_origin(origin)
     supplied = payload.get("profiles") if isinstance(payload, dict) else payload
     if not isinstance(supplied, list) or not supplied:
@@ -219,10 +219,10 @@ def render(payload, destination, *, mode="staging", origin=DEFAULT_ORIGIN):
                       f' · Place ID <code>{profile["place_id"]}</code></p>{attribution}')
             website = ("Website reported by Overture. Monitoring has not been approved for this place."
                        if profile["website_reported"] else "The publisher supplied no usable website link for this place.")
-            actions = f'''<h2>Website intelligence</h2><p>{website}</p>
-<h2>Business owner</h2><form method="post" action="{BASE_PATH}/claim"><input type="hidden" name="slug" value="{profile['slug']}">
+            owner_form = (f'''<h2>Business owner</h2><form method="post" action="{BASE_PATH}/claim"><input type="hidden" name="slug" value="{profile['slug']}">
 <label>Business email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-<p>Submit an ownership review request in this local demonstration.</p><button type="submit">Request review</button></form>'''
+<p>Submit an ownership review request in this local demonstration.</p><button type="submit">Request review</button></form>''' if include_forms else "")
+            actions = f'<h2>Website intelligence</h2><p>{website}</p>{owner_form}'
             organization = {"@context":"https://schema.org", "@type":"Place", "name":profile["name"]}
         body = f'''<article class="profile"><p class="eyebrow">Business profile</p><h1>{name}</h1>
 {staging_notice}<dl class="facts">{"".join(facts)}</dl><h2>Source record</h2>{source}
