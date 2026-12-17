@@ -2,7 +2,7 @@
 
 **AI-assisted recycling and resource-recovery platform connecting residents, operators, dispatch, and buyers through one auditable workflow.**
 
-[Live demo](https://watchtower-landing-lime.vercel.app)
+[Live demo](https://watchtower-landing-lime.vercel.app) · [Watchtower Charter](CHARTER.md)
 
 ## Why this project exists
 
