@@ -122,7 +122,7 @@ def cards(rows):
         + '</article></li>' for row in rows) + '</ul>'
 
 
-def profile_detail(row):
+def profile_detail(row, *, include_forms=False):
     crumbs = [("", "Directory"), (state_path(row), row["region"]), (county_path(row), row["county"]),
               (city_path(row), row["city"])]
     trail = ' / '.join(hyperlink(route, label) for route, label in crumbs)
@@ -149,12 +149,13 @@ def profile_detail(row):
 <p>Source release <time>{escape(source['release'].split('.')[0])}</time>. Retrieved <time datetime="{escape(row['last_observed_at'])}">{escape(row['last_observed_at'][:10])}</time>. Independent verification of other details is pending.</p>
 <p><a href="{escape(source['url'])}">Overture source record collection</a> · <a href="{COUNTY_SOURCE}">County boundaries</a> ·
 <a href="/api/v1/businesses/{row['id']}">View record data</a></p>'''
-    for request, label in (("claim", "Claim this listing"), ("correct", "Suggest a correction")):
-        evidence = '<label>What should change? <textarea name="details" required maxlength="1000" rows="3"></textarea></label>' if request == 'correct' else ''
-        body += f'''<details><summary>{label}</summary><form method="post" action="{BASE_PATH}/intake">
-<input type="hidden" name="slug" value="{row['slug']}"><input type="hidden" name="request" value="{request}">
-<label>Business email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>{evidence}
-<button class="cta" type="submit">Send for review</button></form></details>'''
+    if include_forms:
+        for request, label in (("claim", "Claim this listing"), ("correct", "Suggest a correction")):
+            evidence = '<label>What should change? <textarea name="details" required maxlength="1000" rows="3"></textarea></label>' if request == 'correct' else ''
+            body += f'''<details><summary>{label}</summary><form method="post" action="{BASE_PATH}/intake">
+    <input type="hidden" name="slug" value="{row['slug']}"><input type="hidden" name="request" value="{request}">
+    <label>Business email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>{evidence}
+    <button class="cta" type="submit">Send for review</button></form></details>'''
     body += '</article>'
     data = {"@context": "https://schema.org", "@type": "Place", "@id": row["canonical_url"], "name": row["name"],
             "url": row["canonical_url"], "address": {"@type": "PostalAddress",
@@ -210,7 +211,7 @@ def registration_detail(r, origin):
                   "url":origin+BASE_PATH+profile_path(r)}, summary
 
 
-def render_catalog(payload, destination, origin, license_dir, *, refresh_review=False):
+def render_catalog(payload, destination, origin, license_dir, *, refresh_review=False, include_forms=False):
     origin = valid_origin(origin)
     notices = {name: (license_dir / name).read_bytes() for name, _ in NOTICE_FILES}
     if any(marker.encode() not in notices[name] or len(notices[name]) > 20000 for name, marker in NOTICE_FILES):
@@ -244,7 +245,7 @@ def render_catalog(payload, destination, origin, license_dir, *, refresh_review=
                              (city_path(row), row["city"]), (industry_path(row), row["industry"])):
             groups[route].append(row)
             labels[route] = label
-        body, structured, description = profile_detail(row)
+        body, structured, description = profile_detail(row, include_forms=include_forms)
         review = payload.get('review_history', {}).get(row['id'])
         if review and urlsplit(review['url']).scheme == 'https':
             note = {'Conflict':'Published contact or address details differ across sources.',
