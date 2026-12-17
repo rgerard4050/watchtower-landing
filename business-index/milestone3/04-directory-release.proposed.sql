@@ -29,7 +29,8 @@ SET search_path = pg_catalog, business_index
 AS $$
 DECLARE
   release business_index.directory_releases%ROWTYPE;
-  id uuid := (parameters ->> 'id')::uuid;
+  id uuid;
+  slug_arg text := nullif(parameters ->> 'slug', '');
   p integer := greatest(1,least(1000,coalesce((parameters ->> 'page')::integer,1)));
   lim integer := greatest(1,least(100,coalesce((parameters ->> 'limit')::integer,25)));
   result jsonb;
@@ -37,8 +38,7 @@ BEGIN
   SELECT * INTO release FROM business_index.directory_releases WHERE active;
   IF NOT FOUND THEN RETURN jsonb_build_object('unavailable',true); END IF;
   IF operation IN ('business','history') THEN
-    SELECT document INTO result FROM business_index.directory_release_profiles
-    WHERE release_id=release.release_id AND business_id=id;
+    IF parameters ? 'id' AND (parameters ->> 'id') ~* '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}
     IF result IS NULL OR operation='business' THEN RETURN result; END IF;
     WITH records AS (
       SELECT DISTINCT ON (entry.document ->> 'last_observed_at') entry.document, entry.document ->> 'last_observed_at' observed
@@ -95,35 +95,5 @@ $$;
 
 REVOKE ALL ON FUNCTION public.wt_bi_directory_read(text,jsonb) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.wt_bi_directory_read(text,jsonb) TO service_role;
-
-CREATE TABLE business_index.directory_feedback (
-  request_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  profile_id uuid NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('claim','correct')),
-  email text NOT NULL CHECK (length(email) BETWEEN 5 AND 254),
-  detail text NOT NULL CHECK (length(detail) <= 1000),
-  status text NOT NULL DEFAULT 'pending_review' CHECK (status IN ('pending_review','resolved','dismissed')),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (profile_id,kind,email,detail)
-);
-CREATE INDEX directory_feedback_rate ON business_index.directory_feedback (created_at,email);
-
-REVOKE ALL ON business_index.directory_feedback FROM PUBLIC,anon,authenticated,service_role;
-GRANT SELECT, INSERT ON business_index.directory_feedback TO service_role;
-CREATE FUNCTION public.wt_bi_directory_feedback(profile_id uuid, kind text, email text, detail text)
-RETURNS text LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog,business_index AS $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM directory_release_profiles p JOIN directory_releases r USING (release_id)
-                  WHERE r.active AND p.business_id=$1) THEN RETURN 'not_found'; END IF;
-  PERFORM pg_advisory_xact_lock(hashtext('business_index.directory_feedback'));
-  IF (SELECT count(*) FROM directory_feedback f WHERE f.created_at >= now()-interval '1 minute') >= 60
-      OR (SELECT count(*) FROM directory_feedback f WHERE f.email=lower($3) AND f.created_at >= now()-interval '1 hour') >= 5
-    THEN RETURN 'busy'; END IF;
-  INSERT INTO directory_feedback(profile_id,kind,email,detail) VALUES ($1,$2,lower($3),$4) ON CONFLICT DO NOTHING;
-  RETURN 'pending_review';
-END;
-$$;
-REVOKE ALL ON FUNCTION public.wt_bi_directory_feedback(uuid,text,text,text) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.wt_bi_directory_feedback(uuid,text,text,text) TO service_role;
 
 COMMIT;
