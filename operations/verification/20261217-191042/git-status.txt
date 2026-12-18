@@ -1,0 +1,15 @@
+﻿## work/business-index-milestone-3...origin/work/business-index-milestone-3 [ahead 1]
+ M business-index/milestone3/04-directory-release.proposed.sql
+ M business-index/milestone3/cloudflare/worker.mjs
+ M business-index/milestone3/cloudflare/worker.safety.test.mjs
+ M package-lock.json
+ M package.json
+?? business-index/ingestion/audit_git_state.ps1
+?? business-index/ingestion/run_watchtower_checks.ps1
+?? business-index/ingestion/verify_duckdb_env.py
+?? business-index/milestone3/build_pilot_25.py
+?? business-index/milestone3/cloudflare/runtime/
+?? e
+?? "keo-test with read_parquet.\357\200\242,"
+?? operations/verification/
+?? pilot-25-marion-12083.json

@@ -1,0 +1,13 @@
+﻿PASS business-index/index.html
+PASS robots.txt
+PASS _headers
+PASS business-index/sitemap.xml
+PASS business-index/assets/directory.css
+PASS business-index/assets/directory.js
+PASS business-index/assets/search-fl.json
+PASS business-index/assets/search-ga.json
+PASS business-index/licenses/apache-2.0.txt
+PASS business-index/licenses/cc0-1.0.txt
+PASS business-index/licenses/cdla-permissive-2.0.txt
+PASS business-index/licenses/foursquare-notice.txt
+PASS business-index/sitemaps/directory-1.xml

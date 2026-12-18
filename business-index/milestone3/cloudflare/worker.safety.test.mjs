@@ -57,6 +57,21 @@ test('mismatched ID/slug falls back', async () => {
   const res=await worker.fetch(new Request(ORIGIN+path),env);
   assert.equal(res.status,200);assert.equal(await res.text(),HTML);
 });
+test('staging renderer remains disabled even with opt-in flags and verified label', async () => {
+  const doc = { id: SLUG.slice(6), slug: SLUG, name: '<script>alert(1)</script>',
+    canonical_url: ORIGIN + path, verification_status: 'verified', city: '<img src=x>' };
+  const {worker,env} = setup(() => doc, {WT_BI_RENDER_PILOT:'1'});
+  const stage = await worker.fetch(new Request('https://preview.example.test' + path),env);
+  assert.equal(stage.status,200);
+  assert.equal(await stage.text(),HTML);
+  const live = await worker.fetch(new Request(ORIGIN + path),env);
+  assert.equal(await live.text(),HTML);
+});test('unreviewed staging data falls back to static', async () => {
+  const {worker,env} = setup(() => ({id:SLUG.slice(6),slug:SLUG,name:'Unreviewed',
+    canonical_url:ORIGIN+path,verification_status:'unreviewed'}), {WT_BI_RENDER_PILOT:'1'});
+  const res = await worker.fetch(new Request('https://preview.example.test' + path),env);
+  assert.equal(await res.text(),HTML);
+});
 test('canonical profile redirect stays 308', async () => {
   const {worker,env}=setup();
   const res=await worker.fetch(new Request(ORIGIN+path+'/'),env);

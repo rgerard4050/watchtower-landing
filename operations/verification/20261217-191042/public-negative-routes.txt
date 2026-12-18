@@ -1,0 +1,9 @@
+﻿404	/business-index/private/	0
+404	/business-index/intake/	0
+404	/business-index/operations/	0
+404	/business-index/preview/	0
+404	/business-index/ingest/	0
+404	/api/internal	0
+404	/api/v1/businesses/search	0
+404	/business-index/.env	0
+404	/business-index/registry.json	0

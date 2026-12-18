@@ -37,8 +37,10 @@ DECLARE
   release business_index.directory_releases%ROWTYPE;
   id uuid;
   slug_arg text := nullif(parameters ->> 'slug', '');
-  p integer := greatest(1,least(1000,coalesce((parameters ->> 'page')::integer,1)));
-  lim integer := greatest(1,least(100,coalesce((parameters ->> 'limit')::integer,25)));
+  p integer := CASE WHEN (parameters ->> 'page') ~ '^[0-9]{1,9}$'
+    THEN greatest(1,least(1000,(parameters ->> 'page')::integer)) ELSE 1 END;
+  lim integer := CASE WHEN (parameters ->> 'limit') ~ '^[0-9]{1,9}$'
+    THEN greatest(1,least(100,(parameters ->> 'limit')::integer)) ELSE 25 END;
   result jsonb;
 BEGIN
   SELECT * INTO release FROM business_index.directory_releases WHERE active;
@@ -97,10 +99,25 @@ BEGIN
         SELECT 1 FROM regexp_split_to_table(lower(parameters ->> 'q'),'[^[:alnum:]]+') token
         WHERE token <> '' AND strpos(lower(concat_ws(' ',document ->> 'name',document ->> 'city',document ->> 'industry',document ->> 'address')),token)=0
       ))
-      AND (NOT (parameters ? 'km') OR
-        6371 * acos(least(1.,greatest(-1.,sin(radians((parameters ->> 'lat')::float8))*sin(radians((document ->> 'latitude')::float8)) +
+      AND (NOT (parameters ? 'km') OR CASE
+        WHEN NOT (parameters ?& ARRAY['lat','lon','km'])
+          OR NOT (parameters ->> 'lat' ~ '^-?[0-9]{1,3}([.][0-9]{1,20})?$')
+          OR NOT (parameters ->> 'lon' ~ '^-?[0-9]{1,3}([.][0-9]{1,20})?$')
+          OR NOT (parameters ->> 'km' ~ '^[0-9]{1,7}([.][0-9]{1,20})?$')
+          OR NOT (document ->> 'latitude' ~ '^-?[0-9]{1,3}([.][0-9]{1,20})?$')
+          OR NOT (document ->> 'longitude' ~ '^-?[0-9]{1,3}([.][0-9]{1,20})?$')
+        THEN false
+        WHEN abs((parameters ->> 'lat')::float8) > 90
+          OR abs((parameters ->> 'lon')::float8) > 180
+          OR abs((document ->> 'latitude')::float8) > 90
+          OR abs((document ->> 'longitude')::float8) > 180
+        THEN false
+        ELSE 6371 * acos(least(1.,greatest(-1.,
+          sin(radians((parameters ->> 'lat')::float8))*sin(radians((document ->> 'latitude')::float8)) +
           cos(radians((parameters ->> 'lat')::float8))*cos(radians((document ->> 'latitude')::float8))*
-          cos(radians((document ->> 'longitude')::float8-(parameters ->> 'lon')::float8))))) <= (parameters ->> 'km')::float8)
+          cos(radians((document ->> 'longitude')::float8-(parameters ->> 'lon')::float8))
+        ))) <= (parameters ->> 'km')::float8
+      END)
   ), records AS (
     SELECT document AS item, lower(document ->> 'name') AS label, document ->> 'id' AS key
     FROM filtered WHERE operation='search'

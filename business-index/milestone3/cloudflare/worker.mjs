@@ -103,6 +103,32 @@ function serveAsset(request, url, assets) {
   return assets.fetch(new Request(url, request));
 }
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;',
+  })[c]);
+}
+
+function renderPilot(doc, slug) {
+  if (typeof doc.name !== 'string' || !doc.name.trim() ||
+      typeof doc.canonical_url !== 'string' ||
+      doc.canonical_url !== canonicalOrigin + base + '/profiles/' + slug ||
+      !['published','verified','confirmed','reviewed'].includes(String(doc.verification_status).toLowerCase())) return null;
+  const name = escapeHtml(doc.name.slice(0, 180));
+  const details = [doc.industry, doc.city, doc.region, doc.state_code]
+    .filter(x => typeof x === 'string' && x.trim()).map(x => escapeHtml(x.slice(0, 120))).join(' · ');
+  const canonical = escapeHtml(doc.canonical_url);
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta name="robots" content="noindex,nofollow">' +
+    '<title>' + name + ' | Watchtower Business Index — Staging</title>' +
+    '<link rel="canonical" href="' + canonical + '"></head>' +
+    '<body><main><p>Watchtower Business Index · Protected staging preview</p>' +
+    '<h1>' + name + '</h1><p>' + details + '</p>' +
+    '<p>Business information is under review. Not a certification or endorsement.</p>' +
+    '</main></body></html>';
+}
+
 export function createWorker({ readProfile, timeoutMs = 1500 } = {}) {
   async function pilotProfile(request, url, env) {
     const match = profilePath.exec(url.pathname);
@@ -117,7 +143,7 @@ export function createWorker({ readProfile, timeoutMs = 1500 } = {}) {
       const lookup = readProfile
         ? Promise.resolve().then(() => readProfile(slug, backend, controller.signal))
         : businessIndex.supabaseRpc('wt_bi_directory_read',
-            { operation: 'business', parameters: { slug } }, backend);
+            { operation: 'business', parameters: { id: slug.slice(6), slug } }, backend);
       const doc = await Promise.race([
         lookup,
         new Promise((_, reject) => { timer = setTimeout(() => {
@@ -127,9 +153,12 @@ export function createWorker({ readProfile, timeoutMs = 1500 } = {}) {
       ]);
       if (!doc || typeof doc !== 'object' || Array.isArray(doc) ||
           typeof doc.id !== 'string' || doc.slug !== slug || doc.id !== slug.slice(6)) return null;
-      // Phase 1 validates the read path but preserves the existing approved static HTML.
-      // Never publish unreviewed RPC fields into a public HTML response.
+      // Explicit staging-only opt-in; production always retains approved static HTML.
+      if (url.origin === canonicalOrigin || env.WT_BI_RENDER_PILOT !== '1') return null;
+      // SECURITY HOLD: no authenticated publication gate exists; never serve dynamic pilot HTML.
       return null;
+      const html = renderPilot(doc, slug);
+      return html ? new Response(html, { headers: { 'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store', 'X-Robots-Tag':'noindex, nofollow', 'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'" } }) : null;
     } catch {
       return null;
     } finally {
@@ -154,7 +183,8 @@ export function createWorker({ readProfile, timeoutMs = 1500 } = {}) {
     // Only exact, feature-flagged profile paths may perform pilot reads.
     // All pilot outcomes preserve the approved static asset.
     if (profilePath.test(url.pathname) && env.WT_BI_PILOT_ENABLED === '1') {
-      await pilotProfile(request, url, env);
+      const pilot = await pilotProfile(request, url, env);
+      if (pilot) return finish(pilot, false);
     }
     const response = lookup.test(url.pathname) || [base + '/mcp', base + '/intake'].includes(url.pathname)
       ? await invoke(request, url, env, isPublic)

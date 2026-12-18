@@ -39,7 +39,9 @@
     "stripe": "^22.3.2"
   },
   "devDependencies": {
-    "@playwright/test": "1.62.1"
+    "@electric-sql/pglite": "^0.6.3",
+    "@playwright/test": "1.62.1",
+    "miniflare": "^5.20261210.1"
   },
   "overrides": {
     "axios": "1.19.0"
