@@ -1,0 +1,32 @@
+﻿[
+  {
+    "id": "place-ef5ab5b1-96e7-486b-b32b-0af1d8b861a1",
+    "file": "Marion_Theatre;_2019-06-06.jpg",
+    "sha": "306ec4d773b84cb4cacb2cb547ab99cb4c00321e0c09f405ef3e8c99ed34191d",
+    "credit": "DanTD · 2019",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Marion_Theatre;_2019-06-06.jpg",
+    "kind": "exterior",
+    "approved": true
+  },
+  {
+    "id": "place-fed1bb5a-4f95-43a0-bde2-de532ab25a18",
+    "file": "Ocala_Appleton_Museum_with_pool01.jpg",
+    "sha": "28a8e5aa004bc2d39381820ce73e25b3659627e52b6643d7291bf8bc1fb8677b",
+    "credit": "Ebyabe · 2008",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Ocala_Appleton_Museum_with_pool01.jpg",
+    "kind": "exterior",
+    "approved": true
+  },
+  {
+    "id": "place-fed1bb5a-4f95-43a0-bde2-de532ab25a18",
+    "file": "Ocala_Appleton_Museum_front_left01.jpg",
+    "sha": "d79696f71b09da6e67637eb089f6f490c1411f421fd73c8262916999028904eb",
+    "credit": "Ebyabe · 2008",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Ocala_Appleton_Museum_front_left01.jpg",
+    "kind": "exterior",
+    "approved": true
+  }
+]

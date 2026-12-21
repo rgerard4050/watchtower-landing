@@ -1,4 +1,5 @@
 ﻿import {publicMap,kind,palette} from './public-map.js';
+import {card,panel} from './business-media.js';
 const $=s=>document.querySelector(s), body=document.body, input=$('[name=q]');
 const base='/business-index/', assets=base+'assets/', list=$('#matched-businesses'), scroll=$('#scroll'),
  detail=$('#detail'), hints=$('.wt-hints'),near=$('.wt-near'), industry=$('.wt-category'),suggest=$('#suggestions');
@@ -102,7 +103,7 @@ function draw(){
   link.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();openDetail(r)}};
   li.onmouseenter=link.onfocus=()=>map?.highlight(r);
   li.onmouseleave=link.onblur=()=>map?.highlight(selected);
-  li.append(link);list.append(li);shown++;
+  card(link,r.id,r.name);li.append(link);list.append(li);shown++;
  }
  $('#more-matches').hidden=shown>=filtered.length;
 }
@@ -186,7 +187,7 @@ function openDetail(r,fromPin=false){
    ...[...doc.querySelectorAll('article h2 ~ p')].filter(p=>!p.querySelector('a')&&/release|verification|retrieved/i.test(p.textContent)).map(p=>p.textContent)]){
    if(line){const p=document.createElement('p');p.textContent=line;extra.append(p)}
   }
-  facts.append(extra);
+  facts.append(extra);panel(facts,r.id,r.name,doc);
  }).catch(()=>{if(selected===r)$('#facts').textContent='Open the full profile for details.'});
 }
 function stopWatching(){

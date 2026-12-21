@@ -30,6 +30,8 @@ const rows=JSON.parse(read('assets/search-fl.json')).filter(r=>r[3]==='Marion Co
 const ids=new Set(rows.map(r=>r[1]));
 assert.equal(rows.length,8340);
 assert.equal(ids.size,rows.length);
+import {presentation} from '../ingestion/intelligence/presentation.mjs';
+const enhance=presentation(rows,put,process.argv[4]);
 const county='locations/fl/12083';
 const fmt=n=>n.toLocaleString('en-US');
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -106,7 +108,7 @@ const streets=new Map();
 for(const [,id,city,,industry] of rows){
   assert(/^place-[a-f0-9-]+$/.test(id));
   const path='profiles/'+id;
-  const html=branded(read(path+'.html')).replace(/href="\/business-index\/industries\/[^"]+"/g,
+  const html=enhance(id,branded(read(path+'.html'))).replace(/href="\/business-index\/industries\/[^"]+"/g,
     'href="'+base+'/industries/'+slug(industry)+'"');
   assert(html.includes('Marion County')&&html.includes('marion-actions.js'),id);
   if(coords[id]){
