@@ -1,4 +1,4 @@
-﻿const {chromium}=require('playwright');
+const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const base=process.argv[2];
 (async()=>{
@@ -37,9 +37,9 @@ const base=process.argv[2];
   await expectCount(8340);
   await query.focus();
   for(const s of await page.locator('.wt-suggest button').allTextContents())assert(!forbidden.includes(s));
-  await page.locator('.wt-category').selectOption({label:'Hair Salon'});
+  await query.press('Escape'); await page.locator('.wt-category').selectOption({label:'Hair Salon'});
   await expectCount(120);
-  await page.locator('header nav').getByText('Industries').click();
+  await page.locator('#menu').click(); await page.locator('#nav-dialog').getByText('Industries').click();
   assert.equal(await page.locator('.directory-links li').count(),921);
   await page.locator('a[href$="/industries/hair-salon"]').click();
   assert.equal(await page.locator('.listings li').count(),100);

@@ -1,4 +1,4 @@
-﻿const {chromium}=require('playwright');
+const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'), path=require('node:path'),os=require('node:os');
 const [base,phase,out]=process.argv.slice(2);
@@ -11,7 +11,7 @@ fs.writeFileSync(path.join(dir,'zoom.js'),'chrome.runtime.onInstalled.addListene
 async function layout(page,label){
  const issues=await page.evaluate(()=>{
   const errors=[];
-  const nodes=[...document.querySelectorAll('header .brand,nav a,.hero h1,.hero .lede,.hero label,.hero input[type=search],.hero button,.hero select,.wt-hints:not(:empty),#search-status,.wt-card')].filter(el=>el.getClientRects().length);
+  const nodes=[...document.querySelectorAll('header .brand,nav a,#directory-search input,#directory-search button,.filterbar button,.filterbar select,#search-status')].filter(el=>el.getClientRects().length);
   if(document.documentElement.scrollWidth>innerWidth)errors.push('page overflow');
   for(const [i,a] of nodes.entries()){
    const r=a.getBoundingClientRect(),name=a.className||a.tagName;
@@ -31,10 +31,10 @@ async function layout(page,label){
  if(!before)assert.deepEqual(issues,[],label);
 }
 (async()=>{
- const browser=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,args:['--disable-extensions-except='+dir,'--load-extension='+dir],permissions:['geolocation'],geolocation:{latitude:29.187,longitude:-82.14}});
+ const browser=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,args:['--enable-unsafe-swiftshader','--disable-extensions-except='+dir,'--load-extension='+dir],permissions:['geolocation'],geolocation:{latitude:29.187,longitude:-82.14}});
  try{
  const page=browser.pages()[0];
- page.setDefaultTimeout(12000);
+ page.setDefaultTimeout(30000);
  page.on('pageerror',e=>console.error(e.message));
  await page.goto(base);
  await page.waitForSelector('.wt-chips button');
@@ -63,10 +63,10 @@ async function layout(page,label){
   await page.locator('.wt-suggest button').first().waitFor();
   await layout(page,'suggestions '+width);
   await input.press('Escape');
-  await page.locator('button[type=submit]').click();
+  await page.locator('#directory-search button[type=submit]').click();
   await page.locator('#matched-businesses a').first().waitFor();
   await layout(page,'results '+width);
-  await input.fill('');
+  await input.fill(''); await input.press('Escape');
  }
  await page.locator('.wt-chips button').first().click();
  await page.waitForSelector('.wt-chips [aria-pressed=true]');

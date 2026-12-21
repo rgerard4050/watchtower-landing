@@ -5,17 +5,60 @@
 <meta property="og:title" content="Ocala & Marion County Business Directory | Sentinel"><meta property="og:description" content="Search {{total}} Marion County business listings with profiles, maps source references and public contact details.">
 <meta property="og:url" content="https://directory.ocalaassetsecurity.com/business-index"><meta name="twitter:card" content="summary">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Ocala & Marion County Business Directory | Sentinel","url":"https://directory.ocalaassetsecurity.com/business-index"}</script>
+<link rel="stylesheet" href="/business-index/assets/maplibre-gl.css">
 <link rel="stylesheet" href="/business-index/assets/modern-search.css">
-<script defer src="/business-index/assets/modern-search.js"></script></head><body>
+<link rel="stylesheet" href="/business-index/assets/discovery.css">
+<script defer src="/business-index/assets/maplibre-gl.js"></script>
+<script type="module" src="/business-index/assets/modern-search.js"></script></head>
+<body class="discovery" data-sheet="partial">
 <header><a class="brand" href="/business-index"><img width="60" height="60" src="/business-index/assets/sentinel-logo.png" alt=""><span>Sentinel<small>Business Index</small></span></a><nav aria-label="Primary"><a href="/business-index">Directory</a><a href="/business-index/locations">Locations</a><a href="/business-index/industries">Industries</a></nav></header>
-<main><section class="hero"><p class="eyebrow">Marion County, Florida</p><h1>Find a local business<span>.</span></h1>
-<p class="lede">Search {{total}} Marion County listings by name, industry or location.</p>
-<form id="directory-search" class="search-form" action="/business-index"><label for="business-query">Business, industry or location</label>
-<input id="business-query" type="search" name="q" maxlength="100" placeholder="Try coffee or Ocala">
-<input type="hidden" name="state" value="fl">
-<button class="cta" type="submit"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Search</button></form></section>
-<section id="search-results" hidden aria-label="Search results">
-<h2>Search results</h2><p id="search-status" role="status"></p><ul id="matched-businesses" class="profiles"></ul>
-<button class="cta" id="more-matches" type="button" hidden>More results</button></section>
-<!-- county-browse -->
-<p><a href="/business-index/industries">All industries</a></p></main><footer><p><a href="/business-index/sources">Sources and verification</a> · <button class="link-button" type="button" id="analytics-choice">Analytics preferences</button></p></footer></body></html>
+<main>
+<section class="workspace" aria-label="Business discovery">
+<div class="map-stage">
+<div id="map" role="region" aria-label="Interactive Marion County business map"></div>
+<div class="tools">
+<button id="theme" aria-label="Switch map style" title="Light or dark map" data-icon="Moon"></button>
+<button id="home" aria-label="Recenter on Ocala" title="Recenter on Ocala" data-icon="Locate"></button>
+<button id="locate" aria-label="Use current location" title="Use current location" data-icon="Navigation"></button>
+<button id="plus" aria-label="Zoom in" data-icon="Plus"></button>
+<button id="minus" aria-label="Zoom out" data-icon="Minus"></button>
+</div>
+<button id="area" hidden data-icon="ScanSearch">Search this area</button>
+<div id="map-message" role="status" hidden></div>
+</div>
+<div class="searchbox">
+<form id="directory-search" action="/business-index/">
+<button id="menu" type="button" aria-label="Directory navigation"><img src="/business-index/assets/sentinel-logo.png" alt="" width="36" height="36"></button>
+<input type="search" aria-label="Business, industry or location" name="q" maxlength="100" placeholder="Search Marion County" autocomplete="off" aria-controls="suggestions" aria-autocomplete="list" role="combobox" aria-expanded="false">
+<button type="button" class="wt-voice" aria-label="Search by voice" data-icon="Mic"></button>
+<button type="submit" aria-label="Search" data-icon="Search"></button>
+</form>
+<div class="wt-suggest" id="suggestions" role="listbox"></div>
+<div class="filterbar">
+<button class="wt-near" aria-pressed="false" data-icon="Navigation">Near me</button>
+<select class="wt-category" aria-label="Industry filter"><option value="">All industries</option></select>
+<button id="view" data-icon="List">List</button>
+</div>
+<div class="wt-chips" role="group" aria-label="Quick categories"></div>
+<div id="near-settings" hidden>
+<div class="near-row"><label for="radius">Radius</label><select id="radius"><option>1</option><option>3</option><option selected>5</option><option>10</option><option>25</option><option>50</option></select> mi
+<button id="manual">Set location</button><button id="reset" aria-label="Clear location" data-icon="X"></button></div>
+<form id="manual-form" hidden><input aria-label="Coordinates" placeholder="Latitude, longitude" required><button>Apply</button><button type="button" id="pick">Pick on map</button></form>
+</div>
+<p role="status" class="wt-hints"></p>
+</div>
+<button id="collapse" aria-expanded="true" aria-label="Collapse search panel" data-icon="ChevronLeft"></button>
+<section id="sheet" aria-label="Results and details">
+<button id="handle" aria-label="Change results panel height"><span></span></button>
+<div id="results">
+<div class="summary"><h1>Marion County<span>, FL</span></h1><p id="search-status" role="status">Loading businesses…</p></div>
+<div id="scroll"><ul id="matched-businesses"></ul><button id="more-matches" hidden>More results</button>
+<div id="browse"><!-- county-browse --><p><a href="/business-index/industries">All industries</a> · <a href="/business-index/sources">Sources</a></p></div></div>
+</div>
+<article id="detail" hidden></article>
+</section>
+</section>
+</main>
+<dialog id="nav-dialog"><button data-icon="X" aria-label="Close navigation"></button>
+<strong>Sentinel Business Index</strong><a href="/business-index/">Directory</a><a href="/business-index/locations">Locations</a><a href="/business-index/industries">Industries</a><a href="/business-index/sources">Sources and verification</a></dialog>
+</body></html>

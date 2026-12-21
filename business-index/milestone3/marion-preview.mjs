@@ -13,6 +13,19 @@ const write=(name,data)=>{
   writeFileSync(path,data);
 };
 const put=(file,data)=>write('business-index/'+file,data);
+import {validate} from './search-ui/coverage.mjs';
+import {createRequire} from 'node:module';
+const lib='search-ui/node_modules/';
+for(const file of ['maplibre-gl.css','maplibre-gl.js'])put('assets/'+file,ui(lib+'maplibre-gl/dist/'+file));
+put('licenses/maplibre.txt',ui(lib+'maplibre-gl/LICENSE.txt'));
+put('licenses/lucide.txt',ui(lib+'lucide/LICENSE'));
+const icons=createRequire(import.meta.url)('./search-ui/node_modules/lucide/dist/umd/lucide.js');
+const symbols=Object.fromEntries('Moon Sun Locate Navigation Plus Minus ScanSearch Mic Search List X ChevronLeft ChevronRight Map Utensils Car HeartPulse Hammer Scissors ShoppingBag Briefcase Store Coffee Building2 Church Trees GraduationCap MapPin ArrowLeft ArrowUpRight Phone Globe Copy Share2 Check SearchX Landmark'.split(' ').map(name=>{
+  assert(icons[name],name);
+  return [name,icons[name]];
+}));
+put('assets/icons.json',JSON.stringify(symbols));
+for(const name of ['discovery.css','public-map.js'])put('assets/'+name,ui('search-ui/'+name));
 const rows=JSON.parse(read('assets/search-fl.json')).filter(r=>r[3]==='Marion County');
 const ids=new Set(rows.map(r=>r[1]));
 assert.equal(rows.length,8340);
@@ -82,21 +95,31 @@ put('assets/sentinel-logo.png',ui('sentinel-logo.png'));
 for(const name of ['modern-search.js','modern-search.css'])put('assets/'+name,ui('search-ui/'+name));
 put('assets/search-fl.json',JSON.stringify(rows));
 const coords=JSON.parse(read('assets/marion-coordinates.json'));
-put('assets/marion-coordinates.json',JSON.stringify(Object.fromEntries(Object.entries(coords).filter(([id])=>ids.has(id)))));
+put('assets/marion-coordinates.json',JSON.stringify(validate(rows,coords)));
 put('llms.txt',read('llms.txt').replace('Watchtower','Sentinel').replace('Free U.S.','Marion County, Florida').replaceAll('https://www.ocalaassetsecurity.com/business-index',origin+base));
 function branded(html){
   return html.replaceAll(' | Watchtower',' | Sentinel')
     .replaceAll('>WATCHTOWER BUSINESS INDEX</a>','><img width="44" height="44" src="/business-index/assets/sentinel-logo.png" alt="" style="vertical-align:middle"> Sentinel Business Index</a>');
 }
 for(const name of ['sources','developers'])page(name,branded(read(name+'.html')));
+const streets=new Map();
 for(const [,id,city,,industry] of rows){
   assert(/^place-[a-f0-9-]+$/.test(id));
   const path='profiles/'+id;
   const html=branded(read(path+'.html')).replace(/href="\/business-index\/industries\/[^"]+"/g,
     'href="'+base+'/industries/'+slug(industry)+'"');
   assert(html.includes('Marion County')&&html.includes('marion-actions.js'),id);
+  if(coords[id]){
+    const address=html.match(/<dt>Published address<\/dt><dd>([^<]+)<\/dd>/)?.[1].replaceAll('&amp;','&');
+    if(address){
+      const prior=streets.get(address);
+      if(!streets.has(address))streets.set(address,id);
+      else if(prior&&String(coords[prior])!==String(coords[id]))streets.set(address,null);
+    }
+  }
   page(path,html);
 }
+put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>id)));
 const xml='<?xml version="1.0" encoding="UTF-8"?>\n';
 const ns=' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
 put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(paths,p=>'<url><loc>'+origin+base+(p?'/'+p:'')+'</loc></url>').join('\n')+'</urlset>');
