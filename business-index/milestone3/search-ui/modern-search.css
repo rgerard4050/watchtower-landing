@@ -91,3 +91,6 @@ footer { margin-top: 2.5rem; padding: 1.5rem 0; border-top: 1px solid var(--rule
   .wt-chips button { padding-inline: .7rem; font-size: .88rem }
   .brand img { width: 48px; height: 48px }
 }
+.listings a { flex-direction: column; align-items: flex-start; gap: .35rem }
+.listings span { font-size: .92rem; font-weight: 400 }
+.hero h1 { overflow-wrap: anywhere }
