@@ -21,6 +21,7 @@ const base=process.argv[2];
    assert.equal(await cityLinks.filter({hasText:city}).locator('span').textContent(),count.toLocaleString('en-US'));
    await query.fill(city);
    await expectCount(count);
+   await page.locator('.wt-card-location').filter({hasText:city+', FL'}).first().waitFor();
    for(const text of await page.locator('.wt-card-location').allTextContents())assert.equal(text,city+', FL · Marion County');
   }
   for(const city of forbidden){
