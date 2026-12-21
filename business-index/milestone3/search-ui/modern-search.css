@@ -1,0 +1,93 @@
+﻿/* Sentinel directory landing page. Shared profile styles stay on detail pages. */
+:root {
+  color-scheme: dark;
+  --paper: #060b10;
+  --ink: #eaf1ed;
+  --muted: #b5c9c7;
+  --gold: #e6bf76;
+  --mint: #77ddc2;
+  --rule: #395057;
+  --card: #101c21;
+  font: 100%/1.5 "Segoe UI", system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+}
+* { box-sizing: border-box }
+body, ul, p, h1, h2 { margin: 0 }
+ul { list-style: none; padding: 0 }
+[hidden], :empty:is(.wt-suggest,.wt-hints) { display: none }
+a { color: inherit; text-decoration: none }
+a:hover, nav a:first-child, .brand small { color: var(--gold) }
+:focus-visible { outline: 3px solid var(--mint); outline-offset: 4px }
+header, main, footer { width: min(73rem, 93%); margin-inline: auto }
+header, .brand, nav, button, .wt-chips, .wt-controls, .directory-links a {
+  display: flex; align-items: center; gap: .65rem;
+}
+header, nav, .wt-chips, .wt-controls { flex-wrap: wrap }
+header { justify-content: space-between; padding-block: 1.2rem; gap: 1rem }
+.brand { font-size: 1.25rem; font-weight: 750; letter-spacing: .13em; text-transform: uppercase }
+.brand img { border-radius: 50% }
+.brand small { display: block; font-size: .71rem; letter-spacing: .19em }
+nav { gap: clamp(.9rem,3vw,2.4rem); font-weight: 600 }
+nav a { padding-block: .6rem }
+.hero {
+  border: 1px solid var(--rule);
+  border-radius: 1.6rem;
+  padding: clamp(1rem,4vw,3.6rem);
+  background: radial-gradient(ellipse at 95% 0%, #18463f 0%, transparent 62%), linear-gradient(135deg,#11252a,#0c171e);
+}
+.eyebrow { color: var(--gold); letter-spacing: .16em; text-transform: uppercase; font-size: .8rem; font-weight: 750 }
+h1 { font: 500 clamp(2.3rem,5.7vw,4.75rem)/1.09 Georgia,serif; letter-spacing: -.04em; margin: .6rem 0 }
+h1 span { color: var(--gold) }
+.lede, #search-status, .wt-card-location, footer { color: var(--muted) }
+.lede { font-size: clamp(1rem,1.6vw,1.16rem) }
+.search-form { margin-top: 1.65rem; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .65rem }
+label { grid-column: 1/-1; font-size: .94rem; font-weight: 650 }
+button, input, select {
+  min-width: 0; max-width: 100%; min-height: 3rem;
+  border: 1px solid #668285; border-radius: .8rem; padding: .65rem 1rem;
+  background: #112329; color: var(--ink); font: inherit;
+}
+button, select { cursor: pointer; font-weight: 600 }
+button { justify-content: center; overflow-wrap: anywhere }
+button:hover, select:hover, .wt-suggest .active { background: #203c40; border-color: var(--mint) }
+button[aria-pressed=true] { color: var(--paper); background: var(--mint) }
+input[type=search] {
+  width: 100%; min-height: 4rem; font-size: clamp(1.05rem,2vw,1.25rem);
+  background: #fafcfb; color: #0b2228; color-scheme: light; border: 0;
+}
+input::placeholder { color: #526465; opacity: 1 }
+.cta { background: var(--gold); color: #11191c; border: 0; font-weight: 750; font-size: 1.1rem; padding-inline: 2rem }
+.cta:hover { background: #f6d491 }
+.wt-controls { margin-top: .85rem }
+.wt-controls select { flex: 1 1 23rem; padding-right: .5rem }
+.wt-controls button { flex: 1 0 auto }
+.wt-chips { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); gap: .55rem }
+.wt-chips button { border-radius: 2rem; font-size: .92rem; min-height: 2.8rem; padding: .55rem .92rem }
+.wt-suggest, #matched-businesses, .directory-links { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap: .8rem; margin-block: 1rem }
+.wt-suggest button { justify-content: start; text-align: left }
+.wt-hints { margin-top: 1rem; color: var(--mint) }
+h2 { margin: 2.2rem 0 .5rem; font-size: 1.45rem; line-height: 1.3 }
+.directory-links a, .wt-card, .wt-skeleton, .wt-empty {
+  background: var(--card); padding: 1rem 1.2rem; border-radius: 1rem; border: 1px solid var(--rule); overflow-wrap: anywhere;
+}
+.directory-links a { justify-content: space-between; height: 100%; font-weight: 600 }
+.directory-links span, .wt-card-category, .wt-card small, main > p a { color: var(--mint) }
+.directory-links a:hover, .wt-card:hover { border-color: var(--gold) }
+.wt-card h2 { font-size: 1.2rem; margin: .25rem 0 .6rem }
+.wt-skeleton { min-height: 8rem }
+.wt-empty { grid-column: 1/-1 }
+.wt-empty-icon { margin-right: .6rem }
+mark { background: var(--gold); color: var(--paper) }
+footer { margin-top: 2.5rem; padding: 1.5rem 0; border-top: 1px solid var(--rule) }
+.link-button { display: inline; padding: 0; border: 0; background: transparent; color: inherit }
+@media (max-width: 42rem) {
+  header { justify-content: center; gap: .25rem; padding-block: .8rem }
+  nav { width: 100%; justify-content: space-evenly; font-size: .94rem }
+  .search-form { grid-template-columns: minmax(0,1fr) }
+  .cta { min-height: 3.3rem }
+  .wt-controls select { flex-basis: 100% }
+  .wt-controls button { padding-inline: .55rem; gap: .35rem }
+  .wt-chips button { padding-inline: .7rem; font-size: .88rem }
+  .brand img { width: 48px; height: 48px }
+}
