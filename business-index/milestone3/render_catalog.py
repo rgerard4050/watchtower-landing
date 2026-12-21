@@ -388,6 +388,7 @@ Publisher-listed profiles carry the publisher's identity, location and contact i
         (site / 'licenses' / name).write_bytes(license_text)
     here = Path(__file__).parent
     aliases = {raw["slug"]: raw.get("aliases", []) for raw in payload["profiles"]}
+    (assets / 'sentinel-logo.png').write_bytes((here / 'sentinel-logo.png').read_bytes())
     (assets / 'directory.css').write_text((here / 'catalog.css').read_text(encoding='utf8'), encoding='utf8')
     script = (here / 'catalog.js').read_text(encoding='utf8')
     if national:

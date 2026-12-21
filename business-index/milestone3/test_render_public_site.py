@@ -32,6 +32,8 @@ class PublicSiteRendererTest(unittest.TestCase):
                 self.assertNotIn(private, combined.lower())
             index = (destination / "business-index" / "index.html").read_text(encoding="utf-8")
             self.assertIn('name="viewport"', index)
+            self.assertIn('color-scheme:dark', index)
+            self.assertTrue((destination / "business-index" / "assets" / "sentinel-logo.png").is_file())
             self.assertIn('type="search"', index)
             self.assertIn('href="/business-index/profiles/alpha-roofing"', index)
             self.assertIn("URLSearchParams", index)
@@ -64,7 +66,7 @@ class PublicSiteRendererTest(unittest.TestCase):
                 "profiles": 2, "excluded_unverified": 1, "mode": "staging",
                 "path": str(destination / "business-index"),
             })
-            combined = "\n".join(path.read_text(encoding="utf-8") for path in destination.rglob("*") if path.is_file())
+            combined = "\n".join(path.read_text(encoding="utf-8") for path in destination.rglob("*") if path.is_file() and path.suffix != ".png")
             self.assertNotIn("Reported Only", combined)
             self.assertNotIn("profiles/reported-only", combined)
             self.assertFalse((destination / "business-index" / "profiles" / "reported-only.html").exists())

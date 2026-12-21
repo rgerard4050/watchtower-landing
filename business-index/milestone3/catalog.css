@@ -193,3 +193,30 @@ summary{color:var(--blue);font-weight:500;font-size:14px}
  .profile-actions a{font-size:14px;padding:10px}
  footer{margin-top:36px}
 }
+
+/* Sentinel Concordia — Ocala Business Index */
+:root{color-scheme:dark;--paper:#060b10;--ink:#eaf1ed;--blue:#65d3b5;--muted:#a9bbb8;--rule:#304248;--gold:#e6bf76;--card:#101c21;--raised:#17272c}
+html{background:var(--paper)}
+body{accent-color:var(--blue)}
+.brand{color:var(--gold);gap:8px}
+.brand img{width:36px;height:36px;border-radius:50%;flex:none}
+.brand span{color:var(--muted);border-color:var(--rule)}
+input,select,textarea,.search-form,#business-suggestions,.extra-filters input,.extra-filters select{background:var(--card);border-color:var(--rule);color:var(--ink)}
+.search-form{border-radius:14px;box-shadow:0 16px 45px #0005}
+.search-form:focus-within{border-color:var(--gold);box-shadow:0 0 0 3px #e6bf7625}
+.search-form input::placeholder,.examples a,kbd{color:var(--muted)}
+kbd{border-color:var(--rule)}
+#business-suggestions{box-shadow:0 12px 26px #0007;border-radius:10px}
+#business-suggestions li:hover,#business-suggestions [aria-selected=true],.directory-links a:hover,.latest a:hover,.card:hover,.profiles>li:hover{background:var(--raised);color:var(--blue)}
+.cta,.profile button,.map-pin{background:var(--gold);color:var(--paper);border-color:var(--gold);border-radius:8px}
+.cta:hover,.profile button:hover{background:#f1d298;color:var(--paper)}
+.map-link,.profile-actions .cta:not(:first-child){color:var(--blue);border-color:var(--rule)}
+.directory-links a:after,.profiles .card:after{color:var(--gold)}
+.profiles .card{padding:16px 14px;margin:8px 0;border:1px solid var(--rule);border-radius:10px;background:var(--card)}
+.profiles .card:hover{background:var(--raised);border-color:var(--blue)}
+.switches,.latest h2,.history li:not(:last-child)::after{border-color:var(--rule)}
+.map-points,.analytics-dialog{background:var(--card);color:var(--ink)}
+.analytics-dialog::backdrop{background:#0009}
+:focus-visible{outline-color:var(--gold)}
+::selection{background:#315b55;color:white}
+@media(max-width:620px){.brand span{margin-left:2px;padding-left:8px}.brand img{width:30px;height:30px}.profiles .card{padding:12px}}
