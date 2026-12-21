@@ -33,7 +33,7 @@ def correct(c,i,f,v,reason,undo=False):
         previous=c.execute("select value from facts where id=? and field=? and kind in ('correction','undo') order by seq desc limit 1 offset 1",(i,f)).fetchone()
         if not previous:previous=c.execute("select value from facts where id=? and field=? and kind in ('baseline','accepted') order by seq desc limit 1",(i,f)).fetchone()
         v=json.loads(previous[0]) if previous else None
-    if f in ('coordinates','address','imagery','actions'):raise ValueError('Use the boundary or media review pipeline')
+    if f in ('coordinates','address','imagery','actions','identity'):raise ValueError('Use the boundary or media review pipeline')
     if f=='industry' and v not in {x['industry'] for x in originals(c).values()}:raise ValueError('Unknown category')
     if f=='website' and v and not domain(v):raise ValueError('Invalid website')
     if f=='phone' and v and not re.fullmatch(r'\+?[\d(). -]{7,24}',v):raise ValueError('Invalid telephone')
@@ -55,6 +55,7 @@ def compare(c,d,e,source,ref):
     high=nm and tel and addr and not e.get('multiple')
     rank=round(.35*nm+.35*addr+.28*tel,2)
     stamp=now()
+    if high and source=='Overture':high=False
     if high:
         fact(c,i,'identity','corroborated',source,ref,rank,'accepted',stamp,stamp)
     if nm and tel and s and not addr:issue(c,i,'address','possible relocation or shared telephone',94,s)
@@ -88,9 +89,18 @@ def ingest_batch(c,path):
         if not admissible(e) or not e.get('source_id'):continue
         ref='|'.join((obj['license'],obj['release'],str(e['source_id']),sha))
         keys=[phone(e.get('phone')),namekey(e.get('name')),street(e.get('street'))]
-        votes=Counter(i for k in keys if k for i in index.get(k,()))
+        votes=Counter(i for k in set(keys) if k for i in index.get(k,()))
         matches=[i for i,n in votes.items() if n>=2]
-        if len(matches)==1:compare(c,data[matches[0]],e,obj['source'],ref)
+        stable='place-'+str(e['source_id']).removeprefix('place-')
+        if obj['source']=='Overture' and stable in data:
+            # Publisher refresh is not independent verification.
+            for field in FIELDS:
+                if not e.get(field):continue
+                fact(c,stable,field,e[field],obj['source'],ref,None,'candidate',obj['release'])
+                if field in ('address','phone','website','name','industry') and key(data[stable].get(field))!=key(e[field]):
+                    issue(c,stable,field,'publisher change',80,ref)
+            if e.get('closed'):issue(c,stable,'status','closure signal requires review',98,ref)
+        elif len(matches)==1:compare(c,data[matches[0]],e,obj['source'],ref)
         elif not matches:local_candidate(c,e,obj['source'],ref)
         else:
             for i in matches:issue(c,i,'identity','ambiguous external match',85,ref)

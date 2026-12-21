@@ -50,3 +50,26 @@ def signals(c,data):
             issue(c,i,'establishment','verify relationship or service area',45,d['name'])
         if re.search(r'\b(closed|formerly|relocated|moved)\b',d['name'],re.I):issue(c,i,'status','review history',88,d['name'])
 
+def resolve_pairs(c,data):
+    """Link strong duplicate identities privately without suppressing source profiles."""
+    c.execute('create table if not exists identity_links(a text,b text,reason text,first_seen text,last_seen text,active integer,primary key(a,b))')
+    stamp=now()
+    previous={(r['a'],r['b']) for r in c.execute('select * from identity_links where active=1')}
+    active=set()
+    for row in c.execute("select * from pairs where reason='name,address,phone,site'"):
+        a,b=row['a'],row['b'];x,y=data[a],data[b]
+        if len(phone(x['phone']))!=10 or not domain(x.get('website')):continue
+        if x['suite']!=y['suite'] or x['city']!=y['city'] or key(x['name'])!=key(y['name']):continue
+        if any(x.get(k)!=y.get(k) for k in ['parent','establishment','franchise']):continue
+        if x.get('coordinates') and y.get('coordinates'):
+            if math.dist(x['coordinates'],y['coordinates'])>0.00045:
+                issue(c,a,'coordinates','matching identifiers but distinct points',90,b);continue
+        if x['industry']!=y['industry']:issue(c,a,'industry','linked identity has different categories',88,b)
+        active.add((a,b))
+        c.execute('insert into identity_links values(?,?,?,?,?,1) on conflict(a,b) do update set active=1,last_seen=excluded.last_seen',(a,b,row['reason'],stamp,stamp))
+        if (a,b) not in previous:event(c,'linked identity',a,b)
+    for a,b in previous-active:
+        c.execute('update identity_links set active=0 where a=? and b=?',(a,b))
+        event(c,'unlinked identity',a,b)
+    return len(active)
+

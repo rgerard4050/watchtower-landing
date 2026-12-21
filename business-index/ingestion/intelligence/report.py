@@ -11,7 +11,7 @@ def metrics(c):
     for e in issues:e['name']=data.get(e['id'],{}).get('name',e['id'])
     corrections=[dict(r) for r in c.execute("select id,field,kind,observed,value from facts where kind in ('correction','undo') order by seq desc limit 25")]
     return dict(at=now(),total=len(data),categories=len(set(d['industry'] for d in data.values())),coverage=present,
-        verified=len(verified),duplicate_pairs=scalar('select count(*) from pairs'),
+        verified=len(verified),identity_links=scalar("select count(*) from identity_links where active=1") if scalar("select count(*) from sqlite_master where name='identity_links'") else 0,duplicate_pairs=scalar('select count(*) from pairs'),
         classification_conflicts=len(conflicts),missing_websites=len(data)-present['website'],missing_coordinates=len(data)-present['coordinates'],
         stale=sum(not r[0] or r[0][:10]<cutoff for r in c.execute("select max(case when kind='baseline' or verified is not null then observed end) from facts where field in ('name','identity') group by id")),
         stale_days=90,website_queue=scalar('select count(*) from jobs'),attempted=scalar('select count(*) from jobs where checked is not null'),

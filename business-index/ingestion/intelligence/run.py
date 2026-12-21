@@ -1,7 +1,7 @@
 ﻿"""Run the private pipeline. Public site changes require a separate preview build."""
 from webcheck import *
 from report import report
-from maintenance import local_feeds, signals
+from maintenance import local_feeds, signals, resolve_pairs
 import argparse,concurrent.futures,subprocess
 def execute(c,policy,limit,benchmark=False):
     # Only explicitly reviewed hosts. No paid service requests by this runner.
@@ -49,16 +49,42 @@ def run():
             from media import prepare
             data=effective(c)
             if args.mode=='cycle':
-                reconcile(c,data);signals(c,data)
+                reconcile(c,data);signals(c,data);resolve_pairs(c,data)
                 for i,d in data.items():
                     if d.get('template')!=template(d['industry']):issue(c,i,'industry','template changed',55,d['industry'])
                 c.commit()
                 batch=PRIVATE/'address-batch.json'
-                argv=['node',str(ROOT/'../../milestone3/search-ui/coverage.mjs'),(PRIVATE/'source.txt').read_text(encoding='utf-8-sig').strip(),str(PRIVATE/'coordinates.json')]
+                source=Path((PRIVATE/'source.txt').read_text(encoding='utf-8-sig').strip())
+                if not source.exists():
+                    from archive import restore
+                    source=PRIVATE/'restored-release'
+                    if not source.exists():
+                        archive=PRIVATE/'archive'/(PRIVATE/'map-archive.txt').read_text().strip()
+                        restore(archive,source)
+                signature=digest([digest(batch.read_bytes()) if batch.exists() else None,digest((ROOT/'../../milestone3/search-ui/coverage.mjs').read_bytes()),digest((source/'business-index/assets/marion-coordinates.json').read_bytes())])
+                last=PRIVATE/'geo.cache'
+                argv=['node',str(ROOT/'../../milestone3/search-ui/coverage.mjs'),str(source),str(PRIVATE/'coordinates.json')]
                 if batch.exists():argv.append(str(batch))
-                subprocess.run(argv,check=True,timeout=300)
+                if not last.exists() or last.read_text()!=signature or not (PRIVATE/'coordinates.json').exists():
+                    subprocess.run(argv,check=True,timeout=300)
+                    last.write_text(signature)
+                if (PRIVATE/'coordinates.json').exists():
+                    for entry in json.loads((PRIVATE/'coordinates.json').read_text(encoding='utf8'))['review']:
+                        if entry['proposal']:
+                            proposal=entry['proposal']
+                            for r in entry['records']:
+                                if r['id'] not in data or data[r['id']]['coordinates']:continue
+                                fact(c,r['id'],'coordinates',proposal['latLon'],proposal['source'],proposal['sourceId'],proposal['confidence'])
+                                issue(c,r['id'],'coordinates','pending map review',70,entry['address'])
             prepare(c,data)
             if args.mode=='cycle':event(c,'cycle',None,'complete')
             c.commit()
         report(c)
+        from summary import create
+        create(c)
+        if args.mode=='cycle':
+            result=subprocess.run([sys.executable,'-B','-m','unittest','test_real'],cwd=ROOT,capture_output=True,text=True,timeout=240)
+            event(c,'regression',None,result.stderr[-2000:])
+            c.commit()
+            result.check_returncode()
 if __name__=='__main__':run()

@@ -19,7 +19,6 @@ def street(s):
     d=dict(street='st',avenue='ave',boulevard='blvd',road='rd',drive='dr',suite='ste',highway='hwy',lane='ln',court='ct',north='n',south='s',east='e',west='w')
     return ' '.join(d.get(x,x) for x in key(s).split())
 def template(s):
-    overrides=ROOT/'industry-overrides.json'
     if s in OVERRIDES: return OVERRIDES[s]
     return next(k for k,(rule,_) in RULES.items() if re.search(rule,s,re.I))
 OVERRIDES=json.loads((ROOT/'industry-overrides.json').read_text(encoding='utf-8-sig')) if (ROOT/'industry-overrides.json').exists() else {}
@@ -29,6 +28,7 @@ def connect(folder=PRIVATE):
     c.row_factory=sqlite3.Row
     c.executescript("""
     pragma journal_mode=WAL;
+    pragma cache_size=-98304;
     create table if not exists originals(id text primary key,sha text,source text,data text,created text);
     create table if not exists facts(seq integer primary key,id text,field text,value text,source text,ref text,confidence real,observed text,verified text,kind text,fingerprint text unique);
     create index if not exists factid on facts(id,field,seq);
@@ -45,7 +45,7 @@ def issue(c,i,f,reason,priority,detail=''):
     c.execute("""insert into issues values(?,?,?,?,?,?,null) on conflict(id,field,reason)
     do update set detail=excluded.detail,seen=excluded.seen,resolved=null,priority=excluded.priority""",(i,f,reason,priority,str(detail)[:900],now()))
 def fact(c,i,f,v,source,ref,confidence,kind='candidate',observed=None,verified=None):
-    sig=digest([i,f,v,source,ref,kind])
+    sig=digest([i,f,v,source,ref,kind,verified[:10] if verified else None])
     return c.execute('insert or ignore into facts(id,field,value,source,ref,confidence,observed,verified,kind,fingerprint) values(?,?,?,?,?,?,?,?,?,?)',
         (i,f,pack(v),source,ref,confidence,observed or now(),verified,kind,sig)).rowcount
 def originals(c):
