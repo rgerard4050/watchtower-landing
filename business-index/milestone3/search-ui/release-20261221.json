@@ -1,0 +1,15 @@
+{
+    "project":  "watchtower-business-index",
+    "preview":  "5ae20be5-556b-41f1-b8e5-37dc47747c1d",
+    "rollback":  "c777a770-1e94-496f-ba55-d3cf5a44061d",
+    "scope":  "Marion County",
+    "profiles":  8340,
+    "pages":  9446,
+    "sha256":  {
+                   "index.html":  "41B45744A47EEB09104FCD5A682F9D10308A15A79A64487AE885FFBB9F130E59",
+                   "assets/search-fl.json":  "5A27AB14920682F64287DEB7F2E308A3674732F93CC26A2CF4C4159D586FE9A2",
+                   "assets/modern-search.js":  "3CDA8B0CCFB3D48148EF5AAF4FCCB96D0E8BBCEE45B34EA84DCB5955F388D9C5",
+                   "assets/public-map.js":  "F680A20229EBA003520365BDF088F8B30BA5001777DDADDE122CC8E0698041CB",
+                   "sitemap.xml":  "09589DB084E69391AF1868476D342CCE4BE9ED38BCC73579D3F8951172893565"
+               }
+}
