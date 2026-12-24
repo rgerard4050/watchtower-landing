@@ -38,10 +38,7 @@ class Console(BaseHTTPRequestHandler):
                 return self.send(400,'Expected a JSON decision.')
             request=json.loads(self.rfile.read(size))
             if not isinstance(request,dict):raise ValueError('Invalid decision.')
-            with closing(sqlite3.connect(PRIVATE/'evidence.sqlite',timeout=10,isolation_level=None)) as c:
-                c.row_factory=sqlite3.Row
-                c.execute('PRAGMA foreign_keys=ON')
-                c.execute('PRAGMA busy_timeout=10000')
+            with closing(connect(PRIVATE)) as c:
                 result=review.apply(c,request)
             self.send(200,pack(result),'application/json')
         except review.Conflict as exc:self.send(409,str(exc))
