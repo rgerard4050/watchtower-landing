@@ -1,5 +1,5 @@
-﻿from engine import *
-def metrics(c):
+from engine import *
+def metrics(c, *, dashboard=False):
     data=effective(c)
     cutoff=(datetime.now(timezone.utc)-timedelta(days=90)).isoformat()[:10]
     scalar=lambda q:c.execute(q).fetchone()[0]
@@ -7,7 +7,7 @@ def metrics(c):
     present['imagery']=scalar("select count(distinct id) from media where ok=1 and expires>date('now')")
     verified={i for i,d in data.items() if d.get('identity')=='corroborated'}
     conflicts={r[0] for r in c.execute("select distinct id from issues where field='industry' and resolved is null")}
-    issues=[dict(r) for r in c.execute('select * from issues where resolved is null order by priority desc,id limit 100')]
+    issues=[dict(r) for r in c.execute('select * from issues where resolved is null order by priority desc,id,field,reason limit ?',(-1 if dashboard else 100,))]
     for e in issues:e['name']=data.get(e['id'],{}).get('name',e['id'])
     corrections=[dict(r) for r in c.execute("select id,field,kind,observed,value from facts where kind in ('correction','undo') order by seq desc limit 25")]
     return dict(at=now(),total=len(data),categories=len(set(d['industry'] for d in data.values())),coverage=present,

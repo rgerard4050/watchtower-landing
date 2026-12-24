@@ -1,6 +1,8 @@
-﻿"""Read-only operator console. No static serving of the data directory."""
+"""Local operator console. No static serving of the data directory."""
 from report import *
-import secrets, webbrowser, os
+import secrets, webbrowser, review
+from contextlib import closing
+from urllib.parse import urlsplit, parse_qs
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import unquote
 PORT=45837
@@ -18,18 +20,45 @@ class Console(BaseHTTPRequestHandler):
           'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
           'Content-Type':typ+'; charset=utf-8'}.items():self.send_header(k,v)
         self.end_headers();self.wfile.write(b.encode())
+    def authorized(self):
+        return secrets.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+token()).encode())
+    def do_POST(self):
+        if self.headers.get('Host')!=HOST or self.headers.get('Origin','http://'+HOST)!='http://'+HOST:
+            return self.send(403,'Forbidden')
+        if not self.authorized():return self.send(401,'Unauthorized')
+        if self.path!='/review':return self.send(404,'Unavailable')
+        try:
+            size=int(self.headers.get('Content-Length',0))
+            if not 0<size<=2*1024*1024 or self.headers.get_content_type()!='application/json':
+                return self.send(400,'Expected a JSON decision.')
+            request=json.loads(self.rfile.read(size))
+            if not isinstance(request,dict):raise ValueError('Invalid decision.')
+            with closing(sqlite3.connect(PRIVATE/'evidence.sqlite',timeout=10)) as c, c:
+                c.row_factory=sqlite3.Row
+                result=review.apply(c,request)
+            self.send(200,pack(result),'application/json')
+        except review.Conflict as exc:self.send(409,str(exc))
+        except (ValueError,TypeError) as exc:self.send(400,str(exc))
+        except sqlite3.Error:self.send(503,'Could not save this decision. Try again.')
     def do_GET(self):
         if self.headers.get('Host')!=HOST:return self.send(403,'Forbidden')
         if self.path in ['/','/dashboard.js']:
             file='dashboard.html' if self.path=='/' else 'dashboard.js'
             return self.send(200,(ROOT/file).read_text(encoding='utf-8-sig'),'text/html' if self.path=='/' else 'text/javascript')
-        if not secrets.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+token()).encode()):return self.send(401,'Unauthorized')
-        with sqlite3.connect((PRIVATE/'evidence.sqlite').as_uri()+'?mode=ro',uri=True) as c:
+        if not self.authorized():return self.send(401,'Unauthorized')
+        with closing(sqlite3.connect((PRIVATE/'evidence.sqlite').as_uri()+'?mode=ro',uri=True)) as c:
             c.row_factory=sqlite3.Row
-            if self.path=='/stats':return self.send(200,pack(metrics(c)),'application/json')
+            if self.path=='/stats':
+                return self.send(200,pack(metrics(c,dashboard=True)|review.queue(c)),'application/json')
+            if self.path.startswith('/pair?'):
+                args=parse_qs(urlsplit(self.path).query)
+                try:
+                    pair=review.snapshot(c,args.get('a',[''])[0],args.get('b',[''])[0])
+                    return self.send(200,pack(pair),'application/json')
+                except ValueError as exc:return self.send(409,str(exc))
             if self.path.startswith('/record/'):
                 i=unquote(self.path[8:])
-                return self.send(200,pack([dict(r) for r in c.execute('select * from facts where id=? order by seq desc',(i,))]),'application/json')
+                return self.send(200,pack(review.evidence(c,i)),'application/json')
         return self.send(404,'Unavailable')
 if __name__=='__main__':
     import socket

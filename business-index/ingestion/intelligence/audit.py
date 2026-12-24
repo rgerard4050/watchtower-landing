@@ -60,11 +60,15 @@ def read_profile(root,row,coords):
     if not re.fullmatch('place-[a-f0-9-]{36}',i) or county!='Marion County' or city not in CITIES: raise ValueError(i)
     content=(root/'profiles'/(i+'.html')).read_bytes()
     h=content.decode('utf-8-sig')
-    x=json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',h,re.S)[1])
+    m=re.search(r'<script type="application/ld\+json">(.*?)</script>',h,re.S)
+    if not m:raise ValueError(i)
+    x=json.loads(m[1])
     obj=x[0] if isinstance(x,list) else x
     a=obj['address']
     if a['addressRegion']!='FL' or a['addressLocality']!=city or obj['name']!=name or i not in obj['@id']: raise ValueError(i)
-    address=html.unescape(re.search(r'<dt>Published address</dt><dd>([^<]+)',h)[1])
+    m=re.search(r'<dt>Published address</dt><dd>([^<]+)',h)
+    if not m:raise ValueError(i)
+    address=html.unescape(m[1])
     suite=re.search(r'(?:\b(?:suite|ste|unit|apt|bldg|floor|flr|building)\.?\s*|#\s*)([a-z0-9-]+)\b',a['streetAddress'],re.I)
     links=[(html.unescape(url),label) for url,label in re.findall(r'href="(https?://[^"]+)"[^>]*>([^<]*)</a>',h) if 'website' in label.lower() or 'social' in label.lower()]
     web=next((u for u,l in links if 'website' in l.lower()),None)

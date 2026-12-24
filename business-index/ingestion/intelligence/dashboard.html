@@ -1,9 +1,93 @@
-﻿<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sentinel · Evidence review</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#08151b;color:#ecf6f2;font:16px/1.5 system-ui}main{width:min(1200px,94%);margin:3vw auto}small{color:#e9c17b;letter-spacing:.12em;text-transform:uppercase}h1{font:clamp(30px,4vw,52px) Georgia;margin:12px 0}h2{margin:32px 0 12px}#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}article,pre,section{border:1px solid #344951;background:#102229;border-radius:14px;padding:16px;overflow:auto}article{color:#b4c8c6}strong{display:block;color:#93ebcf;font-size:26px}table{border-collapse:collapse;width:100%;text-align:left;font-size:14px}td,th{padding:10px;border-bottom:1px solid #32464d;vertical-align:top}th{color:#b7d3d0}button,input{font:inherit;padding:8px 12px;border-radius:10px;border:1px solid #587576;background:#102529;color:#87dfc5;max-width:100%}button{cursor:pointer}#key{width:320px}#state{color:#f4d195}pre{overflow-wrap:anywhere;white-space:pre-wrap}section{max-height:440px}p{color:#bdd0cd}
+
+.bar{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+select{max-width:100%;font:inherit;color:inherit;background:#102529;border:1px solid #587576;padding:8px;border-radius:10px}
+#issues tr[data-row],#pairs tr[data-row]{cursor:pointer}
+tr[data-row]:hover,tr.selected{background:#203d44}
+th{background:#102229;position:sticky;top:-16px;text-align:left}
+#compare,#facts{margin-top:12px;background:#102229;border:1px solid #344951;border-radius:14px;padding:12px;overflow:auto}
+#compare table{table-layout:fixed}#compare th:first-child{width:19%}
+#compare td,#compare th,#facts td,#record,#history td{overflow-wrap:anywhere}
+#compare tr.changed{background:#342f23;color:#ffdf99}
+#compare tr.changed td:first-child{border-left:3px solid #e6bf76}
+#compare th{position:static}
+#note{width:min(100%,380px)}
+#facts{max-height:620px}
+#facts strong{font-size:18px}
+#facts p{margin:8px 0}
+#facts a,button:hover{color:#fff}
+#facts a{overflow-wrap:anywhere}
+#facts td:last-child{min-width:160px}
+#facts td:nth-child(2),#facts td:nth-child(3){max-width:300px}
+#history td:nth-child(3),#history td:nth-child(4){min-width:155px}
+#issues td:nth-child(5){max-width:300px;overflow-wrap:anywhere}
+#issues button,#pairs button{font-size:14px;white-space:normal;text-align:left}
+#notice,#issue-count{color:#f4d195}
+button:disabled{opacity:.55;cursor:default}
+#review,#evidence,#recent{scroll-margin-top:12px}
+@media(max-width:600px){#compare{padding:4px}#compare td,#compare th{padding:6px}#compare button{padding:6px;font-size:13px}}
+#ready tr[data-row]{cursor:pointer}
+#ready input{width:20px;height:20px}
+#preview{background:#102229;color:inherit;border:1px solid #587576;border-radius:14px;width:min(900px,95%);overflow-wrap:anywhere}
+#preview[open]{display:flex;flex-direction:column;max-height:92vh}
+#preview-title{margin:0 0 8px;font-size:20px}
+#preview p{margin:4px 0}
+#kept{overflow:auto;min-height:60px}
+#preview .bar{margin:10px 0 0}
+#merge-error{color:#ffcf8c}
+#preview::backdrop{background:#000b}
+#preview table{table-layout:fixed}
+#preview th{position:static}
+#preview .changed{background:#342f23;color:#ffdf99}
 </style><main><small>Sentinel · Private operations · Marion County</small><h1>Evidence review</h1>
 <form><input type="password" id="key" placeholder="Operator key" autocomplete="off"><button>Refresh</button></form><p id="state">Sign in to review.</p>
-<div id="stats" hidden><div id="cards"></div><p>Corroborated identities require matching name, address and telephone. A conflict is a review candidate. A failed website request never proves closure.</p>
-<h2>Priority exceptions</h2><section id="issues"></section><h2>Potential matches</h2><section id="pairs"></section><h2>Recent corrections</h2><section id="history"></section>
-<h2>Field evidence</h2><form id="lookup"><input id="record" placeholder="Original business ID" required><button>Inspect</button></form><pre id="facts">Choose a record to see its evidence.</pre></div></main><script src="/dashboard.js"></script></html>
+<div id="stats" hidden><div class="bar"><button type="button" id="auto-run">Run safe auto-resolution</button>
+<span role="status" id="auto-result"></span></div>
+<dialog id="auto-dialog" aria-labelledby="auto-title">
+<h2 id="auto-title">Safe auto-resolution</h2><div id="auto-summary"></div>
+<button type="button" id="auto-cancel" autofocus>Cancel</button>
+<button type="button" id="auto-confirm">Confirm and apply</button>
+</dialog>
+<h2>Ready for Decision</h2>
+<div class="bar"><button id="bulk" disabled>Keep Separate (selected)</button><span id="selection" role="status"></span></div>
+<section id="ready"></section>
+<p>Bulk separation requires a score of 70% or less or a clear suite or phone conflict for every selected pair.</p>
+<dialog id="preview" aria-labelledby="preview-title">
+<h2 id="preview-title">Confirm merge</h2>
+<p id="canonical"></p><p id="duplicate"></p>
+<p>Both originals remain available. A keeps its current fields.</p>
+<div id="kept"></div>
+<p id="merge-error" role="alert"></p>
+<div class="bar"><button type="button" id="cancel" autofocus>Cancel</button><button type="button" id="confirm">Confirm merge</button></div>
+</dialog>
+<div id="cards"></div><p>Corroborated identities require matching name, address and telephone. A conflict is a review candidate. A failed website request never proves closure.</p>
+<h2>Priority exceptions</h2>
+<div class="bar">
+ <label>Reason <select id="reason">
+  <option value="">All reasons</option><option value="conflict">Conflicting evidence</option>
+  <option value="branch">Possible relocation / branch</option>
+  <option value="name">Name change / formerly</option><option value="other">Other</option>
+ </select></label>
+ <label><input type="checkbox" id="all"> Show all</label>
+ <span id="issue-count"></span>
+</div>
+<section id="issues"></section>
+<h2>Potential matches <span id="pending-count"></span></h2><section id="pairs"></section>
+<div id="review" hidden>
+ <h2>Match review</h2><p id="match-score"></p>
+ <div id="compare"></div>
+ <p>Merge keeps A as canonical and marks B as its duplicate. Both source records are preserved.</p>
+ <div class="bar"><input id="note" maxlength="500" aria-label="Operator note" placeholder="Operator note (optional)">
+  <button type="button" data-action="merge">Merge</button><button data-action="separate">Keep Separate</button><button data-action="flag">Flag for later</button>
+ </div>
+</div>
+<p id="notice" role="status"></p>
+<div id="recent"><div class="bar"><h2>Recent corrections</h2><button id="undo" disabled>Undo</button></div>
+<section id="history"></section></div>
+<div id="evidence"><h2>Field evidence</h2>
+<form id="lookup"><input id="record" placeholder="Original business ID" aria-label="Original business ID" required><button>Inspect</button></form>
+<section id="facts" aria-live="polite">No record selected.</section></div>
+</div></main><script src="/dashboard.js"></script></html>

@@ -1,4 +1,4 @@
-﻿const {chromium}=require('playwright');
+const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 (async()=>{
@@ -14,7 +14,7 @@ const fs=require('node:fs'),path=require('node:path');
   await page.waitForSelector('#stats');
   assert.match(await page.locator('#cards').innerText(),/8,340/);
   await page.locator('#issues button').first().click();
-  await page.waitForFunction(()=>document.querySelector('#facts').textContent.includes('source'));
+  await page.waitForFunction(()=>document.querySelector('#facts').textContent.includes('Original ID'));
   await page.evaluate(()=>scrollTo(0,0));
   await page.screenshot({path:path.join(__dirname,'private/dashboard.png')});
   console.log('PASS authentication, scope, field evidence and dashboard metrics');
