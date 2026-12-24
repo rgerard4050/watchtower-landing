@@ -23,7 +23,7 @@ class Console(BaseHTTPRequestHandler):
     def authorized(self):
         return secrets.compare_digest(self.headers.get('Authorization','').encode(),('Bearer '+token()).encode())
     def do_POST(self):
-        if self.headers.get('Host')!=HOST or self.headers.get('Origin','http://'+HOST)!='http://'+HOST:
+        if self.headers.get('Host')!=HOST or self.headers.get('Origin')!='http://'+HOST:
             return self.send(403,'Forbidden')
         if not self.authorized():return self.send(401,'Unauthorized')
         if self.path!='/review':return self.send(404,'Unavailable')
