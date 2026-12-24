@@ -1,3 +1,15 @@
 ﻿/private/
 __pycache__/
 *.pyc
+
+*.sqlite*
+*.db
+operator.key
+*.key
+.env*
+.dev.vars
+.wrangler/
+node_modules/
+playwright-report/
+test-results/
+*.png

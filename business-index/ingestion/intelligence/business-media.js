@@ -3,8 +3,10 @@ const catalogue=await fetch(base+'business-media.json').then(r=>r.ok?r.json():{}
 function tag(type,text,cls){
  const el=document.createElement(type);el.textContent=text||'';if(cls)el.className=cls;return el;
 }
+function safeUrl(value){try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)?u.href:null}catch{return null}}
+function safePhoto(p){return p&&/^[a-f0-9]{64}$/i.test(p.sha)&&safeUrl(p.source)&&safeUrl(p.license)}
 function gallery(host,id,name,compact=false){
- const items=catalogue[id];if(!items?.length)return;
+ const items=(catalogue[id]||[]).filter(safePhoto);if(!items.length)return;
  const frame=tag('figure','','sentinel-photo');
  const image=tag('img');image.loading=compact?'lazy':'eager';image.decoding='async';
  const caption=tag('figcaption'),label=tag('strong',name),credit=tag('span');
@@ -13,9 +15,9 @@ function gallery(host,id,name,compact=false){
   const p=items[i];
   image.src=base+'business-media/'+p.sha+'.jpg';
   image.alt=name+' · '+p.kind;
-  if(compact){credit.textContent=p.credit+' · CC BY-SA';return}
+  if(compact){credit.textContent=[p.credit,p.license_label||p.license].filter(Boolean).join(' ? ');/* · */return}
   const source=tag('a',p.credit),rights=tag('a','License');
-  source.href=p.source;rights.href=p.license;
+  source.href=safeUrl(p.source);rights.href=safeUrl(p.license);source.rel=rights.rel='noopener noreferrer';
   credit.replaceChildren(source,' · ',rights,' · Cropped display');
  }
  render(0);
@@ -46,4 +48,4 @@ export function panel(host,id,name,doc){
  const evidence=doc.querySelector('.evidence');
  if(evidence)host.append(document.importNode(evidence,true));
 }
-for(const el of document.querySelectorAll('[data-gallery]'))gallery(el,el.dataset.gallery,document.querySelector('h1').textContent);
+for(const el of document.querySelectorAll('[data-gallery]'))gallery(el,el.dataset.gallery,document.querySelector('h1')?.textContent||'');

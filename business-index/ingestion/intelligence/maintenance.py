@@ -67,6 +67,8 @@ def resolve_pairs(c,data):
         if x.get('coordinates') and y.get('coordinates'):
             if math.dist(x['coordinates'],y['coordinates'])>0.00045:
                 issue(c,a,'coordinates','matching identifiers but distinct points',90,b);continue
+        if template(x['industry']) != template(y['industry']):
+            issue(c,a,'industry','incompatible industry templates require manual review',90,b);continue
         if x['industry']!=y['industry']:issue(c,a,'industry','linked identity has different categories',88,b)
         active.add((a,b))
         c.execute('insert into identity_links values(?,?,?,?,?,1) on conflict(a,b) do update set active=1,last_seen=excluded.last_seen',(a,b,row['reason'],stamp,stamp))

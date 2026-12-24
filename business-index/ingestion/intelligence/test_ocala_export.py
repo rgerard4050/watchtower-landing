@@ -20,6 +20,60 @@ class OcalaExport(unittest.TestCase):
         self.assertEqual(len(rejected), 2)
         self.assertEqual({r["id"] for r in json.loads(clean[0]["provenance"])}, {"a", "b", "c"})
 
+    def test_conflicting_contacts_remain_distinct(self):
+        rows = [record("Example Shop", id="a", phone="352-555-0101", website="https://one.example"),
+                record("Example Shop", id="b", phone="352-555-0202", website="https://two.example")]
+        clean, rejected = select(rows)
+        self.assertEqual({r["id"] for r in clean}, {"a", "b"})
+        self.assertFalse(rejected)
+        self.assertEqual(clean, select(reversed(rows))[0])
+
+    def test_matching_contacts_still_consolidate(self):
+        rows = [record("Example Shop", id="a", phone="(352) 555-0101", website="https://www.one.example"),
+                record("Example Shop", id="b", phone="3525550101", website="https://one.example")]
+        clean, rejected = select(rows)
+        self.assertEqual(len(clean), 1)
+        self.assertEqual(len(rejected), 1)
+        self.assertEqual({r["id"] for r in json.loads(clean[0]["provenance"])}, {"a", "b"})
+
+    def test_operator_separate_overrides_identical_contacts(self):
+        rows = [record('Example Shop', id='a', phone='3525550101'),
+                record('Example Shop', id='b', phone='3525550101')]
+        clean, rejected = select(rows, {('a','b'): 'separate'})
+        self.assertEqual({r['id'] for r in clean}, {'a','b'})
+        self.assertFalse(rejected)
+
+    def test_disposable_operator_merge_separate_and_undo(self):
+        import sqlite3
+        import tempfile
+        from pathlib import Path
+        from review import decisions
+        with tempfile.TemporaryDirectory() as folder:
+            db=sqlite3.connect(Path(folder)/'decisions.sqlite')
+            db.row_factory=sqlite3.Row
+            try:
+                db.execute('CREATE TABLE match_reviews(seq INTEGER PRIMARY KEY, observed TEXT, action TEXT, a TEXT, b TEXT, note TEXT, undone_seq INTEGER, prior_link TEXT)')
+                rows=[record('Example Shop',id='a',phone='3525550101',website='https://one.example'),
+                      record('Example Shop',id='b',phone='3525550202',website='https://two.example')]
+                def exported():
+                    active={tuple(sorted(pair)): entry['action'] for pair,entry in decisions(db).items()}
+                    return select(rows,active)
+                self.assertEqual(len(exported()[0]),2)
+                db.execute("INSERT INTO match_reviews(seq,action,a,b) VALUES(1,'merge','a','b')")
+                self.assertEqual(len(exported()[0]),1)
+                db.execute("INSERT INTO match_reviews(seq,action,a,b,undone_seq) VALUES(2,'undo','a','b',1)")
+                self.assertEqual(len(exported()[0]),2)
+                db.execute("INSERT INTO match_reviews(seq,action,a,b) VALUES(3,'separate','a','b')")
+                self.assertEqual(len(exported()[0]),2)
+            finally:
+                db.close()
+
+    def test_public_provenance_allowlist_excludes_internal_ref(self):
+        from pathlib import Path
+        source = Path(__file__).with_name('ocala_export.py').read_text(encoding='utf-8')
+        self.assertIn('row["evidence"].append({k: fact[k] for k in ("field", "source", "verified", "kind")})', source)
+        self.assertNotIn('row["evidence"].append(dict(fact))', source)
+
     def test_branches_suites_and_city(self):
         rows = [record("A Tan Usa", "2701 SW College Rd Ste 101"),
                 record("A Tan Usa", "2023 E Silver Springs Blvd Ste 203", id="b"),
@@ -42,3 +96,13 @@ class OcalaExport(unittest.TestCase):
                                ("Schoolhouse", "Public School")]:
             self.assertEqual(reason(record(name, industry=industry)), "noncommercial")
         self.assertIsNone(reason(record("Main Street Bank", industry="Bank")))
+
+    def test_ambiguous_missing_contact_quarantined(self):
+        # Row c has no phone: compatible with both conflicting-phone clusters → ambiguous.
+        rows = [record("Dup Shop", id="a", phone="3525550101"),
+                record("Dup Shop", id="b", phone="3525550202"),
+                record("Dup Shop", id="c")]
+        clean, rejected = select(rows)
+        self.assertEqual({r["id"] for r in clean}, {"a", "b"})
+        self.assertEqual({row["id"] for row, why in rejected if why == "ambiguous_duplicate_contact"}, {"c"})
+

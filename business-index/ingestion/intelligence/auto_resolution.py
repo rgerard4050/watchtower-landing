@@ -4,7 +4,7 @@ import math
 import re
 from urllib.parse import urlsplit
 
-from audit import digest
+from audit import digest, template
 from engine import get
 import review
 
@@ -107,6 +107,11 @@ def classify(score, x, y):
             return 'separate','over ten miles apart without shared identifiers'
     canonical = merge_name(x.get('name'))
     if not canonical or canonical != merge_name(y.get('name')):
+        return
+    # Different industry classifications require manual identity review.
+    if x.get('industry') and y.get('industry') and template(x['industry']) != template(y['industry']):
+        return
+    if x.get('industry') and y.get('industry') and x['industry'] != y['industry']:
         return
     if not same_phone or (all(sites) and not same_site):
         return

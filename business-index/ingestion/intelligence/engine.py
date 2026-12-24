@@ -31,9 +31,23 @@ def correct(c,i,f,v,reason,undo=False):
     d=get(c,i)
     if f not in FIELDS+['actions','identity'] or not reason.strip():raise ValueError('Field and evidence required')
     if undo:
-        previous=c.execute("select value from facts where id=? and field=? and kind in ('correction','undo') order by seq desc limit 1 offset 1",(i,f)).fetchone()
-        if not previous:previous=c.execute("select value from facts where id=? and field=? and kind in ('baseline','accepted') order by seq desc limit 1",(i,f)).fetchone()
-        v=json.loads(previous[0]) if previous else None
+        # Undo removes the last effective correction, not the last event.
+        # Two consecutive undos must walk V2 -> V1 -> baseline, never oscillate.
+        history=list(c.execute("select kind,value from facts where id=? and field=? and kind in ('correction','undo') order by seq",(i,f)))
+        stack=[]
+        for entry in history:
+            if entry['kind']=='correction':
+                stack.append(json.loads(entry['value']))
+            elif stack:
+                stack.pop()
+        if not stack:
+            raise ValueError('No correction left to undo')
+        stack.pop()
+        if stack:
+            v=stack[-1]
+        else:
+            previous=c.execute("select value from facts where id=? and field=? and kind in ('baseline','accepted') order by seq desc limit 1",(i,f)).fetchone()
+            v=json.loads(previous[0]) if previous else originals(c)[i].get(f)
     if f in ('coordinates','address','imagery','actions','identity'):raise ValueError('Use the boundary or media review pipeline')
     if f=='industry' and v not in {x['industry'] for x in originals(c).values()}:raise ValueError('Unknown category')
     if f=='website' and v and not domain(v):raise ValueError('Invalid website')

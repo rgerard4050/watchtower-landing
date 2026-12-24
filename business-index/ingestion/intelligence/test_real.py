@@ -10,13 +10,24 @@ import audit
 from unittest import mock
 from pathlib import Path
 import unittest
+import shutil
 class CountyAudit(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.db=connect()
+        cls._temporary=tempfile.TemporaryDirectory()
+        target=Path(cls._temporary.name)
+        with connect(readonly=True) as source:
+            destination=connect(target)
+            try:
+                source.backup(destination)
+            finally:
+                destination.close()
+        cls.db=connect(target)
         cls.base=originals(cls.db)
     @classmethod
-    def tearDownClass(cls):cls.db.close()
+    def tearDownClass(cls):
+        cls.db.close()
+        cls._temporary.cleanup()
     def setUp(self):self.db.execute('savepoint checks')
     def tearDown(self):
         self.db.execute('rollback to checks')

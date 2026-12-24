@@ -115,12 +115,6 @@ def apply(c, request):
     # Serialize decisions across tabs. Store the pre-action link for exact undo.
     c.execute('BEGIN IMMEDIATE')
     try:
-        c.execute("""CREATE TABLE IF NOT EXISTS match_reviews(
-            seq INTEGER PRIMARY KEY, observed TEXT NOT NULL,
-            action TEXT NOT NULL CHECK(action IN ('merge','separate','flag','undo')),
-            a TEXT NOT NULL, b TEXT NOT NULL, note TEXT NOT NULL,
-            undone_seq INTEGER UNIQUE REFERENCES match_reviews(seq), prior_link TEXT
-        )""")
         version = c.execute('SELECT coalesce(max(seq),0) FROM match_reviews').fetchone()[0]
         if request.get('version') != version:
             raise Conflict('The queue changed. Refresh before reviewing again.')
@@ -156,7 +150,9 @@ def apply(c, request):
     except:
         c.rollback()
         raise
-    return queue(c)
+    result=queue(c)
+    c.commit()
+    return result
 
 
 def record_action(c, active, request):
@@ -198,8 +194,6 @@ def record_action(c, active, request):
                                    for d in active.values()):
             raise Conflict('One of these records already has a conflicting canonical match.')
         if action != 'flag':
-            c.execute("""CREATE TABLE IF NOT EXISTS identity_links(
-                a TEXT,b TEXT,reason TEXT,first_seen TEXT,last_seen TEXT,active INTEGER,PRIMARY KEY(a,b))""")
             link = c.execute('SELECT reason,first_seen,last_seen,active FROM identity_links WHERE a=? AND b=?',(a,b)).fetchone()
             previous = json.dumps(list(link)) if link else None
             if action=='merge':
@@ -210,3 +204,7 @@ def record_action(c, active, request):
                 c.execute('UPDATE identity_links SET active=0,last_seen=? WHERE a=? AND b=?',(stamp,a,b))
     c.execute("""INSERT INTO match_reviews(observed,action,a,b,note,undone_seq,prior_link)
         VALUES(?,?,?,?,?,?,?)""",(stamp,action,a,b,note.strip(),undo,previous))
+    # Recompute from the uncommitted transaction: Undo can restore an earlier flag.
+    # Batch actions must see all preceding actions in the same transaction.
+    active.clear()
+    active.update(decisions(c))

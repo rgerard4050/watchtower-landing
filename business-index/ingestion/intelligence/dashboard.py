@@ -1,16 +1,21 @@
 """Local operator console. No static serving of the data directory."""
 from report import *
-import secrets, webbrowser, review
+import os, secrets, stat, webbrowser, review
 from contextlib import closing
 from urllib.parse import urlsplit, parse_qs
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import unquote
-PORT=45837
+PORT=int(os.environ.get('SENTINEL_PORT','45837'))
+if not 1024 <= PORT <= 65535: raise ValueError('SENTINEL_PORT must be a nonprivileged loopback port')
 HOST='127.0.0.1:'+str(PORT)
 def token():
     file=PRIVATE/'operator.key'
     if not file.exists():
-        with file.open('x') as f:f.write(secrets.token_urlsafe(40))
+        fd=os.open(file,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,'w') as f:f.write(secrets.token_urlsafe(40))
+        if os.name=='nt':
+            import subprocess
+            subprocess.run(['icacls',str(file),'/inheritance:r','/grant:r',os.environ.get('USERNAME','')+':F'],check=True,capture_output=True)
     return file.read_text().strip()
 class Console(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
@@ -33,8 +38,10 @@ class Console(BaseHTTPRequestHandler):
                 return self.send(400,'Expected a JSON decision.')
             request=json.loads(self.rfile.read(size))
             if not isinstance(request,dict):raise ValueError('Invalid decision.')
-            with closing(sqlite3.connect(PRIVATE/'evidence.sqlite',timeout=10)) as c, c:
+            with closing(sqlite3.connect(PRIVATE/'evidence.sqlite',timeout=10,isolation_level=None)) as c:
                 c.row_factory=sqlite3.Row
+                c.execute('PRAGMA foreign_keys=ON')
+                c.execute('PRAGMA busy_timeout=10000')
                 result=review.apply(c,request)
             self.send(200,pack(result),'application/json')
         except review.Conflict as exc:self.send(409,str(exc))
@@ -63,7 +70,9 @@ class Console(BaseHTTPRequestHandler):
 if __name__=='__main__':
     import socket
     if '--open' in sys.argv:
-        webbrowser.open('http://'+HOST+'/#'+token())
+        token()
+        webbrowser.open('http://'+HOST+'/')
+        print('Enter the local operator key in the dashboard; it is not passed in the URL.')
     else:
         token()
         ThreadingHTTPServer(('127.0.0.1',PORT),Console).serve_forever()

@@ -1,11 +1,14 @@
 ﻿"""Local, append-only evidence store. Never mutate the publisher export."""
-import csv, hashlib, html, itertools, json, re, sqlite3, sys
+import csv, hashlib, html, itertools, json, os, re, sqlite3, sys
 from collections import Counter, defaultdict
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 ROOT=Path(__file__).resolve().parent
-PRIVATE=ROOT/'private'
+_CANONICAL_PRIVATE=(ROOT/'private').resolve()
+def get_private_dir():
+    return Path(os.environ['SENTINEL_PRIVATE_DIR']).resolve() if os.environ.get('SENTINEL_PRIVATE_DIR') else _CANONICAL_PRIVATE
+PRIVATE=get_private_dir()
 RULES=json.loads((ROOT/'templates.json').read_text(encoding='utf-8-sig'))
 FIELDS='name parent franchise establishment address suite phone website coordinates industry hours status historical social imagery'.split()
 CITIES={'Ocala','Silver Springs','Belleview','Summerfield'}
@@ -20,11 +23,22 @@ def street(s):
     return ' '.join(d.get(x,x) for x in key(s).split())
 def template(s):
     if s in OVERRIDES: return OVERRIDES[s]
-    return next(k for k,(rule,_) in RULES.items() if re.search(rule,s,re.I))
+    return next((k for k,(rule,_) in RULES.items() if re.search(rule,s,re.I)), 'general')
 OVERRIDES=json.loads((ROOT/'industry-overrides.json').read_text(encoding='utf-8-sig')) if (ROOT/'industry-overrides.json').exists() else {}
-def connect(folder=PRIVATE):
+def connect(folder=None, *, readonly=False):
+    folder=Path(folder).resolve() if folder is not None else get_private_dir()
+    if os.environ.get('SENTINEL_TEST_MODE')=='1' and not readonly and folder==_CANONICAL_PRIVATE:
+        raise RuntimeError('Refusing read-write connection to canonical private database in SENTINEL_TEST_MODE')
+    if readonly:
+        c=sqlite3.connect((folder/'evidence.sqlite').as_uri()+'?mode=ro&immutable=1',uri=True,timeout=10)
+        c.row_factory=sqlite3.Row
+        c.execute('PRAGMA busy_timeout=10000')
+        c.execute('PRAGMA foreign_keys=ON')
+        return c
     folder.mkdir(exist_ok=True,parents=True)
-    c=sqlite3.connect(folder/'evidence.sqlite',timeout=30)
+    c=sqlite3.connect(folder/'evidence.sqlite',timeout=10)
+    c.execute('PRAGMA foreign_keys=ON')
+    c.execute('PRAGMA busy_timeout=10000')
     c.row_factory=sqlite3.Row
     c.executescript("""
     pragma journal_mode=WAL;
@@ -37,6 +51,8 @@ def connect(folder=PRIVATE):
     create table if not exists jobs(id text primary key,url text,due text,attempts integer default 0,last_http integer,etag text,signature text,checked text);
     create table if not exists events(seq integer primary key,at text,task text,id text,result text,cost real default 0);
     create table if not exists imports(sha text primary key,source text,at text);
+    create table if not exists match_reviews(seq integer primary key, observed text not null, action text not null check(action in ('merge','separate','flag','undo')), a text not null,b text not null,note text not null,undone_seq integer unique references match_reviews(seq),prior_link text);
+    create table if not exists identity_links(a text,b text,reason text,first_seen text,last_seen text,active integer,primary key(a,b));
     create table if not exists media(sha text primary key,id text,path text,license text,source text,credit text,expires text,kind text,checked text,ok integer);
     """)
     return c

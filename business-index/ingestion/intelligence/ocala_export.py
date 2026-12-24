@@ -61,7 +61,7 @@ def reason(row):
         return "noncommercial"
 
 
-def select(rows):
+def select(rows, decisions=None):
     groups = defaultdict(list)
     rejected = []
     for row in rows:
@@ -72,17 +72,46 @@ def select(rows):
             rejected.append((row, why))
         else:
             groups[identity(row)].append(row)
+    decisions = decisions or {}
     clean = []
     for group in groups.values():
-        ordered = sorted(group, key=lambda r: (
-            not r.get("identity_verified_at"), not r.get("website"),
-            not r.get("phone"), r["id"]))
-        winner = ordered[0].copy()
-        winner["provenance"] = json.dumps([
-            {k: r[k] for k in ("id", "source", "created", "sha", "evidence")}
-            for r in ordered], sort_keys=True, separators=(",", ":"))
-        clean.append(winner)
-        rejected.extend((r, "duplicate:" + winner["id"]) for r in ordered[1:])
+        # A matching name/address is insufficient to collapse conflicting contacts.
+        # Keep explicit contradictions separate; quarantine ambiguous unkeyed rows.
+        def phone(row):
+            return re.sub(r"\D", "", str(row.get("phone") or ""))
+        def domain(row):
+            url = urlsplit(row.get("website") or "")
+            return (url.hostname or "").lower().removeprefix("www.")
+        clusters = []
+        ambiguous = []
+        for row in sorted(group, key=lambda r: (not bool(phone(r) or domain(r)), r["id"])):
+            def compatible_with(other):
+                decision = decisions.get(tuple(sorted((row['id'], other['id']))))
+                if decision == 'separate':
+                    return False
+                if decision == 'merge':
+                    return True
+                return (not (phone(row) and phone(other) and phone(row) != phone(other))
+                        and not (domain(row) and domain(other) and domain(row) != domain(other)))
+            compatible = [cluster for cluster in clusters if all(
+                compatible_with(other) for other in cluster)]
+            if len(compatible) == 1:
+                compatible[0].append(row)
+            elif not compatible:
+                clusters.append([row])
+            else:
+                ambiguous.append(row)
+        rejected.extend((r, "ambiguous_duplicate_contact") for r in ambiguous)
+        for cluster in clusters:
+            ordered = sorted(cluster, key=lambda r: (
+                not r.get("identity_verified_at"), not r.get("website"),
+                not r.get("phone"), r["id"]))
+            winner = ordered[0].copy()
+            winner["provenance"] = json.dumps([
+                {k: r[k] for k in ("id", "source", "created", "sha", "evidence")}
+                for r in ordered], sort_keys=True, separators=(",", ":"))
+            clean.append(winner)
+            rejected.extend((r, "duplicate:" + winner["id"]) for r in ordered[1:])
     return sorted(clean, key=lambda r: (*identity(r), r["id"])), rejected
 
 
@@ -114,14 +143,25 @@ def export(out):
     with closing(sqlite3.connect(uri, uri=True)) as db:
         db.row_factory = sqlite3.Row
         rows = {r["id"]: r for r in records(db)}
+        blocked = {r['id'] for r in db.execute("""SELECT DISTINCT id FROM issues WHERE resolved IS NULL
+          AND reason IN ('closure signal requires review',
+                         'historical or closure signal, confirm independently',
+                         'rights not established')""")}
         for fact in db.execute("""SELECT id,field,source,ref,verified,kind FROM facts
                 WHERE kind IN ('accepted','correction','undo') ORDER BY seq"""):
             if fact["id"] in rows:
                 row = rows[fact["id"]]
-                row["evidence"].append(dict(fact))
+                # Public exports must not contain internal refs or operator notes.
+                row["evidence"].append({k: fact[k] for k in ("field", "source", "verified", "kind")})
                 if fact["field"] == "identity":
                     row["identity_verified_at"] = fact["verified"]
-    clean, rejected = select(rows.values())
+    # Read decisions from the same read-only snapshot; the records connection is closed above.
+    from review import decisions as active_decisions
+    with closing(sqlite3.connect(uri, uri=True)) as decisions_db:
+        decisions_db.row_factory = sqlite3.Row
+        operator = {tuple(sorted((a,b))): d['action'] for (a,b),d in active_decisions(decisions_db).items()}
+    clean, rejected = select((r for r in rows.values() if r['id'] not in blocked), operator)
+    rejected.extend((rows[i], 'unresolved_closure_or_rights') for i in sorted(blocked & rows.keys()))
     rights_path = ROOT / 'rights.json'
     rights = json.loads(rights_path.read_text(encoding='utf-8-sig')) if rights_path.exists() else []
     rights_ids = {r['id'] for r in rights if r.get('approved')}
