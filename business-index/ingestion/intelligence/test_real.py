@@ -3,6 +3,12 @@ from engine import *
 from webcheck import fetch
 from report import metrics
 from media import check_media
+import json
+import tempfile
+import engine
+import audit
+from unittest import mock
+from pathlib import Path
 import unittest
 class CountyAudit(unittest.TestCase):
     @classmethod
@@ -52,4 +58,26 @@ class CountyAudit(unittest.TestCase):
     def test_website_failure_not_closure(self):
         for row in self.db.execute('select id from jobs where attempts>0'):
             self.assertEqual(get(self.db,row[0])['status'],self.base[row[0]]['status'])
+    def test_correction_undo_reopens_issue(self):
+        row=self.db.execute("select id,value,ref from facts where kind='candidate' and field='name' and id like 'place-e5f0f6%' limit 1").fetchone()
+        i=row[0]
+        reason='c4 reopen test'
+        audit.issue(self.db,i,'name',reason,50,'test')
+        self.assertIsNone(self.db.execute("select resolved from issues where id=? and field='name' and reason=?",(i,reason)).fetchone()[0])
+        correct(self.db,i,'name',json.loads(row['value']),reason)
+        self.assertIsNotNone(self.db.execute("select resolved from issues where id=? and field='name' and reason=?",(i,reason)).fetchone()[0])
+        correct(self.db,i,'name',None,reason,True)
+        self.assertIsNone(self.db.execute("select resolved from issues where id=? and field='name' and reason=?",(i,reason)).fetchone()[0])
+    def test_ingest_batch_rejects_unapproved_media(self):
+        with tempfile.TemporaryDirectory() as td:
+            td=Path(td)
+            (td/'policy.json').write_text('{}',encoding='utf-8')
+            (td/'rights.json').write_text(json.dumps([{'id':'place-TESTMEDIA','approved':False}]),encoding='utf-8')
+            feed=td/'feed.json'
+            feed.write_text(json.dumps({'source':'Overture','license':'CC-BY-4.0','release':'2026-11-18',
+                'records':[{'source_id':'TESTMEDIA','name':'Test Media Cafe','address':'1 Test St, Ocala, FL 34471',
+                           'city':'Ocala','state':'FL','county':'12083','media':'test.jpg','website':'https://example.com'}]}),encoding='utf-8')
+            with mock.patch.object(engine,'ROOT',td):
+                with self.assertRaises(ValueError):
+                    engine.ingest_batch(self.db, feed)
 if __name__=='__main__':unittest.main()

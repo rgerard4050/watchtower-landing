@@ -2,8 +2,9 @@
 from audit import *
 from uuid import uuid4
 from difflib import SequenceMatcher
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 import math
+import re
 SOCIAL={'facebook.com','instagram.com','linkedin.com','twitter.com','x.com','youtube.com','tiktok.com'}
 ACTIONS={'menu':'Menu','order':'Order online','reservations':'Reservations','booking':'Book','appointments':'Appointments','inventory':'Inventory','estimate':'Request estimate','shopping':'Shop','products':'Products','consultations':'Consultation','services':'Services','admissions':'Admissions','events':'Events','locations':'Locations','programs':'Programs'}
 def domain(u):
@@ -40,7 +41,10 @@ def correct(c,i,f,v,reason,undo=False):
     if f=='name' and not str(v or '').strip():raise ValueError('Missing name')
     stamp=now()
     fact(c,i,f,v,'operator',reason+' #'+uuid4().hex,1,'undo' if undo else 'correction',stamp,stamp)
-    c.execute('update issues set resolved=? where id=? and field=?',(stamp,i,f))
+    if undo:
+        c.execute('update issues set resolved=null where id=? and field=? and reason=?',(i,f,reason))
+    else:
+        c.execute('update issues set resolved=? where id=? and field=? and reason=?',(stamp,i,f,reason))
     event(c,'undo' if undo else 'correction',i,f)
 def relation(v):
     if isinstance(v,dict):return v.get('name') or v.get('@id')
@@ -83,10 +87,20 @@ def ingest_batch(c,path):
     raw=path.read_bytes();sha=digest(raw)
     if c.execute('select 1 from imports where sha=?',(sha,)).fetchone():return
     obj=json.loads(raw)
-    if obj['source'] not in ('Overture','Foursquare OS Places','public registry','approved website') or not obj['license'] or not obj['release']:raise ValueError('Source metadata required')
+    if obj.get('source') not in ('Overture','Foursquare OS Places','public registry','approved website') or not obj.get('license') or not obj.get('release'):raise ValueError('Source metadata required')
+    policy=json.loads((ROOT/'policy.json').read_text(encoding='utf-8-sig'))
+    approved_hosts=set(policy.get('approved_hosts',[]))
+    rights_path=ROOT/'rights.json'
+    rights=json.loads(rights_path.read_text(encoding='utf-8-sig')) if rights_path.exists() else []
+    rights_ids={r['id'] for r in rights if r.get('approved')}
     data=effective(c);index=index_records(data)
     for e in obj['records']:
         if not admissible(e) or not e.get('source_id'):continue
+        stable='place-'+str(e['source_id']).removeprefix('place-')
+        if obj.get('source')=='approved website':
+            host=domain(e.get('website') or '')
+            if host and host not in approved_hosts:raise ValueError('Host not approved by policy')
+        if e.get('media') and stable not in rights_ids:raise ValueError('Media without rights grant')
         ref='|'.join((obj['license'],obj['release'],str(e['source_id']),sha))
         keys=[phone(e.get('phone')),namekey(e.get('name')),street(e.get('street'))]
         votes=Counter(i for k in set(keys) if k for i in index.get(k,()))

@@ -1,4 +1,4 @@
-﻿"""Offline incremental source ingestion and branch-aware triage. All discoveries remain private."""
+"""Offline incremental source ingestion and branch-aware triage. All discoveries remain private."""
 from engine import *
 def local_feeds(c):
     import duckdb
@@ -52,12 +52,15 @@ def signals(c,data):
 
 def resolve_pairs(c,data):
     """Link strong duplicate identities privately without suppressing source profiles."""
+    from review import decisions
+    manual={pair:d['action'] for pair,d in decisions(c).items() if d['action']!='flag'}
     c.execute('create table if not exists identity_links(a text,b text,reason text,first_seen text,last_seen text,active integer,primary key(a,b))')
     stamp=now()
     previous={(r['a'],r['b']) for r in c.execute('select * from identity_links where active=1')}
-    active=set()
-    for row in c.execute("select * from pairs where reason='name,address,phone,site'"):
+    active={pair for pair,action in manual.items() if action=='merge'}
+    for row in c.execute("select * from pairs where reason='name,address,phone,site' ORDER BY a, b"):
         a,b=row['a'],row['b'];x,y=data[a],data[b]
+        if (a,b) in manual:continue
         if len(phone(x['phone']))!=10 or not domain(x.get('website')):continue
         if x['suite']!=y['suite'] or x['city']!=y['city'] or key(x['name'])!=key(y['name']):continue
         if any(x.get(k)!=y.get(k) for k in ['parent','establishment','franchise']):continue
@@ -72,4 +75,3 @@ def resolve_pairs(c,data):
         c.execute('update identity_links set active=0 where a=? and b=?',(a,b))
         event(c,'unlinked identity',a,b)
     return len(active)
-
