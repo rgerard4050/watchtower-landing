@@ -1,0 +1,76 @@
+/* Sentinel brand design tokens and shared nav component */
+:root {
+  --sentinel-paper: #060b10;
+  --sentinel-ink: #eaf1ed;
+  --sentinel-muted: #b5c9c7;
+  --sentinel-gold: #e6bf76;
+  --sentinel-mint: #77ddc2;
+  --sentinel-rule: #395057;
+  --sentinel-card: #101c21;
+  --sentinel-font: "Segoe UI", system-ui, sans-serif;
+}
+
+.sentinel-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--sentinel-ink);
+  text-decoration: none;
+}
+
+.sentinel-brand img {
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+}
+
+.sentinel-brand small {
+  display: block;
+  font-size: 0.71rem;
+  letter-spacing: 0.19em;
+  color: var(--sentinel-gold);
+}
+
+.sentinel-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.9rem, 3vw, 2.4rem);
+  font-weight: 600;
+  font-family: var(--sentinel-font);
+  flex-wrap: wrap;
+}
+
+.sentinel-nav a {
+  color: var(--sentinel-ink);
+  text-decoration: none;
+  font-size: 0.875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding-block: 0.6rem;
+}
+
+.sentinel-nav a:hover {
+  color: var(--sentinel-gold);
+}
+
+.sentinel-nav-cta {
+  background: var(--sentinel-gold);
+  color: #11191c;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 16px;
+  font-family: var(--sentinel-font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.sentinel-nav-cta:hover {
+  background: #f6d491;
+}
