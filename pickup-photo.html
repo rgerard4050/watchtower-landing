@@ -364,12 +364,12 @@
             if (!updated || updated.length === 0) {
                 // Either already submitted once, or the bounty moved on somehow.
                 printLog("NO ROWS UPDATED -- ALREADY SAVED OR BOUNTY CHANGED.");
-                showSuccess("This pickup spot looks like it's already saved. Watchtower will collect from here.");
+                showSuccess("This pickup spot looks like it's already saved. Sentinel will collect from here.");
                 return;
             }
 
             printLog("PICKUP SPOT SAVED. BOUNTY IS NOW LIVE.");
-            showSuccess("Pickup spot saved. Watchtower will collect from here.");
+            showSuccess("Pickup spot saved. Sentinel will collect from here.");
         });
 
         (async function init() {
@@ -390,7 +390,7 @@
                 return;
             }
             if (bounty.bounty_status !== null) {
-                showSuccess("This pickup spot is already saved. Watchtower will collect from here.");
+                showSuccess("This pickup spot is already saved. Sentinel will collect from here.");
                 return;
             }
 
