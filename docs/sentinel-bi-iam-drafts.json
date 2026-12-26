@@ -1,0 +1,123 @@
+{
+  "account": "402954121682",
+  "region": "us-east-2",
+  "administrator_exposure": {
+    "role": "AccountFullAccessRole",
+    "attached": "AdministratorAccess",
+    "action": "none (documentation only; no live IAM change)",
+    "note": "Role unsuitable for unattended jobs. All execution identities must be separate scoped roles. No silent fallback permitted: application requires explicit scoped profile and raises if unavailable."
+  },
+  "classifier": {
+    "inactive": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "DenyAllBedrock",
+          "Effect": "Deny",
+          "Action": "bedrock:*",
+          "Resource": "*"
+        }
+      ]
+    },
+    "proposed_activation": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AllowNovaLiteOnly",
+          "Effect": "Allow",
+          "Action": "bedrock:InvokeModel",
+          "Resource": "arn:aws:bedrock:us-east-2::foundation-model/amazon.nova-lite-v1:0",
+          "Condition": {
+            "StringEquals": {
+              "aws:RequestedRegion": "us-east-2"
+            },
+            "Bool": {
+              "aws:SecureTransport": "true"
+            }
+          }
+        }
+      ]
+    },
+    "trust_policy": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Effect": "Allow",
+          "Principal": {
+            "AWS": "arn:aws:iam::402954121682:user/SentinelBI-OperatorUser"
+          },
+          "Action": "sts:AssumeRole",
+          "Condition": {
+            "StringEquals": {
+              "sts:ExternalId": "sentinel-bi-classifier",
+              "aws:RequestedRegion": "us-east-2"
+            },
+            "Bool": {
+              "aws:MultiFactorAuthPresent": "true",
+              "aws:SecureTransport": "true"
+            }
+          }
+        }
+      ]
+    },
+    "execution_principal": "Direct MFA from SentinelBI-OperatorUser to SentinelBI-Classifier only",
+    "permission_boundary": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AllowNovaLiteOnly",
+          "Effect": "Allow",
+          "Action": "bedrock:InvokeModel",
+          "Resource": "arn:aws:bedrock:us-east-2::foundation-model/amazon.nova-lite-v1:0",
+          "Condition": {
+            "StringEquals": {
+              "aws:RequestedRegion": "us-east-2"
+            },
+            "Bool": {
+              "aws:SecureTransport": "true"
+            }
+          }
+        },
+        {
+          "Effect": "Deny",
+          "Action": [
+            "iam:*",
+            "sts:*",
+            "s3:*",
+            "lambda:*",
+            "logs:CreateLogGroup"
+          ],
+          "Resource": "*"
+        }
+      ]
+    }
+  },
+  "research": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {"Sid": "ScopedLogWrite", "Effect": "Allow", "Action": "logs:PutLogEvents", "Resource": "arn:aws:logs:us-east-2:402954121682:log-group:/aws/lambda/sentinel-bi-research:log-stream:review/APPROVED_RUN_ID", "Condition": {"StringEquals": {"aws:RequestedRegion": "us-east-2"}}}
+    ],
+    "trust_policy": {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": "lambda.amazonaws.com"}, "Action": "sts:AssumeRole", "Condition": {"Bool": {"aws:SecureTransport": "true"}}}]},
+    "permission_boundary": {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "logs:PutLogEvents", "Resource": "arn:aws:logs:us-east-2:402954121682:log-group:/aws/lambda/sentinel-bi-research:log-stream:review/APPROVED_RUN_ID", "Condition": {"StringEquals": {"aws:RequestedRegion": "us-east-2"}}}, {"Effect": "Deny", "Action": ["bedrock:*", "s3:*", "dynamodb:*", "iam:*", "sts:*"], "Resource": "*"}]}
+  },
+  "archive": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {"Sid": "CreateOnlyEvidenceWrite", "Effect": "Allow", "Action": "s3:PutObject", "Resource": "arn:aws:s3:::BUCKET_NAME/evidence/v1/APPROVED_CONTENT_SHA256", "Condition": {"StringEquals": {"aws:RequestedRegion": "us-east-2", "s3:ResourceAccount": "402954121682", "s3:x-amz-server-side-encryption": "aws:kms", "s3:x-amz-server-side-encryption-aws-kms-key-id": "arn:aws:kms:us-east-2:402954121682:key/KEY_ID", "s3:if-none-match": "*"}, "Bool": {"aws:SecureTransport": "true"}}},
+      {"Sid": "KmsDataKey", "Effect": "Allow", "Action": "kms:GenerateDataKey", "Resource": "arn:aws:kms:us-east-2:402954121682:key/KEY_ID", "Condition": {"StringEquals": {"aws:RequestedRegion": "us-east-2", "kms:ViaService": "s3.us-east-2.amazonaws.com", "kms:CallerAccount": "402954121682", "kms:EncryptionContext:aws:s3:arn": "arn:aws:s3:::BUCKET_NAME/evidence/v1/APPROVED_CONTENT_SHA256"}}}
+    ],
+    "trust_policy": {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"Service": "lambda.amazonaws.com"}, "Action": "sts:AssumeRole", "Condition": {"Bool": {"aws:SecureTransport": "true"}}}]},
+    "encryption_context_note": "Pin one approved SHA-256 object key in both the S3 resource and the KMS object ARN context. Require S3 Bucket Keys off for this draft. Reject bucket-level context. The literal If-None-Match star is a create-only precondition.",
+    "permission_boundary": {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "s3:PutObject", "Resource": "arn:aws:s3:::BUCKET_NAME/evidence/v1/APPROVED_CONTENT_SHA256", "Condition": {"StringEquals": {"aws:RequestedRegion": "us-east-2", "s3:ResourceAccount": "402954121682", "s3:x-amz-server-side-encryption": "aws:kms", "s3:x-amz-server-side-encryption-aws-kms-key-id": "arn:aws:kms:us-east-2:402954121682:key/KEY_ID", "s3:if-none-match": "*"}, "Bool": {"aws:SecureTransport": "true"}}}, {"Effect": "Allow", "Action": "kms:GenerateDataKey", "Resource": "arn:aws:kms:us-east-2:402954121682:key/KEY_ID", "Condition": {"StringEquals": {"aws:RequestedRegion": "us-east-2", "kms:ViaService": "s3.us-east-2.amazonaws.com", "kms:CallerAccount": "402954121682", "kms:EncryptionContext:aws:s3:arn": "arn:aws:s3:::BUCKET_NAME/evidence/v1/APPROVED_CONTENT_SHA256"}}}, {"Effect": "Deny", "Action": ["s3:DeleteObject", "s3:ListBucket", "s3:GetObject", "iam:*", "sts:*", "bedrock:*"], "Resource": "*"}]}
+  },
+  "negative_tests": [
+    "wrong account raises PermissionError",
+    "wrong region raises PermissionError",
+    "disabled plan raises PermissionError",
+    "unscoped credentials unavailable raises (no fallback)",
+    "exceeded budget raises ValueError",
+    "unknown pricing raises ValueError",
+    "duplicate event rejected",
+    "untrusted evidence raises ValueError"
+  ]
+}

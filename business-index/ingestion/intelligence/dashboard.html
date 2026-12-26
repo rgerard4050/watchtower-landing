@@ -42,9 +42,23 @@ button:disabled{opacity:.55;cursor:default}
 #preview table{table-layout:fixed}
 #preview th{position:static}
 #preview .changed{background:#342f23;color:#ffdf99}
+#classification{background:#09172a;color:#fff5df;padding:1.2rem;border-radius:16px;margin:1rem 0}
+#classification summary{cursor:pointer;color:#efd190;font-size:1.2rem;font-weight:650}
+#class-list>div{background:#202933;border-radius:12px;margin:1rem 0;padding:1rem;overflow-wrap:anywhere}
+#classification small{display:block;color:#abdcd6}#classification strong{color:#ffd186}
+#classification blockquote{white-space:pre-wrap;border-left:3px solid #d7b976;padding-left:1rem;margin:1rem 0}
+#classification button,#classification select{background:#b3e1da;color:#09172a;margin:.5rem .4rem 0 0;border-radius:9px;padding:.55rem}
 </style><main><small>Sentinel · Private operations · Marion County</small><h1>Evidence review</h1>
 <form><input type="password" id="key" placeholder="Operator key" autocomplete="off"><button>Refresh</button></form><p id="state">Sign in to review.</p>
-<div id="stats" hidden><div class="bar"><button type="button" id="auto-run">Run safe auto-resolution</button>
+<div id="stats" hidden><details id="classification"><summary>Industry classifications &middot; Private review</summary>
+<p>Decisions stay in the review ledger. Canonical facts remain unchanged.</p>
+<label>Queue <select id="class-filter"><option value="pending">Pending</option>
+<option value="abstain">Abstentions</option><option value="quarantine">Retry and quarantine</option>
+<option value="history">Review history</option></select></label>
+<button type="button" id="class-reload">Reload</button>
+<p role="status" id="class-status"></p><div id="class-list"></div>
+<button type="button" id="class-prev" disabled>Previous</button>
+<button type="button" id="class-next" disabled>Next</button></details><div class="bar"><button type="button" id="auto-run">Run safe auto-resolution</button>
 <span role="status" id="auto-result"></span></div>
 <dialog id="auto-dialog" aria-labelledby="auto-title">
 <h2 id="auto-title">Safe auto-resolution</h2><div id="auto-summary"></div>

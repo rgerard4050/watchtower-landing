@@ -1,6 +1,8 @@
 """Local operator console. No static serving of the data directory."""
 from report import *
 from audit import get_private_dir
+import classification_console as classes
+from classification_review import unique
 import os, secrets, stat, webbrowser, review
 from contextlib import closing
 from urllib.parse import urlsplit, parse_qs
@@ -32,13 +34,18 @@ class Console(BaseHTTPRequestHandler):
         if self.headers.get('Host')!=HOST or self.headers.get('Origin')!='http://'+HOST:
             return self.send(403,'Forbidden')
         if not self.authorized():return self.send(401,'Unauthorized')
-        if self.path!='/review':return self.send(404,'Unavailable')
+        if self.path not in ('/review','/classifications'):return self.send(404,'Unavailable')
         try:
             size=int(self.headers.get('Content-Length',0))
             if not 0<size<=2*1024*1024 or self.headers.get_content_type()!='application/json':
                 return self.send(400,'Expected a JSON decision.')
-            request=json.loads(self.rfile.read(size))
+            request=json.loads(self.rfile.read(size),object_pairs_hook=unique)
             if not isinstance(request,dict):raise ValueError('Invalid decision.')
+            if self.path=='/classifications':
+                try:
+                    return self.send(200,pack(classes.act(request)),'application/json')
+                except (ValueError, OSError):
+                    return self.send(409,'Stale or invalid classification. Check ledger and taxonomy.')
             with closing(connect()) as c:
                 result=review.apply(c,request)
             self.send(200,pack(result),'application/json')
@@ -51,7 +58,18 @@ class Console(BaseHTTPRequestHandler):
             file='dashboard.html' if self.path=='/' else 'dashboard.js'
             return self.send(200,(ROOT/file).read_text(encoding='utf-8-sig'),'text/html' if self.path=='/' else 'text/javascript')
         if not self.authorized():return self.send(401,'Unauthorized')
-        with closing(connect(readonly=True)) as c:
+        if urlsplit(self.path).path=='/classifications':
+            args=parse_qs(urlsplit(self.path).query)
+            try:
+                result=classes.page(args.get('view',['pending'])[0],int(args.get('page',['1'])[0]))
+                return self.send(200,pack(result),'application/json')
+            except (ValueError, OSError, sqlite3.Error):
+                return self.send(409,'Check classification ledger, taxonomy and filter.')
+        # This dashboard is live: immutable=1 can hide newly committed WAL rows.
+        uri=(get_private_dir()/'evidence.sqlite').resolve().as_uri()+'?mode=ro'
+        with closing(sqlite3.connect(uri,uri=True,timeout=10)) as c:
+            c.execute("PRAGMA query_only=ON")
+            c.execute("BEGIN")
             c.row_factory=sqlite3.Row
             if self.path=='/stats':
                 return self.send(200,pack(metrics(c,dashboard=True)|review.queue(c)),'application/json')

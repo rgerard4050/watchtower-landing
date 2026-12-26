@@ -1,6 +1,7 @@
 const $=s=>document.querySelector(s);
 let auth=location.hash.slice(1);
 history.replaceState(null,'','/');
+let classificationRequest=0;
 let stats, selected, busy=false, selection=0;
 
 async function load(path,body){
@@ -268,7 +269,7 @@ async function show(){
  }
 
  stats=m;exceptions();pairList();historyTable();
- $('#stats').hidden=false;
+ $('#stats').hidden=false;classifications();
  }catch(e){$('#state').textContent=e.message}
 }
 $('#reason').onchange=$('#all').onchange=exceptions;
@@ -340,3 +341,56 @@ $('#auto-confirm').onclick=async()=>{
  }catch(e){$('#auto-result').textContent=e.message}
  finally{busy=false;controls()}
 };
+
+// Classification evidence is always text, never markup or a remote resource.
+
+async function classifications(page=1){
+ const serial=++classificationRequest, list=$('#class-list'), status=$('#class-status');
+ const filter=$('#class-filter').value;
+ list.replaceChildren();
+ status.textContent='Reading private ledger...';
+ $('#class-prev').disabled=$('#class-next').disabled=true;
+ try{
+  const result=await load('/classifications?view='+filter+'&page='+page);
+  if(serial!==classificationRequest)return;
+  if(!result.configured){status.textContent='No private classification ledger configured.';return}
+  if(!result.rows.length&&page>1)return classifications(page-1);
+  status.textContent=result.count+' entries \u00b7 Page '+page+' \u00b7 All batches: '+result.tokens+
+   ' tokens \u00b7 '+result.known+' known USD nanodollars'+(result.missing?' \u00b7 Additional cost unknown':' \u00b7 Costs complete');
+  for(const row of result.rows){
+   const card=document.createElement('div'), p=row.proposal;
+   const add=(tag,text)=>{
+    const el=document.createElement(tag);el.textContent=text;card.append(el);return el;
+   };
+   add('small',row.batch+' / '+row.item+' \u00b7 '+stamp(row.at));
+   if(p){
+    add('h3',(row.current??'Unknown')+' \u2192 '+(p.proposed_label??'Abstained')+' \u00b7 '+p.confidence+'%');
+    if(row.stale)add('strong','Stale proposal \u00b7 Re-ingest before review');
+    if(!p.abstain)add('blockquote',p.quote);
+    add('p',p.url);
+    add('small','Capture: '+(p.captured_at??'unknown')+' \u00b7 Hash '+(p.abstain?'verified':'and quote verified')+' at ingestion \u00b7 Source not independently verified');
+   }else{
+    add('h3',row.status);
+    add('p',row.reason?row.reason+' \u00b7 SHA-256 '+row.digest:row.reviewer);
+   }
+   const actions=row.undo?['undo']:p&&!row.stale?(p.abstain?['reject','defer']:['approve','reject','defer']):[];
+   for(const action of actions){
+    const btn=add('button',action[0].toUpperCase()+action.slice(1));
+    btn.type='button';
+    btn.onclick=async()=>{
+     card.querySelectorAll('button').forEach(b=>b.disabled=true);
+     try{
+      await load('/classifications',{batch:row.batch,item:row.item,action});
+      if(serial===classificationRequest)await classifications(page);
+     }catch(e){if(serial===classificationRequest)status.textContent=e.message+' Reload to continue.'}
+    };
+   }
+   list.append(card);
+  }
+  $('#class-prev').disabled=page===1;
+  $('#class-next').disabled=!result.more;
+  $('#class-prev').onclick=()=>classifications(page-1);
+  $('#class-next').onclick=()=>classifications(page+1);
+ }catch(e){if(serial===classificationRequest)status.textContent=e.message}
+}
+$('#class-filter').onchange=$('#class-reload').onclick=()=>classifications();

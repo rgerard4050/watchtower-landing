@@ -1,0 +1,115 @@
+{
+  "status": "BLOCKED_TEMPLATE_ONLY",
+  "model": "amazon.nova-lite-v1:0",
+  "region": "us-east-2",
+  "account": "402954121682",
+  "role": "SentinelBI-Classifier",
+  "request_binding": null,
+  "genesis_sha256": "7ac5bae718d257fd43328e88a05ccc933aad13b95fd9f5b8c86623dd63598558",
+  "files_sha256": {
+    "aws_offline.py": "b0b8e421697c11285a901c2e1c2b5a248ab601b1723f5dacc62f6f3e0d86bf90",
+    "credential_validation.py": "74c7cee18ad3698566e103b05f6165fdda77ef0808916c54883c5adf013e9c52",
+    "classification_review.py": "bc430ca0905b7d7ba6e0c6cd96ae605661893b696ce077d3ffadef35f6199a48",
+    "bedrock_control.py": "d69c864cd6a238bd26243e8f72b65a5a8d547bf3008c9d936e05e7256ff0e59d",
+    "bedrock_transport.py": "6c0988a84e831db46eb28456ea47d8368f594827fb31169db1fee933d5822739",
+    "pilot_continuity.py": "6277687b9c35804aea5d39771b18730151c6f2988bf0df87668c95850d5703c4",
+    "test_pilot_continuity.py": "22d31ea9a083578054dccef350d44ea15c92800b9ad693bfe49941de039b13b5",
+    "test_bedrock_transport.py": "7fe9109c712b0e33142c2b2d3f36ae6de8560dfdf974f70a2ed00142a0ae7234",
+    "sentinel-bi-iam-drafts.json": "bcf8fc754ed18a85c2f4e48bdcea62a08d1a0a60610d831b2f54a77607927aed"
+  },
+  "pricing": {
+    "publication": "2026-12-23T18:29:58Z",
+    "input_sku": "68N2Y76KQKQ4CEB8",
+    "output_sku": "T4U7KW6SXXKERZG3",
+    "input_nano": 60,
+    "output_nano": 240
+  },
+  "max_request_nano": 491520,
+  "max_experiment_nano": 50000000,
+  "trust_unchanged": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Effect": "Allow",
+        "Principal": {
+          "AWS": "arn:aws:iam::402954121682:user/SentinelBI-OperatorUser"
+        },
+        "Action": "sts:AssumeRole",
+        "Condition": {
+          "StringEquals": {
+            "sts:ExternalId": "sentinel-bi-classifier",
+            "aws:RequestedRegion": "us-east-2"
+          },
+          "Bool": {
+            "aws:MultiFactorAuthPresent": "true",
+            "aws:SecureTransport": "true"
+          }
+        }
+      }
+    ]
+  },
+  "proposed_inline": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "AllowNovaLiteOnly",
+        "Effect": "Allow",
+        "Action": "bedrock:InvokeModel",
+        "Resource": "arn:aws:bedrock:us-east-2::foundation-model/amazon.nova-lite-v1:0",
+        "Condition": {
+          "StringEquals": {
+            "aws:RequestedRegion": "us-east-2",
+            "aws:userid": "PENDING_CLASSIFIER_ROLE_ID_AND_UNIQUE_SESSION"
+          },
+          "Bool": {
+            "aws:SecureTransport": "true"
+          },
+          "DateGreaterThan": {
+            "aws:CurrentTime": "PENDING_UTC_START"
+          },
+          "DateLessThan": {
+            "aws:CurrentTime": "PENDING_UTC_END"
+          }
+        }
+      }
+    ]
+  },
+  "proposed_boundary": {
+    "Version": "2012-10-17",
+    "Statement": [
+      {
+        "Sid": "AllowNovaLiteOnly",
+        "Effect": "Allow",
+        "Action": "bedrock:InvokeModel",
+        "Resource": "arn:aws:bedrock:us-east-2::foundation-model/amazon.nova-lite-v1:0",
+        "Condition": {
+          "StringEquals": {
+            "aws:RequestedRegion": "us-east-2",
+            "aws:userid": "PENDING_CLASSIFIER_ROLE_ID_AND_UNIQUE_SESSION"
+          },
+          "Bool": {
+            "aws:SecureTransport": "true"
+          },
+          "DateGreaterThan": {
+            "aws:CurrentTime": "PENDING_UTC_START"
+          },
+          "DateLessThan": {
+            "aws:CurrentTime": "PENDING_UTC_END"
+          }
+        }
+      },
+      {
+        "Effect": "Deny",
+        "Action": [
+          "iam:*",
+          "sts:*",
+          "s3:*",
+          "lambda:*",
+          "logs:CreateLogGroup"
+        ],
+        "Resource": "*"
+      }
+    ]
+  },
+  "restore_boundary": "arn:aws:iam::aws:policy/AWSDenyAll"
+}
