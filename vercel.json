@@ -4,6 +4,10 @@
   "trailingSlash": false,
   "rewrites": [
     {
+      "source": "/api/commercial-inquiry",
+      "destination": "/api/marketplace?resource=commercial-inquiry"
+    },
+    {
       "source": "/agents",
       "destination": "/agent-api"
     },

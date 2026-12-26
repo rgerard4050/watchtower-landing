@@ -288,6 +288,10 @@ async function handleTransactions(body, user) {
 }
 
 module.exports = async function handler(req, res) {
+  // Public inquiry has independent validation and no operator or payment privileges.
+  if (req.query?.resource === 'commercial-inquiry') {
+    return require('../server/commercial-inquiry')(req, res);
+  }
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return sendError(res, 405, 'METHOD_NOT_ALLOWED', 'Method not allowed.');

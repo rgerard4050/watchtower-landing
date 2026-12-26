@@ -203,7 +203,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
           <div class="tier-price">$149</div>
           <div class="tier-annual">Up to 3 assets or lots</div>
           <p>Identification, visible condition and recovery recommendations. Two business days.</p>
-          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Commercial%20Photo%20Assessment" style="display:block;text-align:center;text-decoration:none;">Request Assessment</a>
+          <button type="button" class="tier-pick" data-plan="photo">Request Assessment</button>
         </div>
 
         <div class="tier-card">
@@ -211,7 +211,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
           <div class="tier-price">$350</div>
           <div class="tier-annual">Up to 10 lots</div>
           <p>Identification, market research and pricing evidence. Three business days.</p>
-          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Surplus%20Asset%20Intelligence" style="display:block;text-align:center;text-decoration:none;">Request Report</a>
+          <button type="button" class="tier-pick" data-plan="intelligence">Request Report</button>
         </div>
 
         <div class="tier-card featured">
@@ -219,10 +219,70 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
           <div class="tier-price">$500</div>
           <div class="tier-annual">Up to 25 asset records</div>
           <p>Structured inventory, image references and disposition questions. Four business days.</p>
-          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Commercial%20Inventory%20Pilot" style="display:block;text-align:center;text-decoration:none;">Request Pilot</a>
+          <button type="button" class="tier-pick" data-plan="inventory">Request Pilot</button>
         </div>
 
       </div>
+
+      <form id="inquiry" hidden method="post" action="/api/commercial-inquiry">
+        <h2>Request commercial services</h2>
+        <label>Service<select name="plan_tier" required>
+          <option value="photo">Photo Assessment</option>
+          <option value="intelligence">Asset Intelligence</option>
+          <option value="inventory">Inventory Pilot</option>
+        </select></label>
+        <label>Name<input name="name" autocomplete="name" required maxlength="100"></label>
+        <label>Work email<input type="email" name="email" autocomplete="email" required maxlength="254"></label>
+        <label>What would you like assessed?<textarea name="message" required minlength="10" maxlength="2000" rows="4"></textarea></label>
+        <input name="website" tabindex="-1" aria-hidden="true" autocomplete="off" style="position:absolute;left:-9999px">
+        <label><input type="checkbox" name="consent" required> I agree that Sentinel may store my inquiry and contact me about this request.</label>
+        <button type="submit" class="tier-pick">Send inquiry</button>
+        <p role="status" aria-live="polite"></p>
+      </form>
+      <style>
+        #inquiry{max-width:38rem;margin:2rem auto;padding:1.4rem;border:1px solid #395057;border-radius:16px;background:#101c21;color:#eaf1ed;scroll-margin-top:6rem}
+        #inquiry label{display:block;margin:1rem 0;line-height:1.5}
+        #inquiry :is(input:not([type=checkbox]),select,textarea){display:block;width:100%;margin-top:.35rem;background:#060b10;color:inherit;border:1px solid #526968;border-radius:8px;padding:.75rem;font:inherit}
+        #inquiry input[type=checkbox]{width:auto;accent-color:#77ddc2}
+        #inquiry button{background:#e6bf76;color:#060b10;font-weight:bold}
+        #inquiry [role=status]{overflow-wrap:anywhere;color:#77ddc2}
+      </style>
+      <script>
+      (()=>{
+        const form=document.querySelector('#inquiry'), status=form.querySelector('[role=status]'), fields=form.elements;
+        let started, key, busy=false;
+        document.querySelectorAll('[data-plan]').forEach(button=>button.onclick=()=>{
+          if(busy)return;
+          if(form.hidden) started=Date.now();
+          form.hidden=false;
+          if(fields.plan_tier.value!==button.dataset.plan) key=null;
+          fields.plan_tier.value=button.dataset.plan;
+          form.scrollIntoView(); fields.namedItem('name').focus({preventScroll:true});
+        });
+        form.oninput=()=>{key=null;status.textContent=''};
+        form.onsubmit=async event=>{
+          event.preventDefault();
+          if(busy)return;
+          const data=Object.fromEntries(new FormData(form));
+          Object.assign(data,{source:'business',started,consent:fields.consent.checked});
+
+          busy=true; for(const field of fields) field.disabled=true;status.textContent='Sending…';
+          try {
+            key ||= crypto.randomUUID();
+            const res=await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});
+            const result=await res.json();
+            if(res.ok && result.receipt){
+              status.textContent='Inquiry received. Reference '+result.receipt;
+              form.reset();key=null;started=Date.now();
+            }else if(res.status===409){key=null;status.textContent='Review your details and submit again.'}
+            else if(res.status===429)status.textContent='Please wait 15 minutes before trying again.';
+            else if(res.status===400){status.textContent='Check your details and retry in a few seconds.';started=Date.now()}
+            else throw Error();
+          }catch{status.textContent='Confirmation unavailable. Retry here or use the email option below.'}
+          finally{busy=false;for(const field of fields) field.disabled=false}
+        };
+      })();
+      </script>
 
       <div class="model-box">
         <span class="model-tag">CLEAR SCOPE. VERIFIED EVIDENCE.</span>
@@ -231,7 +291,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
         and receipt of complete customer inputs.</p>
         <p>No certified appraisal, guaranteed resale value or physical
         pickup is included. No subscription required.</p>
-        <p>Contact: <a href="mailto:contact.watchtowerer@gmail.com">Contact Sentinel</a></p>
+        <p>Contact: <a href="mailto:contact.watchtowerer@gmail.com">Email Sentinel instead</a></p>
       </div>
     </section>
 
@@ -292,7 +352,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
       </div>
     </section>
 
-    <p class="contact-line">Questions? <a href="mailto:contact.watchtowerer@gmail.com">Contact Sentinel</a></p>
+    <p class="contact-line">Questions? <a href="mailto:contact.watchtowerer@gmail.com">Email Sentinel instead</a></p>
   </div>
 
   <!-- ============ LOGGED-IN WORKSPACE ============ -->
