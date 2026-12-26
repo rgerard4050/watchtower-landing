@@ -36,7 +36,7 @@ async function createResident(subscriber) {
   // table to be readable by anon, which exposed every resident's name, email,
   // home address and Stripe customer id to anyone holding the publishable key.
   //
-  // wallet_id is only ever generated on first insert, so a resident's WTWR
+  // wallet_id is only ever generated on first insert, so a resident's balance
   // history is never disconnected by a repeat signup.
   const inNow = !!auth.session;
   let walletId = null;

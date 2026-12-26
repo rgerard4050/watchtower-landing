@@ -78,7 +78,7 @@ nav button{background:transparent;border:1px solid var(--border);color:var(--mut
 
     <div class="stat-row">
       <div class="stat"><div class="v" id="walletId">&mdash;</div><div class="l">Wallet ID</div></div>
-      <div class="stat"><div class="v" id="wtwrBalance">0.00</div><div class="l">Recorded WTWR Balance</div></div>
+      <div class="stat"><div class="v" id="wtwrBalance">0.00</div><div class="l">Recorded balance</div></div>
     </div>
 
     <div class="info-note"><strong>Redemption is not currently available.</strong> Historical balances remain recorded. No cash value or redemption eligibility is confirmed here.</div>
@@ -139,7 +139,7 @@ async function loadAccount(){
   }
 }
 
-// Live-bound, real-time WTWR balance. Keyed on residents.user_id -> auth.users.id,
+// Live-bound, real-time balance. Keyed on residents.user_id -> auth.users.id,
 // which is also what the "residents select own row" RLS policy matches on, so the
 // query and the policy agree. This replaces the old email match, which was
 // case-fragile and broke if a resident ever changed their email.

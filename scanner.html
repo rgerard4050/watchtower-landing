@@ -206,7 +206,7 @@
                 </div>
             </div>
             <p id="estimateNotice">Estimated — subject to Operator verification.</p>
-            <p id="collectionWtwr">Estimated WTWR: 0</p>
+            <p id="collectionWtwr"></p>
             <p id="collectionEmpty">Capture a Resource or Material to begin.</p>
             <p id="collectionSummary" style="display:none;"></p>
             <ul id="collectionMaterials" style="display:none;"></ul>
@@ -239,7 +239,7 @@
             <div id="xp-history" hidden></div>
             <h3>RECOMMENDED LEARNING</h3>
             <div id="learningRecommendations"><p class="progression-note">Recommendations appear from server-confirmed Material discoveries.</p></div>
-            <p class="progression-note">XP tracks learning and participation only. It is not WTWR, money, Wallet credit, compensation, or authority.</p>
+            <p class="progression-note">XP tracks learning and participation only. It is not money, compensation, or authority.</p>
         </section>
         <div id="safetyBlock" class="safety" style="display:none">
             <div class="tag">&#9888; SAFETY FIRST</div>
@@ -247,7 +247,7 @@
         </div>
         <div class="summary-card"><p id="summaryText"></p></div>
         <div class="summary-card" style="text-align:center;">
-            <p id="earnedText" style="font-size:18px;color:var(--green);font-weight:700;margin:0;">Estimated resident share: 0 WTWR ($0.00)</p>
+            <p id="earnedText" style="font-size:18px;color:var(--green);font-weight:700;margin:0;">Estimated resident share: $0.00</p>
         </div>
         <div id="tipBlock" class="tip-card" style="display:none">
             <div class="tag">&#128161; EARN MORE</div>
@@ -369,7 +369,7 @@
             document.getElementById('tipBlock').style.display = 'none';
             document.getElementById('itemsBlock').replaceChildren();
             document.getElementById('summaryText').textContent = '';
-            document.getElementById('earnedText').textContent = 'Estimated resident share: 0 WTWR ($0.00)';
+            document.getElementById('earnedText').textContent = 'Estimated resident share: $0.00';
         }
 
         function printLog(msg) {
@@ -494,7 +494,7 @@
             const residentShareUsd = (Number(data.estimated_value_high) || 0) * 0.40;
             const residentShareWtwr = Math.round(residentShareUsd * 100);
             document.getElementById('earnedText').textContent =
-                'Estimated resident share: ' + residentShareWtwr.toLocaleString() + ' WTWR ($' + residentShareUsd.toFixed(2) + ')';
+                'Estimated resident share: $' + residentShareUsd.toFixed(2);
 
             if (data.coaching_tip) {
                 document.getElementById('tipText').textContent = data.coaching_tip;
@@ -618,12 +618,12 @@
             logConfirm.style.color = 'var(--green)';
             newCollectionBtn.style.display = 'block';
 
-            const dropPoint = '\u2713 Haul logged. Bring it to a drop point to claim your WTWR.';
+            const dropPoint = '\u2713 Haul logged. Bring it to a drop point for review.';
             let confirmMsg = dropPoint;
             if (worthDispatch && !fixIsPrecise) {
                 // Say why, so a denied permission doesn't just look like a lost pickup.
                 confirmMsg = haveFix
-                    ? '\u2713 Haul logged. We couldn\u2019t pin your location precisely enough to send a driver \u2014 bring it to a drop point to claim your WTWR.'
+                    ? '\u2713 Haul logged. We couldn\u2019t pin your location precisely enough to send a driver \u2014 bring it to a drop point for review.'
                     : '\u2713 Haul logged. Location sharing is off, so we can\u2019t send a driver \u2014 turn it on and rescan for pickup, or bring it to a drop point.';
             } else if (worthDispatch && !currentResidentId) {
                 confirmMsg = '\u2713 Haul logged. Sign in before scanning to have a driver come to you \u2014 otherwise bring it to a drop point.';
@@ -673,7 +673,7 @@
           const title=document.createElement('strong'); title.textContent=`Item ${item.id}`; row.append(title);
           const time=document.createElement('p'); time.textContent=new Date(item.capturedAt).toLocaleString(); row.append(time);
           if(item.previewUrl){const preview=document.createElement('img');preview.src=item.previewUrl;preview.alt='Protected collection evidence preview';preview.style.maxWidth='160px';row.append(preview);}
-          for(const text of [item.summary,`Materials: ${(item.materials||[]).join(', ')}`,`Estimated WTWR: ${item.estimatedWtwr}`,`Estimated dollars: $${Number(item.estimatedResidentDollars).toFixed(2)}`,`Confidence/review: ${item.confidence??'not supplied'} / ${item.reviewState}`]) { const p=document.createElement('p');p.textContent=text;row.append(p); }
+          for(const text of [item.summary,`Materials: ${(item.materials||[]).join(', ')}`,`Estimated dollars: $${Number(item.estimatedResidentDollars).toFixed(2)}`,`Confidence/review: ${item.confidence??'not supplied'} / ${item.reviewState}`]) { const p=document.createElement('p');p.textContent=text;row.append(p); }
           if(collection.status==='open'){const remove=document.createElement('button');remove.className='btn secondary';remove.textContent='REMOVE ITEM';remove.onclick=()=>removeItem(item.id);row.append(remove);}
           ledger.append(row);
         }
@@ -682,7 +682,7 @@
         const count=collection?.itemCount||0;
         $('collectionCount').textContent=String(count);
         $('collectionValue').textContent=`$${Number(collection?.estimatedResidentDollars||0).toFixed(2)}`;
-        $('collectionWtwr').textContent=`Estimated WTWR: ${Number(collection?.estimatedWtwr||0).toLocaleString()}`;
+        $('collectionWtwr').textContent='';
         $('collectionStatus').textContent=collection?.status||'Loading';
         $('collectionEmpty').style.display=count?'none':'block';
         stage.style.display=collection?.status==='open'&&count?'block':'none';

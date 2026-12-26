@@ -231,7 +231,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
         and receipt of complete customer inputs.</p>
         <p>No certified appraisal, guaranteed resale value or physical
         pickup is included. No subscription required.</p>
-        <p>Contact: <a href="mailto:contact.watchtowerer@gmail.com">contact.watchtowerer@gmail.com</a></p>
+        <p>Contact: <a href="mailto:contact.watchtowerer@gmail.com">Contact Sentinel</a></p>
       </div>
     </section>
 
@@ -292,7 +292,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
       </div>
     </section>
 
-    <p class="contact-line">Questions? <a href="mailto:contact.watchtowerer@gmail.com">contact.watchtowerer@gmail.com</a></p>
+    <p class="contact-line">Questions? <a href="mailto:contact.watchtowerer@gmail.com">Contact Sentinel</a></p>
   </div>
 
   <!-- ============ LOGGED-IN WORKSPACE ============ -->
@@ -310,7 +310,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
 
       <div class="tab-panel active" data-panel="overview">
         <div class="stat-row">
-          <div class="stat"><div class="v" id="statWtwr">&mdash;</div><div class="l">WTWR Redeemed</div></div>
+          <span hidden id="statWtwr"></span>
           <div class="stat"><div class="v" id="statOffset">&mdash;</div><div class="l">AP&rarr;AR Flip Value</div></div>
         </div>
         <div id="overviewEmpty" class="empty-state" style="display:none;">
@@ -527,7 +527,7 @@ async function submitRedemption(){
   }
   if (!amount || amount <= 0) {
     msg.className = 'msg error';
-    msg.textContent = 'Enter a WTWR amount greater than zero.';
+    msg.textContent = 'Enter an amount greater than zero.';
     return;
   }
 
@@ -551,7 +551,7 @@ async function submitRedemption(){
   }
 
   msg.className = 'msg ok';
-  msg.textContent = `Redeemed ${amount.toFixed(2)} WTWR ($${(amount / 100).toFixed(2)}).`;
+  msg.textContent = `Redeemed ${amount.toFixed(2)} units ($${(amount / 100).toFixed(2)}).`;
   document.getElementById('rdmManualCode').value = '';
   document.getElementById('rdmAmount').value = '';
 
@@ -580,7 +580,7 @@ async function toggleAccepting(){
     return;
   }
   msg.className = 'msg ok';
-  msg.textContent = currentAccepting ? 'Now accepting WTWR redemptions.' : 'Paused — redemptions will be rejected until you resume.';
+  msg.textContent = currentAccepting ? 'Now accepting redemptions.' : 'Paused — redemptions will be rejected until you resume.';
 }
 
 function renderMultiplier(){
@@ -648,7 +648,7 @@ async function refreshRedemptionData(){
   emptyEl.style.display = 'none';
   logEl.innerHTML = log.map((r) => `
     <div class="log-row">
-      <div><span class="amt">${Number(r.wtwr_amount).toFixed(2)} WTWR</span> ($${Number(r.usd_value).toFixed(2)})</div>
+      <div><span class="amt">${Number(r.wtwr_amount).toFixed(2)} units</span> ($${Number(r.usd_value).toFixed(2)})</div>
       <div class="when">${new Date(r.created_at).toLocaleString()}</div>
     </div>
   `).join('');

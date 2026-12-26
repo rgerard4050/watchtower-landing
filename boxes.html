@@ -155,7 +155,7 @@ footer{background:var(--dark);border-top:1px solid var(--border);padding:32px 24
 
 <!-- NAV -->
 <nav>
-  <div class="nav-logo">◈ WATCHTOWER</div>
+  <a class="nav-logo" href="/">SENTINEL</a>
   <div class="nav-links">
     <a class="nav-link" href="#how">HOW IT WORKS</a>
     <a class="nav-link" href="#payout">PAYOUT</a>
@@ -168,7 +168,7 @@ footer{background:var(--dark);border-top:1px solid var(--border);padding:32px 24
 <div class="hero" style="padding:100px 24px 60px">
   <div class="hero-eyebrow">◈ Sentinel Box Program — Now Accepting Requests</div>
   <h1 class="hero-h1">Your junk drawer<br>is worth <span>real money.</span></h1>
-  <p class="hero-sub">We ship you a free smart box. You fill it with old phones, cables, boards, and metals. Leave it for pickup. Get paid in WTWR — commodity-backed tokens redeemable for cash, fuel, or store credit.</p>
+  <p class="hero-sub">We ship you a free smart box. You fill it with old phones, cables, boards, and metals. Leave it for pickup.</p>
   <div class="hero-actions">
     <a class="btn-primary" href="#request">Request Your Free Box →</a>
     <a class="btn-ghost" href="#how">See How It Works</a>
@@ -179,10 +179,6 @@ footer{background:var(--dark);border-top:1px solid var(--border);padding:32px 24
       <span class="hero-stat-lbl">Cost to you</span>
     </div>
     <div class="hero-stat">
-      <span class="hero-stat-val" id="wtwrTicker">LIVE</span>
-      <span class="hero-stat-lbl">$WTWR price</span>
-    </div>
-    <div class="hero-stat">
       <span class="hero-stat-val">48hr</span>
       <span class="hero-stat-lbl">Avg payout time</span>
     </div>
@@ -190,15 +186,6 @@ footer{background:var(--dark);border-top:1px solid var(--border);padding:32px 24
 </div>
 
 <!-- TICKER STRIP -->
-<div class="ticker-strip">
-  <div class="ts-item"><span class="ts-label">$WTWR</span><span class="ts-val" id="ts1">—</span></div>
-  <div class="ts-div"></div>
-  <div class="ts-item"><span class="ts-label">24H VOL</span><span class="ts-val" id="ts2">—</span></div>
-  <div class="ts-div"></div>
-  <div class="ts-item"><span class="ts-label">NETWORK</span><span class="ts-val" style="color:var(--amber)">OCALA NODE ACTIVE</span></div>
-  <div class="ts-div"></div>
-  <div class="ts-item"><span class="ts-label">BOX PROGRAM</span><span class="ts-val">ACCEPTING REQUESTS</span></div>
-</div>
 
 <!-- HOW IT WORKS -->
 <section id="how">
@@ -224,7 +211,7 @@ footer{background:var(--dark);border-top:1px solid var(--border);padding:32px 24
     <div class="step">
       <div class="step-num">04</div>
       <div class="step-title">Get paid</div>
-      <div class="step-body">Box arrives at our node. AI grades the contents. WTWR hits your account within 48 hours. Redeem for cash, fuel credit, or store credit at partner locations.</div>
+      <div class="step-body">The receiving team checks and records the materials.</div>
     </div>
   </div>
 </section>
@@ -377,7 +364,7 @@ footer{background:var(--dark);border-top:1px solid var(--border);padding:32px 24
       <div class="track-icon done">📦</div>
       <div class="track-info">
         <div class="track-title">Box Requested</div>
-        <div class="track-desc">Account created. Box ID assigned to your wallet. Confirmation sent.</div>
+        <div class="track-desc">Account created. Box ID assigned to your account. Confirmation sent.</div>
         <div class="track-time">T+0</div>
       </div>
     </div>
@@ -408,8 +395,8 @@ footer{background:var(--dark);border-top:1px solid var(--border);padding:32px 24
     <div class="track-step">
       <div class="track-icon">💰</div>
       <div class="track-info">
-        <div class="track-title">WTWR Paid to Your Wallet</div>
-        <div class="track-desc">Payout confirmed and sent. Redeem at any partner location or hold as the token appreciates.</div>
+        <div class="track-title">Final review</div>
+        <div class="track-desc">Review the assessment and next steps.</div>
         <div class="track-time">Within 48hr of arrival</div>
       </div>
     </div>
@@ -427,20 +414,17 @@ footer{background:var(--dark);border-top:1px solid var(--border);padding:32px 24
     <div class="career-card">
       <div class="career-level l1">// LEVEL 01</div>
       <div class="career-title">Resident</div>
-      <div class="career-desc">Fill your box. Leave it out. Earn WTWR passively. No commitment, no schedule, no equipment needed.</div>
-      <span class="career-pay pay-wtwr">WTWR per box</span>
+      <div class="career-desc">Fill your box. Leave it out. No commitment, no schedule, no equipment needed.</div>
     </div>
     <div class="career-card">
       <div class="career-level l2">// LEVEL 02</div>
       <div class="career-title">Bounty Hunter</div>
       <div class="career-desc">Work the dispatch map. Claim pickups. Bring loads to the hub. Specialize in what fits your equipment. First come, first served — the map is always live.</div>
-      <span class="career-pay pay-wtwr">WTWR per delivery</span>
     </div>
     <div class="career-card">
       <div class="career-level l3">// LEVEL 03</div>
       <div class="career-title">Account Manager</div>
       <div class="career-desc">Manage B2B relationships. Secure LOIs, grow advertising accounts, handle high-value material streams. Earn on material and on ad commission.</div>
-      <span class="career-pay pay-plus">WTWR + Ad commission</span>
     </div>
     <div class="career-card">
       <div class="career-level l4">// LEVEL 04</div>
@@ -490,12 +474,8 @@ footer{background:var(--dark);border-top:1px solid var(--border);padding:32px 24
         <option>Not sure — grade it for me</option>
       </select>
     </div>
-    <div class="fg">
-      <label class="fl">WALLET ADDRESS (OPTIONAL — FOR WTWR PAYOUT)</label>
-      <input class="fi" type="text" id="fWallet" placeholder="0x... or leave blank to set up later">
-    </div>
     <button class="btn-primary" style="width:100%;padding:14px;font-size:12px" onclick="submitRequest()">SEND MY FREE BOX →</button>
-    <div class="form-note">◈ Your address is used only for shipping. GPS tracking is on the box, not tied to your personal location. Payout sent to your wallet within 48 hours of processing.</div>
+    <div class="form-note">◈ Your address is used only for shipping. GPS tracking is on the box, not tied to your personal location.</div>
     <div class="success-msg" id="successMsg">
       ✓ REQUEST RECEIVED<br><br>
       Your box is queued for shipment. You'll get a confirmation at the email you provided with your Box ID and tracking number. Keep that ID — it's how we tie your load to your payout.<br><br>
@@ -518,23 +498,6 @@ footer{background:var(--dark);border-top:1px solid var(--border);padding:32px 24
 </footer>
 
 <script>
-async function fetchTicker(){
-  try{
-    const r=await fetch('https://api.dexscreener.com/latest/dex/search?q=WTWR',{signal:AbortSignal.timeout(8000)});
-    const d=await r.json();
-    const p=d.pairs&&d.pairs.find(x=>x.baseToken&&x.baseToken.symbol==='WTWR');
-    if(p){
-      const price=parseFloat(p.priceUsd)||0;
-      const vol=parseFloat(p.volume&&p.volume.h24)||0;
-      document.getElementById('ts1').textContent='$'+price.toFixed(6);
-      document.getElementById('ts2').textContent='$'+(vol>=1e3?(vol/1e3).toFixed(1)+'K':vol.toFixed(0));
-      document.getElementById('wtwrTicker').textContent='$'+price.toFixed(4);
-      return;
-    }
-  }catch(e){}
-  document.getElementById('ts1').textContent='OFFLINE';
-  document.getElementById('wtwrTicker').textContent='LIVE';
-}
 
 function submitRequest(){
   const first=document.getElementById('fFirst').value.trim();
@@ -550,7 +513,7 @@ function submitRequest(){
     name:first+' '+document.getElementById('fLast').value.trim(),
     email,phone:document.getElementById('fPhone').value,
     address:addr,size:document.getElementById('fSize').value,
-    wallet:document.getElementById('fWallet').value,
+    wallet:document.getElementById('fWallet')?.value || '',
     ts:new Date().toISOString(),
     boxId:'BOX-'+Date.now().toString(36).toUpperCase()
   };
@@ -564,8 +527,6 @@ function submitRequest(){
   document.querySelector('button[onclick="submitRequest()"]').style.background='var(--green-dim)';
 }
 
-fetchTicker();
-setInterval(fetchTicker,30000);
 </script>
 </body>
 </html>
