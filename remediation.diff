@@ -1,0 +1,513 @@
+--- a/business-index/ingestion/intelligence/classification_review.py
++++ b/business-index/ingestion/intelligence/classification_review.py
+@@ -65,24 +65,31 @@
+ 
+ 
+ def snapshot(path, keys):
++    return {key: value for key, (value, _) in _canonical(path, keys).items()}
++
++
++def _canonical(path, keys):
+     """Read only requested industries, following audit.effective ordering."""
+     db = sqlite3.connect(Path(path).resolve(strict=True).as_uri() + "?mode=ro", uri=True)
+     try:
+         db.execute("PRAGMA query_only=ON")
+         db.execute("BEGIN")
++        db.row_factory = sqlite3.Row
+         out = {}
+         for key in keys:
+-            row = db.execute("SELECT data FROM originals WHERE id=?", (key,)).fetchone()
++            row = db.execute("SELECT * FROM originals WHERE id=?", (key,)).fetchone()
+             if not row:
+                 raise ValueError("unknown original")
+-            value = json.loads(row[0]).get("industry")
+-            for (encoded,) in db.execute("""
+-                SELECT value FROM facts WHERE id=? AND field='industry'
++            value = json.loads(row["data"]).get("industry")
++            history = [tuple(row)]
++            for fact in db.execute("""
++                SELECT * FROM facts WHERE id=? AND field='industry'
+                 AND kind IN ('accepted','correction','undo')
+                 ORDER BY CASE WHEN kind='accepted' THEN 0 ELSE 1 END,seq
+             """, (key,)):
+-                value = json.loads(encoded)
+-            out[key] = value
++                history.append(tuple(fact))
++                value = json.loads(fact["value"])
++            out[key] = value, digest(pack(history))
+         return out
+     finally:
+         db.close()
+@@ -96,6 +103,7 @@
+         self.labels = frozenset(required(x) for x in labels)
+         if not self.labels:
+             raise ValueError("empty taxonomy")
++        self.taxonomy = digest(pack(sorted(self.labels)))
+         target = ":memory:"
+         if ledger is not None:
+             target = Path(ledger).resolve()
+@@ -118,20 +126,60 @@
+               seq INTEGER PRIMARY KEY, batch TEXT NOT NULL, kind TEXT NOT NULL,
+               item TEXT NOT NULL, at TEXT NOT NULL, payload TEXT NOT NULL,
+               UNIQUE(batch,kind,item));
++            CREATE INDEX IF NOT EXISTS item_history ON journal(item,kind,seq);
++            CREATE TRIGGER IF NOT EXISTS no_replace BEFORE INSERT ON journal
++              WHEN EXISTS (SELECT 1 FROM journal WHERE seq=NEW.seq)
++                OR EXISTS (SELECT 1 FROM journal WHERE batch=NEW.batch
++                           AND kind=NEW.kind AND item=NEW.item)
++              BEGIN SELECT RAISE(ABORT,'append only'); END;
+             CREATE TRIGGER IF NOT EXISTS no_edit BEFORE UPDATE ON journal
+               BEGIN SELECT RAISE(ABORT,'append only'); END;
+             CREATE TRIGGER IF NOT EXISTS no_remove BEFORE DELETE ON journal
+               BEGIN SELECT RAISE(ABORT,'append only'); END;
+         """)
+ 
+-    def _append(self, batch, kind, item, payload):
++    def _append(self, batch, kind, item, payload, decision_guard=None):
++        values = (batch, kind, item, datetime.now(timezone.utc).isoformat(), pack(payload))
++        if decision_guard is not None:
++            # BEGIN IMMEDIATE serializes the ledger, not the separate canonical file.
++            path, expected = decision_guard
++            if self._state(path, [item])[item] != expected:
++                raise ValueError("stale proposal")
+         self.db.execute("INSERT INTO journal(batch,kind,item,at,payload) VALUES(?,?,?,?,?)",
+-                        (batch, kind, item, datetime.now(timezone.utc).isoformat(), pack(payload)))
++                        values)
++        # The insert advanced the ledger revision. Only compare canonical history now.
++        if decision_guard is not None and _canonical(path, [item])[item][1] != expected["canonical"]:
++            raise ValueError("stale proposal")
+ 
+     def events(self, batch):
+         for kind, item, at, data in self.db.execute(
+                 "SELECT kind,item,at,payload FROM journal WHERE batch=? ORDER BY seq", (batch,)):
+             yield dict(kind=kind, item=item, at=at, **json.loads(data))
++
++    def _history(self, key):
++        """Return the last mutation sequence and approvals still in force."""
++        revision = 0
++        active = {}
++        for revision, batch, kind, payload in self.db.execute("""
++                SELECT seq,batch,kind,payload FROM journal
++                WHERE item=? AND kind IN ('decision','undo') ORDER BY seq""", (key,)):
++            event = json.loads(payload)
++            if kind == "undo":
++                active.pop(batch, None)
++            elif event["decision"] == "approve" and event.get("canonical") and event.get("label"):
++                active[batch] = event
++        return revision, active
++
++    def _state(self, path, keys):
++        result = {}
++        for key, (value, canonical) in _canonical(path, keys).items():
++            revision, active = self._history(key)
++            if active:
++                last = active[next(reversed(active))]
++                if last.get("canonical") == canonical:
++                    value = last["label"]
++            result[key] = dict(original=value, canonical=canonical, revision=revision)
++        return result
+ 
+     def ingest(self, batch, path, sources, raw, usage):
+         """sources maps ids to trusted capture metadata: url, text, sha256.
+@@ -156,16 +204,24 @@
+             if digest(required(source["text"])) != source["sha256"]:
+                 raise ValueError("source hash mismatch")
+             meta[key] = dict(url=source["url"], sha256=source["sha256"])
+-        current = snapshot(path, sorted(meta))
+-        fingerprint = digest(pack([current, meta, sorted(self.labels)]))
++        taxonomy = self.taxonomy
++        response = digest(raw)
++        request = digest(pack([meta, taxonomy, response, usage]))
+         with self.db:
+             self.db.execute("BEGIN IMMEDIATE")
+             prior = [e for e in self.events(batch) if e["kind"] == "attempt"]
++            for event in prior:
++                if event.get("request") == request:
++                    return event["status"]
++                if event["response_sha256"] == response:
++                    raise ValueError("changed replay metadata")
++            current = self._state(path, sorted(meta))
++            fingerprint = digest(pack([current, meta, taxonomy]))
+             if prior and (len(prior) >= 2 or prior[-1]["status"] != "retry"
+                           or prior[-1]["fingerprint"] != fingerprint):
+                 raise ValueError("closed batch or changed evidence")
+-            attempt = dict(usage=usage, retry_count=len(prior), fingerprint=fingerprint,
+-                           response_sha256=digest(raw), sources=meta)
++            attempt = dict(request=request, usage=usage, retry_count=len(prior), fingerprint=fingerprint,
++                           response_sha256=response, sources=meta)
+             try:
+                 rows = validate(raw, sources, self.labels)
+             except (ValueError, RecursionError) as error:
+@@ -177,8 +233,8 @@
+             for key in sorted(rows):
+                 row = rows[key]
+                 state = ("abstain" if row["abstain"] else
+-                         "match" if row["proposed_label"] == current[key] else "diff")
+-                self._append(batch, "proposal", key, dict(row, original=current[key],
++                         "match" if row["proposed_label"] == current[key]["original"] else "diff")
++                self._append(batch, "proposal", key, dict(row, taxonomy=taxonomy, **current[key],
+                              state=state, **meta[key]))
+             return "valid"
+ 
+@@ -195,17 +251,44 @@
+             self.db.execute("BEGIN IMMEDIATE")
+             events = [e for e in self.events(batch) if e["item"] == key]
+             proposal = next((e for e in events if e["kind"] == "proposal"), None)
+-            if not proposal or any(e["kind"] == "decision" for e in events):
+-                raise ValueError("missing or decided proposal")
++            previous = next((e for e in events if e["kind"] == "decision"), None)
++            if previous:
++                if previous["reviewer"] == reviewer and previous["decision"] == decision:
++                    return
++                raise ValueError("conflicting decision")
++            if not proposal or proposal["state"] == "match":
++                raise ValueError("missing or matching proposal")
+             if decision not in ("approve", "reject", "defer") or (
+                     proposal["abstain"] and decision == "approve"):
+                 raise ValueError("invalid decision")
+-            if snapshot(path, [key])[key] != proposal["original"]:
++            state = self._state(path, [key])[key]
++            if (proposal.get("taxonomy") != self.taxonomy
++                    or any(proposal.get(k) != v for k, v in state.items())):
+                 raise ValueError("stale proposal")
+-            self._append(batch, "decision", key, dict(reviewer=reviewer, decision=decision))
+-
+-    def metrics(self, batch, references=None):
+-        """References are independently supplied. Missing keys are unscored."""
++            self._append(batch, "decision", key, dict(reviewer=reviewer, decision=decision,
++                         label=proposal["proposed_label"], canonical=state["canonical"]), (path, state))
++
++    def undo(self, batch, key, reviewer):
++        """Cancel a decision once. A new batch is required for re-review."""
++        required(reviewer)
++        with self.db:
++            self.db.execute("BEGIN IMMEDIATE")
++            events = {e["kind"]: e for e in self.events(batch) if e["item"] == key}
++            if "undo" in events and events["undo"]["reviewer"] == reviewer:
++                return
++            if "decision" not in events or "undo" in events:
++                raise ValueError("missing or undone decision")
++            self._append(batch, "undo", key, dict(reviewer=reviewer))
++
++    def metrics(self, batch, references=None, *, path=None):
++        """Optional canonical path checks whether ledger winners still apply."""
++        if self.db.in_transaction:
++            return self._metrics(batch, references, path)
++        with self.db:
++            self.db.execute("BEGIN")
++            return self._metrics(batch, references, path)
++
++    def _metrics(self, batch, references, path):
+         refs = references or {}
+         events = list(self.events(batch))
+         attempts = [e for e in events if e["kind"] == "attempt"]
+@@ -215,12 +298,39 @@
+         scored = [r for r in rows if not r["abstain"] and r["item"] in refs]
+         correct = sum(r["proposed_label"] == refs[r["item"]] for r in scored)
+         totals = {}
+-        for key in attempts[0]["usage"] if attempts else ():
++        for key in ("input_tokens", "output_tokens", "latency_ms", "inference_nano", "retrieval_nano"):
+             values = [a["usage"][key] for a in attempts]
+             totals[key] = None if None in values else sum(values)
+         costs = [totals.get(k) for k in ("inference_nano", "retrieval_nano")]
+         abstained = sum(r["abstain"] for r in rows)
+-        return dict(totals, total_nano=None if None in costs else sum(costs),
++        decisions = {e["item"]: e["decision"] for e in events if e["kind"] == "decision"}
++        undone = {e["item"] for e in events if e["kind"] == "undo"}
++        live = {k: v for k, v in decisions.items() if k not in undone}
++        approved = [k for k in live if live[k] == "approve"]
++        pending = self.pending(batch)
++        keys = approved + [r["item"] for r in pending]
++        current = self._state(path, keys) if path is not None and keys else {}
++        effective = 0
++        for key in approved:
++            _, active = self._history(key)
++            if active and next(reversed(active)) == batch:
++                if path is None or current[key]["canonical"] == active[batch].get("canonical"):
++                    effective += 1
++        stale = 0
++        for row in pending:
++            key = row["item"]
++            expected = current[key] if path is not None else dict(revision=self._history(key)[0])
++            if (row.get("taxonomy") != self.taxonomy
++                    or any(row.get(k) != v for k, v in expected.items())):
++                stale += 1
++        return dict(totals, decisions=len(decisions), undone=len(undone),
++                    historical_accepted=list(decisions.values()).count("approve"),
++                    historical_rejected=list(decisions.values()).count("reject"),
++                    accepted=len(approved), rejected=list(live.values()).count("reject"),
++                    deferred=list(live.values()).count("defer"), effective=effective,
++                    pending=len(pending), stale=stale, attempts=len(attempts),
++                    matches=sum(r["state"] == "match" for r in rows),
++                    total_nano=None if None in costs else sum(costs),
+                     retries=max(0, len(attempts)-1), records=len(rows), abstentions=abstained,
+                     abstention_rate=abstained/len(rows) if rows else None,
+                     correct=correct, classified_reviewed=len(scored), reviewed=len(refs),
+--- a/business-index/ingestion/intelligence/test_classification_review.py
++++ b/business-index/ingestion/intelligence/test_classification_review.py
+@@ -65,8 +65,9 @@
+         self.rows[1]["confidence"] = 1
+         self.assertEqual(self.ingest(), "retry")
+         self.assertEqual(self.ingest("{"), "quarantine")
+-        with self.assertRaises(ValueError):
+-            self.ingest()
++        self.assertEqual(self.ingest(), "retry")
++        with self.assertRaises(ValueError):
++            self.ingest("different")
+         self.assertEqual(self.r.pending("batch"), [])
+         self.assertEqual(self.r.metrics("batch")["records"], 0)
+         self.assertIsNone(self.r.metrics("batch")["precision"])
+@@ -80,8 +81,7 @@
+                           "retries","precision","agreement","abstention_rate","total_nano")],
+                          [20,14,90,1,1,.5,.5,None])
+         self.assertEqual(self.r.metrics("batch",{"a":"care"})["precision"],0)
+-        with self.assertRaises(ValueError):
+-            self.ingest()
++        self.assertEqual(self.ingest(), "valid")
+ 
+     def test_matches_held_out_of_queue(self):
+         self.rows[0]["proposed_label"] = "tech"
+@@ -142,6 +142,243 @@
+             self.ingest()
+         self.assertEqual(list(self.r.events("batch")),[])
+ 
++    def batch(self, name):
++        return self.r.ingest(name, self.path, self.src, json.dumps(self.rows), self.usage)
++
++    def act(self, name, action):
++        self.r.decide(name, "a", "op", action, self.path)
++
++    def test_cross_batch_and_undo(self):
++        self.ingest()
++        self.batch("old")
++        self.act("batch", "approve")
++        with self.assertRaisesRegex(ValueError, "stale"):
++            self.act("old", "reject")
++        self.batch("same")
++        self.assertEqual(self.r.metrics("same")["matches"], 1)
++        self.rows[0]["proposed_label"] = "care"
++        self.batch("during")
++        self.r.undo("batch", "a", "op")
++        self.r.undo("batch", "a", "op")
++        for name in ("old", "during"):
++            with self.assertRaisesRegex(ValueError, "stale"):
++                self.act(name, "approve")
++        self.rows[0]["proposed_label"] = "pet"
++        self.batch("again")
++        self.act("again", "approve")
++        with self.assertRaisesRegex(ValueError, "stale"):
++            self.act("during", "approve")
++        self.assertEqual(self.r.metrics("again")["effective"], 1)
++        self.assertEqual(self.path.read_bytes(), self.before)
++
++    def test_canonical_round_trip(self):
++        self.ingest()
++        c = sqlite3.connect(self.path)
++        self.addCleanup(c.close)
++        with c:
++            for label in ("care", "tech"):
++                c.execute("INSERT INTO facts(id,field,value,kind) VALUES('a','industry',?,'correction')",
++                          (json.dumps(label),))
++        with self.assertRaisesRegex(ValueError, "stale"):
++            self.act("batch", "approve")
++
++    def test_concurrent_refresh_before_decision_append(self):
++        from unittest.mock import patch
++        writer = sqlite3.connect(self.path)
++        self.addCleanup(writer.close)
++        self.assertEqual(writer.execute("PRAGMA journal_mode=WAL").fetchone()[0], "wal")
++        self.ingest()
++        before = list(self.r.events("batch"))
++        append = self.r._append
++
++        def refresh_then_append(*args):
++            self.assertTrue(self.r.db.in_transaction)
++            with writer:
++                writer.execute("INSERT INTO facts(id,field,value,kind) "
++                               "VALUES('a','industry',?,'correction')", (json.dumps("care"),))
++            return append(*args)
++
++        with patch.object(self.r, "_append", refresh_then_append):
++            with self.assertRaisesRegex(ValueError, "^stale proposal$"):
++                self.act("batch", "approve")
++        self.assertEqual(snapshot(self.path, ["a"]), {"a": "care"})
++        self.assertFalse(self.r.db.in_transaction)
++        self.assertEqual(list(self.r.events("batch")), before)
++        for path in (None, self.path):
++            metrics = self.r.metrics("batch", path=path)
++            self.assertEqual((metrics["decisions"], metrics["effective"]), (0, 0))
++
++    def test_refresh_during_decision_insert(self):
++        writer = sqlite3.connect(self.path)
++        self.addCleanup(writer.close)
++        self.ingest()
++        before = list(self.r.events("batch"))
++
++        def refresh():
++            with writer:
++                writer.execute("INSERT INTO facts(id,field,value,kind) "
++                               "VALUES('a','industry',?,'undo')", (json.dumps("tech"),))
++            return 1
++
++        self.r.db.create_function("refresh_fixture", 0, refresh)
++        self.r.db.execute("""CREATE TEMP TRIGGER race AFTER INSERT ON journal
++            WHEN NEW.kind='decision' BEGIN SELECT refresh_fixture(); END""")
++        with self.assertRaisesRegex(ValueError, "^stale proposal$"):
++            self.act("batch", "approve")
++        self.assertEqual(list(self.r.events("batch")), before)
++        self.assertEqual(self.r.metrics("batch", path=self.path)["stale"], 1)
++
++    def test_supersession_and_undo(self):
++        self.ingest()
++        self.act("batch", "approve")
++        self.rows[0]["proposed_label"] = "tech"
++        self.batch("second")
++        self.assertEqual(self.r.pending("second")[0]["original"], "pet")
++        self.act("second", "approve")
++        self.assertEqual(self.r.metrics("batch")["effective"], 0)
++        self.assertEqual(self.r.metrics("second")["effective"], 1)
++        self.r.undo("second", "a", "op")
++        self.assertEqual(self.r.metrics("batch")["effective"], 1)
++        self.assertEqual(self.r.metrics("second")["effective"], 0)
++        self.act("second", "approve")
++        self.assertEqual(self.r.metrics("second")["undone"], 1)
++
++    def test_canonical_priority(self):
++        self.ingest()
++        self.act("batch", "approve")
++        self.rows[0]["proposed_label"] = "tech"
++        self.batch("pending")
++        c = sqlite3.connect(self.path)
++        self.addCleanup(c.close)
++        with c:
++            c.execute("UPDATE originals SET data='{}' WHERE id='a'")
++        self.assertEqual(self.r.metrics("pending", path=self.path)["stale"], 1)
++        self.assertEqual(self.r.metrics("batch", path=self.path)["effective"], 0)
++        self.batch("new")
++        self.assertEqual(self.r.metrics("new")["matches"], 1)
++        with self.assertRaisesRegex(ValueError, "matching"):
++            self.act("new", "approve")
++
++    def test_recover_after_failed_ingest(self):
++        self.r.db.execute("""CREATE TRIGGER stop BEFORE INSERT ON journal
++            WHEN new.kind='proposal' BEGIN SELECT RAISE(ABORT,'stop'); END""")
++        with self.assertRaises(sqlite3.IntegrityError):
++            self.ingest()
++        self.r.db.execute("DROP TRIGGER stop")
++        self.ingest()
++        self.assertEqual(self.r.metrics("batch")["inference_nano"], 12)
++        self.act("batch", "defer")
++        self.assertEqual(self.r.metrics("batch")["deferred"], 1)
++        self.assertEqual(self.r.metrics("batch")["pending"], 1)
++
++    def test_legacy_and_taxonomy(self):
++        with self.r.db:
++            self.r._append("legacy", "proposal", "a",
++                           dict(self.rows[0], state="diff", original="tech"))
++            self.r._append("legacy", "decision", "a", dict(decision="approve", reviewer="op"))
++        self.assertEqual(self.r.metrics("legacy")["effective"], 0)
++        self.assertEqual(self.r.metrics("legacy", path=self.path)["effective"], 0)
++        self.ingest()
++        changed = Review(self.labels | {"new"}, self.ledger)
++        self.addCleanup(changed.db.close)
++        self.assertEqual(changed.metrics("batch", path=self.path)["stale"], 2)
++        with self.assertRaisesRegex(ValueError, "stale"):
++            changed.decide("batch", "a", "op", "approve", self.path)
++
++    def test_replace_external_connection(self):
++        self.ingest()
++        c = sqlite3.connect(self.ledger)
++        self.addCleanup(c.close)
++        c.execute("PRAGMA recursive_triggers=OFF")
++        with self.assertRaises(sqlite3.IntegrityError):
++            c.execute("INSERT OR REPLACE INTO journal SELECT * FROM journal")
++
++    def test_canonical_connection(self):
++        from unittest.mock import patch
++        connect = sqlite3.connect
++        traces = []
++        def observed(database, **options):
++            self.assertTrue(database.endswith("?mode=ro"))
++            self.assertTrue(options["uri"])
++            db = connect(database, **options)
++            db.set_trace_callback(traces.append)
++            return db
++        with patch("classification_review.sqlite3.connect", observed):
++            self.ingest()
++            self.act("batch", "approve")
++        self.assertEqual(traces.count("PRAGMA query_only=ON"), 4)
++        self.assertEqual(self.path.read_bytes(), self.before)
++
++    def test_mixed_metrics(self):
++        self.ingest()
++        self.act("batch", "approve")
++        self.act("batch", "approve")
++        self.r.decide("batch", "b", "op", "reject", self.path)
++        fields = ("accepted", "rejected", "pending", "undone", "effective", "decisions")
++        def counts():
++            m = self.r.metrics("batch")
++            return tuple(m[k] for k in fields)
++        self.assertEqual(counts(), (1, 1, 0, 0, 1, 2))
++        self.r.undo("batch", "a", "op")
++        self.assertEqual(counts(), (0, 1, 0, 1, 0, 2))
++        self.assertEqual(self.r.metrics("batch")["historical_accepted"], 1)
++        self.batch("next")
++        self.assertEqual(self.r.metrics("next")["pending"], 2)
++        self.assertEqual(counts(), (0, 1, 0, 1, 0, 2))
++
++    def test_empty_and_replay(self):
++        self.assertEqual(self.r.metrics("empty")["total_nano"], 0)
++        self.usage.update(inference_nano=2**57, retrieval_nano=3)
++        for _ in range(2):
++            self.assertEqual(self.ingest("{"), "retry")
++        self.ingest()
++        self.act("batch", "reject")
++        self.r.db.close()
++        self.r = Review(self.labels, self.ledger)
++        self.addCleanup(self.r.db.close)
++        self.assertEqual(self.ingest(), "valid")
++        self.assertEqual(self.ingest("{"), "retry")
++        self.assertEqual(self.r.metrics("batch")["total_nano"], 2*(2**57+3))
++        self.assertEqual(len(list(self.r.events("batch"))), 5)
++        self.usage["retrieval_nano"] += 1
++        with self.assertRaises(ValueError):
++            self.ingest()
++        self.usage["retrieval_nano"] -= 1
++        self.rows[0]["confidence"] -= 1
++        with self.assertRaises(ValueError):
++            self.ingest()
++        self.batch("fresh")
++        self.act("fresh", "approve")
++
++    def test_race(self):
++        from concurrent.futures import ThreadPoolExecutor
++        from threading import Barrier
++        gate = Barrier(2)
++        self.ingest()
++        self.batch("other")
++        def run(name):
++            r = Review(self.labels, self.ledger)
++            try:
++                gate.wait(timeout=10)
++                r.decide(name, "a", name, "approve" if name == "batch" else "reject", self.path)
++                return "ok"
++            except ValueError as exc:
++                return str(exc)
++            finally:
++                r.db.close()
++        with ThreadPoolExecutor(2) as pool:
++            self.assertCountEqual(pool.map(run, ["batch", "other"]), ["ok", "stale proposal"])
++
++    def test_decision_rollback(self):
++        self.ingest()
++        self.r.db.execute("""CREATE TRIGGER stop AFTER INSERT ON journal
++            WHEN new.kind='decision' BEGIN SELECT RAISE(ABORT,'stop'); END""")
++        with self.assertRaises(sqlite3.IntegrityError):
++            self.act("batch", "approve")
++        self.assertEqual(len(self.r.pending("batch")), 2)
++        self.r.db.execute("DROP TRIGGER stop")
++        self.act("batch", "approve")
++
+     def test_usage_validation(self):
+         self.usage["input_tokens"] = -1
+         with self.assertRaises(ValueError):

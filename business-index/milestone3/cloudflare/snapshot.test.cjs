@@ -1,0 +1,47 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url');
+test('pinned release, public reads only, no credential or remote fallback', async t=>{
+ const root=process.env.WT_BI_CLOUDFLARE_PACKAGE;
+ const worker=(await import(pathToFileURL(path.join(root,'worker.mjs')).href)).default;
+ const config=JSON.parse(fs.readFileSync(path.join(root,'wrangler.json')));
+ const host='https://directory.ocalaassetsecurity.com';
+ const bytes=fs.readFileSync(path.join(root,'assets/private-index/cohort.json'));
+ const env={...config.vars,ASSETS:{fetch:r=>{
+   assert.equal(r.url,host+'/private-index/cohort.json');return new Response(bytes);
+ }}};
+ const outbound=t.mock.method(globalThis,'fetch',()=>{throw Error('Network forbidden')});
+ const get=(route,vars=env,options={})=>worker.fetch(new Request(host+route,options),vars);
+ const coverage='/api/v1/coverage',approved={...env,WT_BI_PUBLIC_APPROVED:'1'};
+ assert.equal((await get(coverage)).status,503);
+ assert.equal((await get('/private-index/cohort.json',approved)).status,404);
+ assert.equal((await get('/business-index/intake',approved,{method:'POST'})).status,503);
+ assert.equal((await get(coverage,{...approved,ASSETS:{fetch:()=>new Response('{}')}})).status,503);
+ assert.equal((await get(coverage,{...approved,WT_BI_READ_MODE:'typo'})).status,503);
+ const result=await get(coverage,approved);
+ assert.equal(result.headers.get('x-robots-tag'),'noindex, nofollow');
+ assert.equal((await result.json()).profiles,3265);
+ assert.equal((await (await get('/api/v1/businesses/search?county=12083&limit=1',approved)).json()).total,865);
+ const rpc=async(method,params={},origin=host)=>get('/business-index/mcp',approved,{method:'POST',headers:{origin,'content-type':'application/json',accept:'application/json, text/event-stream','mcp-protocol-version':'2025-11-25'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+  assert.equal((await rpc('tools/list',{},'https://example.test')).status,403);
+  const tools=(await (await rpc('tools/list')).json()).result.tools;
+  assert.equal(tools.length,9);
+  const call=async(name,args={})=>{
+    const body=await(await rpc('tools/call',{name,arguments:args})).json();
+    assert.ok(body.result&&!body.result.isError,name);
+    return body.result.structuredContent;
+  };
+  const rows=(await call('search_businesses',{city:'Ocala',limit:2})).items;
+  assert.equal(rows.length,2);
+  const {id,industry,latitude:lat,longitude:lon}=rows[0];
+  for(const row of rows)assert.equal(new URL(row.canonical_url).origin,host);
+  for(const name of ['get_business_profile','verify_business_identity','get_business_history'])await call(name,{id});
+  await call('compare_businesses',{ids:rows.map(r=>r.id)});
+  await call('discover_suppliers',{industry,limit:2});
+  await call('find_nearby_businesses',{lat,lon,km:1,limit:2});
+  await call('search_commercial_activity');
+  await call('get_directory_coverage');
+  const denied=await(await rpc('tools/call',{name:'export_private_data',arguments:{}})).json();
+  assert.equal(denied.error.code,-32602);
+ assert.equal(outbound.mock.callCount(),0);
+});

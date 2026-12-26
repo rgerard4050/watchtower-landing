@@ -1,0 +1,8 @@
+﻿PUBLIC_ASSET_FILES=3975
+SUSPICIOUS_FILE_PATHS=2
+JSON_FILES_SCANNED=3
+PRIVATE_MARKER_JSON_MATCHES=0
+SUSPICIOUS_PATHS:
+D:\Watchtower-Data\business-index\national-b04\pages-upload\business-index\industries\private-association.html
+D:\Watchtower-Data\business-index\national-b04\pages-upload\business-index\industries\private-investigation.html
+JSON_MATCH_PATHS:

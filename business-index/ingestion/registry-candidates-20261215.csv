@@ -1,0 +1,3 @@
+source_id,name,publisher,endpoint_url,permission_url,status,license,scope
+ia-sos-active-business-entities,Active Iowa Business Entities,Iowa Secretary of State,https://data.iowa.gov/catalog/dataset/554,https://data.iowa.gov/catalog/dataset/554,review_required,CC BY,Monthly registry with corp_number. Exclude agent and residential addresses.
+wa-dor-business-lookup,Business Lookup,Washington State Department of Revenue,https://data.wa.gov/Consumer-Protection/Business-Lookup/4wur-kfnr,https://data.wa.gov/Consumer-Protection/Business-Lookup/4wur-kfnr,review_required,Public Domain,License-account lookup only. Confirm supported bulk endpoint before scheduling.

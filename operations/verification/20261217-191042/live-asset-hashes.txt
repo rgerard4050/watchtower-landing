@@ -1,0 +1,13 @@
+﻿ERROR business-index/index.html: The remote server returned an error: (308) Permanent Redirect.
+MATCH HTTP=200 BYTES=1012 robots.txt
+ERROR _headers: The remote server returned an error: (404) Not Found.
+MATCH HTTP=200 BYTES=191 business-index/sitemap.xml
+MATCH HTTP=200 BYTES=12101 business-index/assets/directory.css
+MATCH HTTP=200 BYTES=16109 business-index/assets/directory.js
+MATCH HTTP=200 BYTES=489729 business-index/assets/search-fl.json
+MATCH HTTP=200 BYTES=156793 business-index/assets/search-ga.json
+MATCH HTTP=200 BYTES=11358 business-index/licenses/apache-2.0.txt
+MATCH HTTP=200 BYTES=7048 business-index/licenses/cc0-1.0.txt
+MATCH HTTP=200 BYTES=2354 business-index/licenses/cdla-permissive-2.0.txt
+MATCH HTTP=200 BYTES=1788 business-index/licenses/foursquare-notice.txt
+MATCH HTTP=200 BYTES=493893 business-index/sitemaps/directory-1.xml

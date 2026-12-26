@@ -1,0 +1,54 @@
+﻿{
+  "restaurant": [
+    "restaurant|food|pizza|bakery|coffee|cafe|tavern|grill|bar$|catering|ice cream",
+    "menu,order,reservations,cuisine"
+  ],
+  "lodging": [
+    "hotel|motel|resort|lodging|bed and breakfast|campground",
+    "booking,amenities,accommodations"
+  ],
+  "fuel": [
+    "gas station|fuel|service station|convenience store",
+    "fuel_brand,store,amenities"
+  ],
+  "automotive": [
+    "auto|car |truck|tire|motorcycle|vehicle|body shop",
+    "services,appointments,inventory"
+  ],
+  "healthcare": [
+    "health|hospital|clinic|physician|doctor|dent|medical|therap|chiropr|pharma|nurs|optom|surg|psychi|counsel|pediatr|gastroenter|cardiolog",
+    "specialties,appointments,affiliations"
+  ],
+  "education": [
+    "school|college|university|academy|education|preschool|tutoring",
+    "campus,district,admissions"
+  ],
+  "contractor": [
+    "contract|construct|builder|electri|plumb|landscap|roof|paint|hvac|carpen|heating|concrete|cleaning service|handyman",
+    "service_area,estimate,specialties"
+  ],
+  "retail": [
+    "shop|retail|store|market|boutique|outlet|wholesale",
+    "products,shopping,locations"
+  ],
+  "professional": [
+    "law|account|consult|insurance|estate|financial|attorney|architect|engineering|legal|tax |notary|marketing|agency",
+    "consultations,specialties,credentials"
+  ],
+  "personal": [
+    "beauty|salon|barber|spa$|massage|tattoo|fitness|gym",
+    "appointments,services,pricing"
+  ],
+  "community": [
+    "church|worship|religio|non profit|association|charity|government|library",
+    "programs,events,affiliations"
+  ],
+  "recreation": [
+    "park|museum|recreation|sport|entertain|theater|golf|horse|zoo",
+    "events,booking,amenities"
+  ],
+  "universal": [
+    ".*",
+    "services,contacts,locations"
+  ]
+}

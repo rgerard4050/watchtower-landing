@@ -1,0 +1,347 @@
+﻿import {publicMap,kind,palette} from './public-map.js';
+import {card,panel} from './business-media.js';
+const $=s=>document.querySelector(s), body=document.body, input=$('[name=q]');
+const base='/business-index/', assets=base+'assets/', list=$('#matched-businesses'), scroll=$('#scroll'),
+ detail=$('#detail'), hints=$('.wt-hints'),near=$('.wt-near'), industry=$('.wt-category'),suggest=$('#suggestions');
+const norm=s=>s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const outside=s=>/^(?:(tampa|orlando)( fl| florida)?|savannah( ga| georgia)?)$/.test(norm(s));
+const categories=[
+ ['Restaurants','restaurant','Utensils'],['Automotive','auto','Car'],['Healthcare','health','HeartPulse'],
+ ['Construction','construction','Hammer'],['Beauty','salon','Scissors'],['Retail','store','ShoppingBag'],['Professional services','service','Briefcase']];
+const fmt=n=>n.toLocaleString('en-US');
+const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const load=async name=>{const r=await fetch(assets+name+'.json');if(!r.ok)throw Error(name);return r.json()};
+let symbols,rows,ids,coords,map,latitudeIndex,watch=null,category='',origin=null,box=null,group=null,selected=null,filtered=[],shown=0,request=0,
+ picking=false,active=-1,timer,cityNames,geoError='',mapFailed=false;
+const icon=(name,inner=false)=>{
+ const paths=symbols[name].map(([tag,attrs])=>'<'+tag+' '+Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('');
+ return inner?paths:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round">'+paths+'</svg>';
+};
+const rad=Math.PI/180;
+function miles(a,b){
+ const h=Math.sin((a[0]-b[0])*rad/2)**2+Math.cos(a[0]*rad)*Math.cos(b[0]*rad)*Math.sin((a[1]-b[1])*rad/2)**2;
+ return 7918*Math.asin(Math.sqrt(Math.min(1,h)));
+}
+function edit(a,b){
+ if(Math.abs(a.length-b.length)>2)return 3;
+ let line=Array.from({length:b.length+1},(_,i)=>i);
+ for(let i=1;i<=a.length;i++){
+  const next=[i];for(let j=1;j<=b.length;j++)next[j]=Math.min(next[j-1]+1,line[j]+1,line[j-1]+(a[i-1]===b[j-1]?0:1));
+  line=next;
+ }
+ return line[b.length];
+}
+function score(r,q,terms){
+ if(!q)return 1;
+ if(cityNames.has(q))return norm(r.city)===q?1:0;
+ let points=0;
+ for(const term of terms){
+  if(r.n===term)points+=12;
+  else if(r.n.startsWith(term))points+=8;
+  else if(r.hay.includes(term))points+=4;
+  else if(term.length>3&&r.words.some(w=>edit(w,term)<=2))points++;
+  else return 0;
+ }
+ return points;
+}
+let addresses;
+async function addressBook(){
+ addresses??=load('mapped-addresses').catch(()=>{addresses=null;return []});
+ return addresses;
+}
+const matches=r=>!category||(industry.value?r.type===category:norm(r.type).includes(categories.find(c=>c[0]===category)[1]));
+const within=r=>!box||(r.pt&&r.pt[1]>=box[0]&&r.pt[1]<=box[2]&&r.pt[0]>=box[1]&&r.pt[0]<=box[3]);
+const radius=()=>Number($('#radius').value);
+// Narrow the public point set by latitude before checking bounds or great-circle distance.
+function candidates(){
+ if(!box&&!origin)return rows;
+ const d=radius()/68;
+ const lo=box?box[1]:origin[0]-d,hi=box?box[3]:origin[0]+d;
+ function lower(value){
+  let a=0,b=latitudeIndex.length;
+  while(a<b){const i=(a+b)>>1;if(latitudeIndex[i].pt[0]<value)a=i+1;else b=i}
+  return a;
+ }
+ return latitudeIndex.slice(lower(lo),lower(hi+1e-9));
+}
+function run(){
+ clearTimeout(timer);
+ const q=norm(input.value),terms=q.split(' ');
+ filtered=[];
+ if(!outside(q))for(const r of candidates()){
+  if(!matches(r)||!within(r)||(group&&!group.has(r.id)))continue;
+  r.distance=origin&&r.pt?miles(origin,r.pt):null;
+  if(origin&&(r.distance===null||r.distance>radius()))continue;
+  r.score=score(r,q,terms);
+  if(r.score)filtered.push(r);
+ }
+ filtered.sort((a,b)=>(origin?a.distance-b.distance:0)||b.score-a.score||a.order-b.order);
+ shown=0;list.replaceChildren();scroll.scrollTop=0;
+ const mapped=filtered.reduce((n,r)=>n+Number(!!r.pt),0);
+ $('#search-status').textContent=fmt(filtered.length)+' Marion County businesses · '+fmt(mapped)+' mapped';
+ $('#scope')?.remove();
+ if(box||group){
+  const reset=document.createElement('button');reset.id='scope';reset.textContent=group?'Clear pin selection':'Clear area';
+  reset.onclick=()=>{group=box=null;run()};$('.summary').append(reset);
+ }
+ if(!filtered.length)list.innerHTML='<li class="empty"><strong>No matching businesses</strong><p>Try a different name, filter or search area.</p></li>';
+ hints.textContent=geoError;
+ if(q&&!outside(q)&&!filtered.length&&!origin&&!box&&!geoError){
+  const word=rows.find(r=>matches(r)&&r.words.some(w=>edit(w,q)===1));
+  if(word)hints.textContent='Did you mean “'+word.name+'”?';
+ }
+ draw();map?.update(filtered);
+}
+function draw(){
+ for(const r of filtered.slice(shown,shown+24)){
+  list.querySelector('[data-temporary][data-id="'+r.id+'"]')?.remove();
+  const li=document.createElement('li');li.className='wt-card';li.dataset.id=r.id;
+  const link=document.createElement('a');link.href=base+'profiles/'+r.id;
+  link.innerHTML='<span class="badge" style="--badge:'+palette[r.icon]+'">'+icon(r.icon)+'</span><span><strong>'+escape(r.name)+'</strong>'+
+   '<span class="type">'+escape(r.type)+'</span><span class="wt-card-location">'+escape(r.city)+', FL · Marion County</span>'+
+   (r.pt?'':'<small>Address only</small>')+'</span>'+(r.distance!=null?'<b>'+r.distance.toFixed(1)+' mi</b>':icon('ChevronRight'));
+  link.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();openDetail(r)}};
+  li.onmouseenter=link.onfocus=()=>map?.highlight(r);
+  li.onmouseleave=link.onblur=()=>map?.highlight(selected);
+  card(link,r.id,r.name);li.append(link);list.append(li);shown++;
+ }
+ $('#more-matches').hidden=shown>=filtered.length;
+}
+const savedKey='watchtower_marion_recent_searches';
+function saved(){try{return JSON.parse(localStorage.getItem(savedKey)||'[]').filter(s=>!outside(s)).slice(0,6)}catch{return []}}
+function clearSuggestions(){
+ active=-1;suggest.replaceChildren();input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
+}
+function suggestions(){
+ clearSuggestions();
+ const q=norm(input.value);if(outside(q)||cityNames.has(q))return;
+ const items=q?rows.filter(r=>matches(r)&&within(r)&&r.n.startsWith(q)&&(!origin||r.pt&&miles(origin,r.pt)<=radius())).map(r=>r.name):[...saved(),'Restaurants','Automotive repair','Hair salons','Plumbers'];
+ for(const text of [...new Set(items)].slice(0,5)){
+  const b=document.createElement('button');b.textContent=text;b.setAttribute('role','option');b.id='hint-'+suggest.childElementCount;
+  b.onclick=()=>{input.value=text;submit()};suggest.append(b);
+ }
+ input.setAttribute('aria-expanded',String(!!suggest.childElementCount));
+}
+function submit(){
+ const q=input.value.trim();
+ if(q&&!outside(q))try{localStorage.setItem(savedKey,JSON.stringify([...new Set([q,...saved()])].slice(0,6)))}catch{}
+ clearSuggestions();input.blur();group=null;closeDetail();run();
+ if(filtered.length===1&&filtered[0].pt)map?.fly(filtered[0].pt);
+ if(!body.classList.contains('list-only'))sheet('partial');
+}
+function sheet(state){body.dataset.sheet=state}
+function showMap(show){
+ show=show&&!mapFailed;body.classList.toggle('list-only',!show);
+ $('#view').innerHTML=show?icon('List')+'List':icon('Map')+'Map';
+ if(show&&!mapFailed){sheet('partial');requestAnimationFrame(()=>map?.resize())}
+}
+function closeDetail(){
+ if(!selected)return;
+ selected=null;$('#results').hidden=false;detail.hidden=true;detail.replaceChildren();
+ map?.highlight(null);
+ if(history.state?.business)history.replaceState(null,'',location.href);
+}
+function openDetail(r,fromPin=false){
+ if(!r)return;
+ if(!selected)history.pushState({business:r.id},'',location.href);
+ selected=r;clearSuggestions();
+ if(body.dataset.sheet==='collapsed')sheet('partial');
+ list.querySelector('[data-temporary]')?.remove();
+ list.querySelector('[aria-current]')?.removeAttribute('aria-current');
+ if(!list.querySelector('[data-id="'+r.id+'"]')){
+  const n=filtered.indexOf(r);if(n>=0){const first=document.createElement('li');first.dataset.id=r.id;first.className='wt-card';first.innerHTML='<a href="'+base+'profiles/'+r.id+'">'+escape(r.name)+'</a>';first.onclick=e=>{e.preventDefault();openDetail(r)};first.dataset.temporary='true';list.prepend(first)}
+ }
+ const li=list.querySelector('[data-id="'+r.id+'"]');
+ li?.setAttribute('aria-current','true');
+ if(fromPin&&li)scroll.scrollTop=li.offsetTop-list.offsetTop;
+ map?.highlight(r);
+ $('#results').hidden=true;detail.hidden=false;detail.scrollTop=0;
+ const path=base+'profiles/'+r.id,canonical='https://directory.ocalaassetsecurity.com'+path;
+ detail.innerHTML='<button id="back">'+icon('ArrowLeft')+'Results</button><h2>'+escape(r.name)+'</h2><p>'+escape(r.type)+
+  (r.distance!=null?' · '+r.distance.toFixed(1)+' mi':'')+'</p><div id="facts">Loading profile…</div><a class="profile-link" href="'+path+'">View full profile '+icon('ArrowUpRight')+'</a>';
+ $('#back').onclick=()=>history.back();
+ if(!r.pt)$('#facts').before('No mapped location available.');
+ fetch(path).then(res=>{if(!res.ok)throw Error();return res.text()}).then(html=>{
+  if(selected!==r)return;
+  const doc=new DOMParser().parseFromString(html,'text/html'),address=doc.querySelector('dl.facts dd').textContent.trim();
+  const phone=doc.querySelector('a[href^="tel:"]')?.getAttribute('href');
+  const web=[...doc.querySelectorAll('.profile-actions a')].find(a=>/website/i.test(a.textContent)&&/^https?:/i.test(a.href))?.href;
+  const facts=$('#facts');
+  facts.innerHTML='<p class="address">'+icon('MapPin')+escape(address)+'</p><div class="actions"></div>';
+  const actions=facts.querySelector('.actions');
+  function action(label,symbol,fn){
+   const a=document.createElement(typeof fn==='string'?'a':'button');
+   a.innerHTML=icon(symbol)+label;
+   if(typeof fn==='string'){a.href=fn;a.target='_blank';a.rel='noopener noreferrer'}else a.onclick=fn;
+   actions.append(a);
+  }
+  action('Directions','Navigation','https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(address));
+  if(phone)action('Call','Phone',phone);
+  if(web)action('Visit website','Globe',web);
+  async function copy(text,button){try{await navigator.clipboard.writeText(text);button.textContent='Copied'}catch{window.prompt('Copy',text)}}
+  action('Copy address','Copy',e=>copy(address,e.currentTarget));
+  action('Share profile','Share2',async e=>{const b=e.currentTarget;try{if(navigator.share)await navigator.share({title:r.name,url:canonical});else await copy(canonical,b)}catch(err){if(err.name!=='AbortError')await copy(canonical,b)}});
+  if(r.pt)action('Show on map','MapPin',()=>{showMap(true);map?.fly(r.pt)});
+  const extra=document.createElement('div');extra.className='metadata';
+  for(const line of [phone?.slice(4),web, ...[...doc.querySelectorAll('dl.facts div')].filter(d=>/hours|last updated/i.test(d.querySelector('dt')?.textContent)).map(d=>d.innerText||d.textContent),
+   ...[...doc.querySelectorAll('article h2 ~ p')].filter(p=>!p.querySelector('a')&&/release|verification|retrieved/i.test(p.textContent)).map(p=>p.textContent)]){
+   if(line){const p=document.createElement('p');p.textContent=line;extra.append(p)}
+  }
+  facts.append(extra);panel(facts,r.id,r.name,doc);
+ }).catch(()=>{if(selected===r)$('#facts').textContent='Open the full profile for details.'});
+}
+function stopWatching(){
+ if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
+ ++request;
+}
+function position(pt,label,device=false){
+ if(!pt.every(Number.isFinite)||Math.abs(pt[0])>90||Math.abs(pt[1])>180){hints.textContent='Enter latitude and longitude in decimal degrees.';return}
+ if(!device)stopWatching();
+ if(selected&&device&&origin){origin=pt;selected.distance=selected.pt?miles(pt,selected.pt):null;map?.locate(pt,radius());run();return}
+ if(selected)closeDetail();origin=pt;group=box=null;picking=false;$('#manual-form').hidden=true;
+ geoError=label+' · Distances in miles';near.setAttribute('aria-pressed','true');
+ map?.locate(pt,radius());run();
+}
+function resetLocation(){
+ stopWatching();origin=null;geoError='';picking=false;$('#near-settings').hidden=true;
+ $('#manual-form').hidden=true;near.setAttribute('aria-pressed','false');map?.locate(null);run();
+}
+function locate(){
+ closeDetail();showMap(true);resetLocation();box=group=null;
+ $('#near-settings').hidden=false;
+ run();const token=++request;
+ hints.textContent='Requesting your location…';
+ const fail=e=>{
+  if(request!==token)return;
+  stopWatching();origin=null;map?.locate(null);near.setAttribute('aria-pressed','false');
+  geoError=e?.code===1?'Location denied. Choose an address or map point.':'Location unavailable. Choose an address or map point.';
+  $('#manual-form').hidden=false;run();
+ };
+ if(!navigator.geolocation)return fail();
+ watch=navigator.geolocation.watchPosition(p=>{
+  const pt=[p.coords.latitude,p.coords.longitude];
+  if(request===token&&(!origin||miles(origin,pt)>.01))position(pt,'Current location',true);
+ },fail,{timeout:9000,maximumAge:0});
+}
+function changeCategory(value,dropdown=false){
+ closeDetail();category=value;industry.value=dropdown?value:'';group=null;
+ document.querySelectorAll('.wt-chips button').forEach(b=>b.setAttribute('aria-pressed',String(!dropdown&&b.dataset.cat===value)));
+ run();
+}
+function bind(){
+ $('#directory-search').onsubmit=e=>{e.preventDefault();submit()};
+ input.oninput=()=>{closeDetail();group=null;suggestions();clearTimeout(timer);timer=setTimeout(run,160)};
+ input.onfocus=suggestions;
+ input.onkeydown=e=>{
+  if(e.key==='Escape')clearSuggestions();
+  const n=suggest.children.length;if(!n)return;
+  if(['ArrowDown','ArrowUp'].includes(e.key)){
+   e.preventDefault();active=(active+(e.key==='ArrowDown'?1:-1)+n)%n;
+   [...suggest.children].forEach((b,i)=>b.classList.toggle('active',i===active));
+   input.setAttribute('aria-activedescendant',suggest.children[active].id);
+  }else if(e.key==='Enter'&&active>=0){e.preventDefault();suggest.children[active].click()}
+ };
+ document.addEventListener('pointerdown',e=>{if(!suggest.contains(e.target)&&e.target!==input)clearSuggestions()});
+ window.onpopstate=closeDetail;
+ window.addEventListener('pagehide',stopWatching);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&selected)history.back()});
+ const voice=$('.wt-voice'),Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Speech)voice.hidden=true;else voice.onclick=()=>{
+  const rec=new Speech();rec.lang='en-US';voice.setAttribute('aria-pressed','true');
+  rec.onresult=e=>{input.value=e.results[0][0].transcript;submit()};
+  rec.onerror=()=>hints.textContent='Voice unavailable. Type your search instead.';
+  rec.onend=()=>voice.setAttribute('aria-pressed','false');rec.start();
+ };
+ for(const [label,,symbol] of categories){
+  const b=document.createElement('button');b.dataset.cat=label;b.innerHTML=icon(symbol)+label;b.setAttribute('aria-pressed','false');
+  b.onclick=()=>changeCategory(category===label?'':label);$('.wt-chips').append(b);
+ }
+ for(const name of [...new Set(rows.map(r=>r.type))].sort())industry.add(new Option(name,name));
+ industry.onchange=()=>changeCategory(industry.value,true);
+ $('#more-matches').onclick=draw;
+ $('#view').onclick=()=>showMap(body.classList.contains('list-only'));
+ $('#collapse').onclick=e=>{
+  const closed=body.classList.toggle('closed'),b=e.currentTarget;
+  b.setAttribute('aria-expanded',String(!closed));b.setAttribute('aria-label',closed?'Expand search panel':'Collapse search panel');
+  b.innerHTML=icon(closed?'ChevronRight':'ChevronLeft');
+ };
+ $('#menu').onclick=()=>$('#nav-dialog').showModal();
+ $('#nav-dialog button').onclick=()=>$('#nav-dialog').close();
+ near.onclick=()=>origin?resetLocation():locate();
+ $('#locate').onclick=()=>{body.classList.remove('closed');locate()};
+ $('#reset').onclick=resetLocation;
+ $('#radius').onchange=()=>{if(origin){closeDetail();map?.locate(origin,radius());run()}};
+ const entry=$('#manual-form input');
+ entry.placeholder='Street address or coordinates';
+ entry.setAttribute('aria-label',entry.placeholder);
+ entry.setAttribute('list','street-options');
+ const options=document.createElement('datalist');options.id='street-options';entry.after(options);
+ entry.oninput=async()=>{
+  const book=await addressBook(),text=norm(entry.value);
+  options.replaceChildren();
+  if(text.length>2)for(const [address] of book.filter(([s])=>norm(s).startsWith(text)).slice(0,7))options.append(new Option(address,address));
+ };
+ $('#manual').onclick=()=>{stopWatching();$('#manual-form').hidden=!$('#manual-form').hidden;if(!$('#manual-form').hidden)entry.focus()};
+ $('#manual-form').onsubmit=async e=>{
+  e.preventDefault();const parts=e.target.querySelector('input').value.split(',').map(x=>x.trim());
+  if(parts.length===2&&parts.every(x=>x&&Number.isFinite(Number(x))))return position(parts.map(Number),'Entered location');
+  const token=request,text=norm(entry.value),book=await addressBook();
+  if(token!==request||text!==norm(entry.value))return;
+  const hits=book.filter(([s])=>norm(s)===text||norm(s.split(',')[0])===text);
+  if(hits.length===1&&coords[hits[0][1]])position(coords[hits[0][1]],'Listed address');
+  else hints.textContent='Select one listed address, enter latitude, longitude or pick a point.';
+ };
+ $('#pick').onclick=()=>{stopWatching();picking=true;showMap(true);sheet('collapsed');$('#manual-form').hidden=true;hints.textContent='Tap the map to set your starting point.'};
+ $('#theme').onclick=()=>$('#theme').innerHTML=icon(map.theme()?'Sun':'Moon');
+ $('#home').onclick=()=>{closeDetail();box=group=null;resetLocation();map?.reset();$('#area').hidden=true};
+ $('#plus').onclick=()=>map?.zoom(1);$('#minus').onclick=()=>map?.zoom(-1);
+ $('#area').onclick=()=>{
+  body.classList.remove('closed');closeDetail();box=map.bounds();group=null;resetLocation();$('#area').hidden=true;sheet('partial');
+ };
+ const handle=$('#handle'),states=['collapsed','partial','expanded'];
+ let start=0,y=0;
+ handle.onpointerdown=e=>{start=y=e.clientY;handle.setPointerCapture(e.pointerId)};
+ handle.onpointermove=e=>{if(handle.hasPointerCapture(e.pointerId)){
+  y=e.clientY;$('#sheet').style.transform='translateY('+(y-start)+'px)';
+ }};
+ handle.onpointerup=()=>{
+  $('#sheet').style.transform='';
+  const i=states.indexOf(body.dataset.sheet);
+  if(Math.abs(y-start)>22)sheet(states[Math.max(0,Math.min(2,i+Math.sign(start-y)))]);
+ };
+ handle.onpointercancel=()=>$('#sheet').style.transform='';
+ handle.onclick=e=>{if(!e.detail||Math.abs(y-start)<=22)sheet(states[(states.indexOf(body.dataset.sheet)+1)%3])};
+ let touch;
+ $('#sheet').addEventListener('touchstart',e=>touch=e.touches[0],{passive:true});
+ $('#sheet').addEventListener('touchend',e=>{
+  if(!touch)return;
+  const dx=e.changedTouches[0].clientX-touch.clientX,dy=e.changedTouches[0].clientY-touch.clientY;
+  if(Math.abs(dx)<65||Math.abs(dx)<Math.abs(dy)*2||!filtered.length)return;
+  const i=selected?filtered.indexOf(selected):Math.max(0,[...list.children].findIndex(li=>li.getBoundingClientRect().bottom>scroll.getBoundingClientRect().top));
+  const r=filtered[(i+(dx<0?1:-1)+filtered.length)%filtered.length];
+  openDetail(r,true);if(r.pt)map?.fly(r.pt);
+ },{passive:true});
+}
+async function init(){
+ const [data,points,icons]=await Promise.all(['search-fl','marion-coordinates','icons'].map(load));
+ symbols=icons;coords=points;
+ document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
+ rows=data.filter(r=>r[3]==='Marion County').map(([name,id,city,county,type],order)=>{
+  const n=norm(name);return {name,id,city,type,order,n,words:n.split(' '),hay:norm([name,city,county,type].join(' ')),pt:coords[id],icon:kind(type)};
+ });
+ latitudeIndex=rows.filter(r=>r.pt).sort((a,b)=>a.pt[0]-b.pt[0]);
+ ids=new Map(rows.map(r=>[r.id,r]));cityNames=new Set(rows.map(r=>norm(r.city)));
+ const small=matchMedia('(max-width:365px)');
+ const placeholder=()=>input.placeholder=small.matches?'Find a business':'Search Marion County';
+ placeholder();small.addEventListener('change',placeholder);
+ input.value=new URLSearchParams(location.search).get('q')||'';
+ bind();
+ const message=text=>{$('#map-message').hidden=false;$('#map-message').textContent=text};
+ try{
+  map=publicMap({icons:icon,onError:message,onSelect:id=>{body.classList.remove('closed');openDetail(ids.get(id),true)},
+   onMove:()=>$('#area').hidden=false,onPick:pt=>{if(!picking)return false;position(pt,'Selected point');sheet('partial');return true},
+   onGroup:keys=>{closeDetail();group=new Set(keys);body.classList.remove('closed');sheet('partial');run()}});
+ }catch(e){console.error(e);mapFailed=true;showMap(false);geoError='WebGL unavailable. Use list view.';$('#view').hidden=true}
+ run();performance.mark('directory-ready');
+}
+init().catch(e=>{console.error(e);$('#search-status').textContent='Directory unavailable. Please reload.'});

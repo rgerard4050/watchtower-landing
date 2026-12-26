@@ -1,0 +1,15 @@
+﻿business-index/ingestion/audit_git_state.ps1
+business-index/ingestion/run_watchtower_checks.ps1
+business-index/ingestion/verify_duckdb_env.py
+business-index/milestone3/build_pilot_25.py
+business-index/milestone3/cloudflare/runtime/bi-api.cjs
+business-index/milestone3/cloudflare/runtime/bi-mcp.cjs
+business-index/milestone3/cloudflare/runtime/snapshot.cjs
+e
+"keo-test with read_parquet.\357\200\242,"
+operations/verification/20261217-191042/changed-files.txt
+operations/verification/20261217-191042/git-status.txt
+operations/verification/20261217-191042/head-sha.txt
+operations/verification/20261217-191042/untracked-paths.txt
+operations/verification/20261217-191042/working-diff.patch
+pilot-25-marion-12083.json

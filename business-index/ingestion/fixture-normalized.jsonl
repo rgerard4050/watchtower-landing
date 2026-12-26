@@ -1,0 +1,5 @@
+{"kind":"establishment","record_id":"location-001","observed_on":"2026-01-02","fields":{"name":"Fixture Roofing Office","city":"Example","region":"FL","business_key":"us-fl:sunbiz:L26000000001"}}
+{"kind":"procurement","record_id":"bid-001","observed_on":"2026-01-02","fields":{"solicitation_id":"bid-001","title":"Roof replacement","agency":"Fixture County","status":"open"}}
+{"kind":"permit","record_id":"permit-001","observed_on":"2026-01-02","fields":{"permit_id":"permit-001","permit_type":"roof","status":"issued"}}
+{"kind":"parcel","record_id":"parcel-001","observed_on":"2026-01-02","fields":{"parcel_id":"parcel-001","land_use":"commercial"}}
+{"kind":"parcel","record_id":"parcel-002","observed_on":"2026-01-02","fields":{"owner":"quarantine me"}}

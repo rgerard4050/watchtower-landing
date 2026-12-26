@@ -5,3 +5,22 @@ node_modules/
 !.env.example
 .agents/
 tatus --short
+
+# Sentinel local-only credentials, fixtures and test artifacts
+**/private/
+*.sqlite*
+*.db
+operator.key
+*.key
+.wrangler/
+.dev.vars
+playwright-report/
+test-results/
+**/playwright/.cache/
+**/screenshots/
+**/ui-review/
+**/out/
+**/preview-profiles/
+
+__pycache__/
+*.pyc
