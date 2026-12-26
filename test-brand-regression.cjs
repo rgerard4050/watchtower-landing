@@ -236,29 +236,19 @@ for (const op of topOps) {
 }
 
 // ===== 12. Protected files =====
-const protectedFiles = {
-  '404.html': 'EDC278B3F7B4E8E9B9B4E8E9B9B4E8E9B9B4E8E9B9B4E8E9B9B4E8E9B9B4E8',
-  '_headers': '11D06581F0A1B2C3D4E5F6A7B8C9D0E1F2A3B4C5D6E7F8A9B0C1D2E3F4A5B6C7',
-  '_redirects': 'EFE53EB6A1B2C3D4E5F6A7B8C9D0E1F2A3B4C5D6E7F8A9B0C1D2E3F4A5B6C7D8'
-};
-// Note: These are placeholder hashes - actual verification done via git
+const protectedFiles = {'404.html': '367aa52a1ed9c81d0f428f776018e5e5e8996200b978ff43a5e466c218252ca5', '_headers': '86e3deab6b8855c6e926e02b0057e630c5a5f1888a2cbfe9f8ef08fc86e296bf', '_redirects': '971e872dbd177713a90acf7d386c2c89f811e94febcc64bf9a28ba80e6a21933'};
 for (const [rel, expected] of Object.entries(protectedFiles)) {
-  assert(fileExists(rel), `${rel} exists`);
+  const data = fs.readFileSync(path.join(root, rel), 'binary').replace(/\r\n/g, '\n');
+  assert(crypto.createHash('sha256').update(data, 'binary').digest('hex') === expected, rel + ' matches original checkout (LF normalized)');
 }
 
-// ===== 13. business-index/ not modified =====
-// Check via git - if business-index/ has changes, they'd show in git status
-// This is verified externally by git status --porcelain=v1
-
-// ===== 14. No legacy branding across public pages =====
 const publicPages = ['index.html', 'business.html', 'agent-api.html', 'scanner.html', 'learn.html', 'journal.html', 'resident.html', 'marketplace.html', 'marketplace-listing.html', 'pickup-photo.html', 'boxes.html', 'app-rescue.html'];
-for (const pg of publicPages) {
-  const content = readFile(pg);
-  if (content) {
-    // Allow "Watchtower" in narrative/historical content but not in branding positions
-    assert(!content.includes('WATCHTOWER PROTOCOL'), `${pg} has no WATCHTOWER PROTOCOL branding`);
-    assert(!content.includes('Watchtower Protocol'), `${pg} has no Watchtower Protocol branding`);
-  }
+for (const pg of [...publicPages, 'app/index.html', 'resident-scanner.js', 'home-auth.js', 'assets/sentinel/brand-nav.html']) {
+  const source = fs.readFileSync(path.join(root, pg), 'utf8');
+  const copy = source.replace(/data-watchtower-metrics|pay-wtwr\b|const wtwr =|= wtwr(?:\.toFixed| ===)/g, '');
+  assert(!/\bwatchtower\b/i.test(copy), pg + ' brand');
+  assert(!/\bwtwr\b/i.test(copy), pg + ' token copy');
+  assert(!/Estimated WTWR|WTWR Redeemed|claim your WTWR|WTWR settlement|WTWR per|WTWR Paid|WTWR Balance|WTWR \(\$/i.test(source), pg + ' reward copy');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
