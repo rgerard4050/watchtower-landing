@@ -22,7 +22,7 @@ EXCLUDE = re.compile(
     r"\b(?:atm|a t m|automated teller machine|police|sheriff|military|fire station|"
     r"fire rescue|government|courthouse|city hall|post office|public library|"
     r"public works|school|elementary|preschool|university|nonprofit|non profit|"
-    r"charity|charities|church|synagogue|mosque|ministry|ministries|religious|food bank|"
+    r"charity|charities|church|synagogue|mosque|ministry|ministries|religious|food bank|islamic center|"
     r"municipal|place of worship|department of motor vehicles|housing authority|"
     r"florida department of|us department of|air force|marine corps|us navy|"
     r"army recruiting|salvation army|united way|ymca|homeless shelter|"

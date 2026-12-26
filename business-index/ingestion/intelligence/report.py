@@ -14,11 +14,15 @@ def metrics(c, *, dashboard=False):
         verified=len(verified),identity_links=scalar("select count(*) from identity_links where active=1") if scalar("select count(*) from sqlite_master where name='identity_links'") else 0,duplicate_pairs=scalar('select count(*) from pairs'),
         classification_conflicts=len(conflicts),missing_websites=len(data)-present['website'],missing_coordinates=len(data)-present['coordinates'],
         stale=sum(not r[0] or r[0][:10]<cutoff for r in c.execute("select max(case when kind='baseline' or verified is not null then observed end) from facts where field in ('name','identity') group by id")),
-        stale_days=90,website_queue=scalar('select count(*) from jobs'),attempted=scalar('select count(*) from jobs where checked is not null'),
-        website_ok=scalar('select count(*) from jobs where signature is not null'),exceptions=scalar('select count(*) from issues where resolved is null'),
+        stale_days=90,website_jobs=scalar('select count(*) from jobs'),
+        website_never_checked=scalar('select count(*) from jobs where checked is null'),
+        website_checked=scalar('select count(*) from jobs where checked is not null'),
+        website_refreshed=scalar('select count(*) from jobs where signature is not null'),
+        website_retry_paused=scalar("select count(*) from issues where field='website' and reason='refresh paused after retries' and resolved is null"),
+        exceptions=scalar('select count(*) from issues where resolved is null'),
         cost_usd=scalar('select coalesce(sum(cost),0) from events'),recent_corrections=corrections,issues=issues,
         discovery=scalar("select count(*) from issues where reason='new establishment review' and resolved is null"),
-        processed=scalar("select count(*) from events where task='website'"),
+        website_calls=scalar("select count(*) from events where task='website'"),
         review_pairs=[dict(r) for r in c.execute("select a,b,score,reason from pairs order by score desc,a limit 30")])
 def report(c):
     m=metrics(c)

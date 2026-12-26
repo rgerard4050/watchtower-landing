@@ -263,7 +263,7 @@ async function show(){
  const m=await load('/stats');
  $('#state').textContent='Updated '+m.at;
  $('#cards').replaceChildren();
- for(const [k,v] of Object.entries({'Businesses':m.total,'Industries':m.categories,'Corroborated identities':m.verified,'Candidate pairs':m.duplicate_pairs,'Classification conflicts':m.classification_conflicts,'Missing websites':m.missing_websites,'Missing coordinates':m.missing_coordinates,'Licensed imagery':m.coverage.imagery,'Stale over 90 days':m.stale,'Sites checked':m.attempted+' / '+m.website_queue,'Pages parsed':m.website_ok,'Open exceptions':m.exceptions,'Discovery queue':m.discovery,'Incremental API spend':'$'+m.cost_usd.toFixed(2)})){
+ for(const [k,v] of Object.entries({'Businesses':m.total,'Industries':m.categories,'Corroborated identities':m.verified,'Candidate pairs':m.duplicate_pairs,'Classification conflicts':m.classification_conflicts,'Missing websites':m.missing_websites,'Missing coordinates':m.missing_coordinates,'Licensed imagery':m.coverage.imagery,'Stale over 90 days':m.stale,'Website jobs':m.website_jobs,'Never checked':m.website_never_checked,'Checked hosts':m.website_checked,'Pages parsed':m.website_refreshed,'Retry paused':m.website_retry_paused,'Refresh calls':m.website_calls,'Open exceptions':m.exceptions,'Discovery queue':m.discovery,'Incremental API spend':'$'+m.cost_usd.toFixed(2)})){
  const card=document.createElement('article'),value=document.createElement('strong');card.textContent=k;value.textContent=v.toLocaleString('en-US');card.append(value);$('#cards').append(card);
  }
 

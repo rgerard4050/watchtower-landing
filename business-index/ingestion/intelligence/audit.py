@@ -66,6 +66,41 @@ def fact(c,i,f,v,source,ref,confidence,kind='candidate',observed=None,verified=N
         (i,f,pack(v),source,ref,confidence,observed or now(),verified,kind,sig)).rowcount
 def originals(c):
     return {r['id']:json.loads(r['data']) for r in c.execute('select id,data from originals')}
+def present(value):
+    """Effective-field presence. None, blanks, empty list/dict are missing.
+
+    Falsy-but-real values such as 0 or False count as present; only the
+    missing shapes used by FIELDS are treated as absent.
+    """
+    if value is None or value == [] or value == {} or value == '':
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    return True
+def reconcile_missing_issues(c):
+    """Reconcile open 'missing' issues against effective record state.
+
+    Resolves an issue when the effective value (baseline plus accepted facts,
+    corrections and undo) is populated; reopens a previously resolved issue
+    when an undo leaves the effective value missing again. Idempotent.
+    """
+    data = effective(c)
+    resolved = 0
+    for iid, field in c.execute("SELECT id, field FROM issues WHERE reason='missing' AND resolved IS NULL").fetchall():
+        record = data.get(iid)
+        if not record or field not in FIELDS or not present(record.get(field)):
+            continue
+        resolved += c.execute(
+            "UPDATE issues SET resolved=? WHERE id=? AND field=? AND reason='missing' AND resolved IS NULL",
+            (now(), iid, field)).rowcount
+    reopened = 0
+    for iid, field in c.execute("SELECT id, field FROM issues WHERE reason='missing' AND resolved IS NOT NULL").fetchall():
+        record = data.get(iid)
+        if record and field in FIELDS and not present(record.get(field)):
+            reopened += c.execute(
+                "UPDATE issues SET resolved=NULL WHERE id=? AND field=? AND reason='missing'",
+                (iid, field)).rowcount
+    return resolved, reopened
 def effective(c):
     data=originals(c)
     for r in c.execute("select * from facts where kind in ('accepted','correction','undo') order by case when kind='accepted' then 0 else 1 end,seq"):

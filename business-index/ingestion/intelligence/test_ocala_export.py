@@ -93,7 +93,8 @@ class OcalaExport(unittest.TestCase):
                                ("320 Military Police Company", "Office"),
                                ("911 Cell Phone Bank", "Atm"),
                                ("Florida Department of Health", "Clinic"),
-                               ("Schoolhouse", "Public School")]:
+                               ("Schoolhouse", "Public School"),
+                               ("Ocala Islamic Center", "Community Center")]:
             self.assertEqual(reason(record(name, industry=industry)), "noncommercial")
         self.assertIsNone(reason(record("Main Street Bank", industry="Bank")))
 

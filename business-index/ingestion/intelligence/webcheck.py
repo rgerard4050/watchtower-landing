@@ -136,10 +136,13 @@ def refresh(c,job):
     except Exception as error:
         result=type(error).__name__;body=None
     ok=bool(body) or code==304
+    # attempts stores the consecutive-failure streak; a successful refresh clears it.
+    # Never-run jobs are identified by checked IS NULL, not by attempts.
     tries=0 if ok else job['attempts']+1
     due=(datetime.now(timezone.utc)+timedelta(days=30 if ok else min(14,2**tries))).isoformat()
     if tries>=3:issue(c,i,'website','refresh paused after retries',45,result)
     c.execute('update jobs set due=?,attempts=?,last_http=?,etag=?,signature=?,checked=? where id=?',(due,min(tries,3),code,h.get('etag') if body else job['etag'],sig,now(),i))
-    entry=dict(id=i,template=d['template'],host=domain(job['url']),http=code,result=result,**detail)
+    entry=dict(id=i,template=d['template'],host=domain(job['url']),http=code,result=result,
+               attempts=min(tries,3),streak_cleared=ok,**detail)
     event(c,'website',i,pack(entry));return entry
 

@@ -1,5 +1,6 @@
 """Local operator console. No static serving of the data directory."""
 from report import *
+from audit import get_private_dir
 import os, secrets, stat, webbrowser, review
 from contextlib import closing
 from urllib.parse import urlsplit, parse_qs
@@ -9,7 +10,7 @@ PORT=int(os.environ.get('SENTINEL_PORT','45837'))
 if not 1024 <= PORT <= 65535: raise ValueError('SENTINEL_PORT must be a nonprivileged loopback port')
 HOST='127.0.0.1:'+str(PORT)
 def token():
-    file=PRIVATE/'operator.key'
+    file=get_private_dir()/'operator.key'
     if not file.exists():
         fd=os.open(file,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
         with os.fdopen(fd,'w') as f:f.write(secrets.token_urlsafe(40))
@@ -38,7 +39,7 @@ class Console(BaseHTTPRequestHandler):
                 return self.send(400,'Expected a JSON decision.')
             request=json.loads(self.rfile.read(size))
             if not isinstance(request,dict):raise ValueError('Invalid decision.')
-            with closing(connect(PRIVATE)) as c:
+            with closing(connect()) as c:
                 result=review.apply(c,request)
             self.send(200,pack(result),'application/json')
         except review.Conflict as exc:self.send(409,str(exc))
@@ -50,7 +51,7 @@ class Console(BaseHTTPRequestHandler):
             file='dashboard.html' if self.path=='/' else 'dashboard.js'
             return self.send(200,(ROOT/file).read_text(encoding='utf-8-sig'),'text/html' if self.path=='/' else 'text/javascript')
         if not self.authorized():return self.send(401,'Unauthorized')
-        with closing(sqlite3.connect((PRIVATE/'evidence.sqlite').as_uri()+'?mode=ro',uri=True)) as c:
+        with closing(connect(readonly=True)) as c:
             c.row_factory=sqlite3.Row
             if self.path=='/stats':
                 return self.send(200,pack(metrics(c,dashboard=True)|review.queue(c)),'application/json')

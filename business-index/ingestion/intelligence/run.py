@@ -1,5 +1,6 @@
 ﻿"""Run the private pipeline. Public site changes require a separate preview build."""
 from webcheck import *
+from audit import reconcile_missing_issues
 from report import report
 from maintenance import local_feeds, signals, resolve_pairs
 import argparse,concurrent.futures,subprocess
@@ -79,6 +80,9 @@ def run():
             prepare(c,data)
             if args.mode=='cycle':event(c,'cycle',None,'complete')
             c.commit()
+        resolved, reopened = reconcile_missing_issues(c)
+        c.commit()
+        print(pack({'missing_reconciled': resolved, 'missing_reopened': reopened}))
         report(c)
         from summary import create
         create(c)

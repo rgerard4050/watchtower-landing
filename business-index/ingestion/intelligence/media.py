@@ -1,16 +1,19 @@
 ﻿from engine import *
+import audit as _audit
 def check_media(c,data):
-    entries=json.loads((ROOT/'rights.json').read_text(encoding='utf-8-sig'))
-    if (PRIVATE/'rights.json').exists():entries+=json.loads((PRIVATE/'rights.json').read_text(encoding='utf-8-sig'))
+    priv=_audit.get_private_dir()
+    try:entries=json.loads((ROOT/'rights.json').read_text(encoding='utf-8-sig'))
+    except FileNotFoundError:raise FileNotFoundError(f'rights manifest not found: {ROOT/"rights.json"}')
+    if (priv/'rights.json').exists():entries+=json.loads((priv/'rights.json').read_text(encoding='utf-8-sig'))
     c.execute('update media set ok=0')
     public=defaultdict(list)
     for a in entries:
         i=a['id'];sha=a['sha'];source=a['source'];kind=a['kind']
         if not a.get('approved') or i not in data or not a.get('credit') or not domain(source) or kind not in ('exterior','interior','logo'):continue
         if not re.fullmatch(r'https://creativecommons.org/(?:licenses/by(?:-sa)?/[34]\.0|publicdomain/zero/1\.0)/',a['license']):
-            if not (a.get('grant') and a.get('expires') and domain(a['license']) and (PRIVATE/'grants'/Path(a['grant']).name).is_file()):continue
+            if not (a.get('grant') and a.get('expires') and domain(a['license']) and (priv/'grants'/Path(a['grant']).name).is_file()):continue
         if kind=='logo' and not a.get('brandApproval'):continue
-        path=PRIVATE/'media'/Path(a['file']).name
+        path=priv/'media'/Path(a['file']).name
         end=a.get('expires','9999-12-31')
         if not path.is_file() or path.stat().st_size>8000000 or end<=now()[:10]:
             issue(c,i,'imagery','unavailable or expired',70,sha);continue
@@ -50,7 +53,8 @@ def prepare(c,data):
                 item['checked']=f['verified'][:10]
                 if domain(f['ref'])==domain(d.get('website')):item['reference']=f['ref'].split('#')[0]
         if item:payload[i]=item
-    tmp=PRIVATE/'public.next'
+    base=_audit.get_private_dir()
+    tmp=base/'public.next'
     tmp.write_text(pack(payload),encoding='utf8')
-    tmp.replace(PRIVATE/'public.json')
+    tmp.replace(base/'public.json')
     print('Approved presentation records',len(payload))
