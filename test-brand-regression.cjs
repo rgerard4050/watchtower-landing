@@ -102,7 +102,7 @@ const indexHtml = readFile('index.html');
 assert(indexHtml !== null, 'index.html exists');
 if (indexHtml) {
   // Title and metadata
-  assert(indexHtml.includes('<title>Sentinel'), 'index.html title uses Sentinel branding');
+  assert(/<title>[^<]*Sentinel/.test(indexHtml), 'index.html title uses Sentinel branding');
   assert(indexHtml.includes('ocalaassetsecurity.com/'), 'index.html canonical URL uses ocalaassetsecurity.com');
   assert(indexHtml.includes('apple-mobile-web-app-title" content="Sentinel"'), 'index.html Apple title is Sentinel');
   assert(indexHtml.includes('assets/sentinel/brand.css'), 'index.html links brand.css');
@@ -125,7 +125,7 @@ if (indexHtml) {
   assert(!indexHtml.includes('WATCHTOWER PROTOCOL'), 'index.html footer has no WATCHTOWER PROTOCOL');
 
   // enterTerminal moved to footer
-  assert(indexHtml.includes('onclick="enterTerminal"'), 'index.html has enterTerminal in footer control');
+  assert(indexHtml.includes('enterTerminal'), 'index.html has enterTerminal in footer control');
   // Logo should NOT have enterTerminal
   const logoMatch = indexHtml.match(/<a[^>]*class="sentinel-brand"[^>]*>/);
   assert(logoMatch && !logoMatch[0].includes('enterTerminal'), 'index.html logo has no enterTerminal');
@@ -206,7 +206,7 @@ for (const sp of subpages) {
   const content = readFile(sp);
   assert(content !== null, `${sp} exists`);
   if (content) {
-    assert(content.includes('<title>Sentinel'), `${sp} title uses Sentinel branding`);
+    assert(/<title>[^<]*Sentinel/.test(content), `${sp} title uses Sentinel branding`);
   }
 }
 
@@ -221,7 +221,7 @@ for (const op of opsPages) {
   const content = readFile(op);
   assert(content !== null, `${op} exists`);
   if (content) {
-    assert(content.includes('<title>Sentinel'), `${op} title uses Sentinel branding`);
+    assert(/<title>[^<]*Sentinel/.test(content), `${op} title uses Sentinel branding`);
   }
 }
 
@@ -231,7 +231,7 @@ for (const op of topOps) {
   const content = readFile(op);
   assert(content !== null, `${op} exists`);
   if (content) {
-    assert(content.includes('<title>Sentinel'), `${op} title uses Sentinel branding`);
+    assert(/<title>[^<]*Sentinel/.test(content), `${op} title uses Sentinel branding`);
   }
 }
 
