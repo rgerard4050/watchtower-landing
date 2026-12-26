@@ -2,24 +2,24 @@
 <html lang="en">
 <head>
   <link rel="manifest" href="/manifest.json">
-<link rel="stylesheet" href="/assets/sentinel/brand.css">
-<meta name="theme-color" content="#060a0d">
-<meta name="description" content="Watchtower gives overlooked material a record, a route, and a next use.">
-<meta property="og:title" content="Watchtower — Value Is Leaving Every Property">
-<meta property="og:description" content="Scan it. Record it. Move it. Verify what happens next.">
-<meta property="og:image" content="https://watchtower-landing-lime.vercel.app/icon-maskable-512.png">
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://watchtower-landing-lime.vercel.app/">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://watchtower-landing-lime.vercel.app/icon-maskable-512.png">
-<link rel="apple-touch-icon" href="/icon-192.png">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Watchtower">
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sentinel Protocol — Ocala's Commodity Network</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="/assets/sentinel/brand.css">
+  <meta name="theme-color" content="#060a0d">
+  <meta name="description" content="Sentinel gives overlooked material a record, a route, and a next use.">
+  <meta property="og:title" content="Sentinel — Discover the value in what you already own.">
+  <meta property="og:description" content="Scan it. Record it. Move it. Verify what happens next.">
+  <meta property="og:image" content="https://ocalaassetsecurity.com/icon-maskable-512.png">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ocalaassetsecurity.com/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://ocalaassetsecurity.com/icon-maskable-512.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sentinel">
+  <title>Sentinel — Ocala Asset Security</title>
 <script src="/pwa.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 <style>
@@ -184,25 +184,22 @@
 
 @media (prefers-reduced-motion: reduce){.ticker-inner{animation:none;}*{scroll-behavior:auto!important;}}
 </style>
-<link rel="canonical" href="https://www.ocalaassetsecurity.com/">
+<link rel="canonical" href="https://ocalaassetsecurity.com/">
 <script src="/home-auth.js" defer></script>
 <script src="/public-metrics.js" defer></script>
 </head>
 <body>
 
-<a href="/" class="sentinel-brand" onclick="enterTerminal()" style="cursor:pointer" title="Operator access">
+<a href="/" class="sentinel-brand" style="cursor:pointer" title="Sentinel home">
   <img src="/assets/sentinel/sentinel-logo.png" alt="Sentinel logo" width="32" height="32">
   <span>SENTINEL</span>
-  <small>Watchtower Protocol</small>
 </a>
 <nav class="sentinel-nav" aria-label="Sentinel navigation">
-  <a href="resident.html">Residents</a>
-  <a href="business.html">Businesses</a>
+  <a href="business.html">Commercial</a>
   <a href="https://directory.ocalaassetsecurity.com/business-index/">Business Index</a>
-  <a href="marketplace.html">Marketplace</a>
-  <a href="terminal.html">Operators</a>
-  <a href="learn.html">Learn</a>
-  <button class="sentinel-nav-cta" onclick="enterBusiness()">Business &#8594;</button>
+  <a href="scanner.html">Scanner</a>
+  <a href="/agents">API</a>
+  <a href="journal.html">Journal</a>
 </nav>
 
 <!-- Operator access modal — big tap targets, replaces the native prompt() popup -->
@@ -221,17 +218,16 @@
   <div class="hero-grid"></div>
   <div class="hero-glow"></div>
   <div class="hero-content">
-    <div class="hero-eyebrow">Ocala, FL &middot; Field System 000</div>
-    <h1>Value is leaving<br>every property.<br><span class="accent">Catch the signal.</span></h1>
-    <p class="hero-sub">Watchtower gives overlooked material a record, a route, and a next use. Scan what you have. Turn it into an asset. Follow what happens next.</p>
+    <div class="hero-eyebrow">Ocala, FL &middot; Sentinel</div>
+    <h1>Discover the value<br>in what you already own.</h1>
+    <p class="hero-sub">Sentinel gives overlooked material a record, a route, and a next use. Scan what you have. Turn it into an asset. Follow what happens next.</p>
     <div class="hero-actions">
-      <a class="primary-btn" href="/business.html">COMMERCIAL ASSESSMENTS FROM $149 &#8594;</a>
-      <a class="secondary-btn" href="scanner.html?demo=1" data-watchtower-metrics="scanner_open">EXPLORE SCANNER DEMO &#8594;</a>
-      <a class="secondary-btn" href="agent-api.html">API EXCHANGE &#8594;</a>
+      <a class="primary-btn" href="/business.html">REQUEST A COMMERCIAL ASSESSMENT &#8594;</a>
+      <a class="secondary-btn" href="https://directory.ocalaassetsecurity.com/business-index/">EXPLORE BUSINESS INDEX &#8594;</a>
+      <a class="secondary-btn" href="/agents">API EXCHANGE &#8594;</a>
       <a class="secondary-btn" href="journal.html">READ JOURNAL #000</a>
     </div>
     <div class="truth-line">COMMERCIAL ASSESSMENTS &middot; RESIDENT SCANNER IN DEMO &middot; AGENT API EXCHANGE &middot; LIVE SETTLEMENT NOT ACTIVE</div>
-    <div class="joincount"><span id="signupCount">&mdash;</span> neighbors have already joined</div>
   </div>
 </div>
 
@@ -259,7 +255,7 @@
   <div class="section-tag">Every place is a node</div>
   <h2>One network.<br>Different scale.</h2>
   <div class="node-grid"><div class="node-card"><b>Residents</b><span>Scan material, build a collection, learn what improves value, and request the right pickup.</span></div><div class="node-card"><b>Businesses</b><span>Cleaner streams, employees, equipment changes, schedules, avoided cost, and space that can work harder.</span></div><div class="node-card"><b>Recovery</b><span>Drivers, receiving nodes, processors, buyers, and evidence that closes each lifecycle.</span></div></div>
-  <a class="journal-card" href="journal.html"><small>FIELD JOURNAL #000</small><h3>Before the map</h3><p>We started with one irritation: useful things keep becoming trash because nobody can see the next move in time. This is the first marker on the map&mdash;and the real story of how Watchtower learned what it was building.</p><b>OPEN THE JOURNAL &#8594;</b></a>
+  <a class="journal-card" href="journal.html"><small>FIELD JOURNAL #000</small><h3>Before the map</h3><p>We started with one irritation: useful things keep becoming trash because nobody can see the next move in time. This is the first marker on the map&mdash;and the real story of how Sentinel learned what it was building.</p><b>OPEN THE JOURNAL &#8594;</b></a>
 </section>
 
 <section id="wallet-section">
@@ -286,23 +282,23 @@
         </div>
         <button class="primary-btn" style="margin-top:16px" onclick="createEmailWallet()">CREATE MY ACCOUNT →</button>
         <button class="secondary-btn" type="button" disabled>DRIVEWAY PILOT — COMING SOON</button>
-        <a class="secondary-btn" href="scanner.html?demo=1" data-watchtower-metrics="scanner_open" style="display:block;text-align:center;text-decoration:none;margin-top:12px;">ENTER AS A NEW RESIDENT · DEMO →</a>
-        <p class="input-note" style="margin-top:8px;">Try the complete scanner lifecycle without changing production data. Sales and values are clearly simulated.</p>
+        <a class="secondary-btn" href="scanner.html" style="display:block;text-align:center;text-decoration:none;margin-top:12px;">OPEN SCANNER &#8594;</a>
+        <p class="input-note" style="margin-top:8px;">Try the scanner without changing production data. Estimates and values are simulated.</p>
         <div class="login-card">
-          <div class="login-divider">— ALREADY JOINED? LOG IN —</div>
+          <div class="login-divider">— ALREADY JOINED? SIGN IN —</div>
           <div class="field"><label for="loginEmail">Email</label><input type="email" id="loginEmail" placeholder="you@email.com"></div>
           <div class="field"><label for="loginPass">Password</label><div class="pw-wrap"><input type="password" id="loginPass" placeholder="Your password"><button type="button" class="pw-eye" onclick="togglePw('loginPass',this)">show</button></div></div>
-          <button class="primary-btn" style="margin-top:12px" onclick="loginUser()">LOG IN →</button>
+          <button class="primary-btn" style="margin-top:12px" onclick="loginUser()">SIGN IN →</button>
           <button class="link-btn" onclick="forgotPassword()">Forgot password?</button>
           <button class="link-btn" onclick="sendMagicLink()">Trouble signing in? Get a link instead</button>
         </div>
       </div>
       <div class="success-wrap" id="emailSuccess">
         <div class="success-glyph">✅</div>
-        <div class="success-title">// WALLET CREATED</div>
-        <p style="font-size:14px;color:var(--muted);margin-bottom:12px;">Welcome to the Watchtower network.</p>
+        <div class="success-title">// ACCOUNT CREATED</div>
+        <p style="font-size:14px;color:var(--muted);margin-bottom:12px;">Welcome to Sentinel. Check your email to confirm your account.</p>
         <div class="success-addr" id="emailSuccessAddr"></div>
-        <p style="font-size:12px;color:var(--muted);margin:0">Check your email for confirmation. Pickup and settlement services remain subject to pilot availability.</p>
+        <p style="font-size:12px;color:var(--muted);margin:0">Pickup and settlement services remain subject to pilot availability.</p>
       </div>
     </div>
     </div>
@@ -312,14 +308,14 @@
   <div class="section-tag">Why this exists</div>
   <h2>Catch the signal<br>before it becomes waste.</h2>
   <p>Homes have it. Stores have more of it. Contractors, schools, apartments, offices, and medical practices all have moments when useful material or equipment is about to leave.</p>
-  <p>Watchtower treats every participating place as a node. The job is simple: identify the material early, keep its record intact, and make a better next move.</p>
+  <p>Sentinel treats every participating place as a node. The job is simple: identify the material early, keep its record intact, and make a better next move.</p>
   <a class="learn-link" href="learn.html">Start with the material in your hand &#8594;</a>
 </section>
 
 <section>
   <div class="section-tag">Optional: Driveway Service</div>
   <h2>Want weekly pickup?</h2>
-  <p>This service is in pilot preparation. Join the list now; collection begins only after Watchtower confirms route capacity and service details.</p>
+  <p>This service is in pilot preparation. Join the list now; collection begins only after Sentinel confirms route capacity and service details.</p>
   <div class="driveway-card">
     <div class="driveway-price">$4.99 <span>/ month proposed</span></div>
     <ul class="driveway-list">
@@ -348,27 +344,26 @@
   <div class="section-tag">Commercial + API Exchange</div>
   <h2>One network.<br>Two ways to participate.</h2>
   <div class="how-grid">
-    <div class="how-card"><span class="how-icon">&#128204;</span><div class="how-title">Commercial Assessments</div><p class="how-desc">On-site commercial material assessments from $149. Businesses book pickup, receive value reports, and route material to the right processor.</p></div>
-    <div class="how-card"><span class="how-icon">&#128279;</span><div class="how-title">Agent API Exchange</div><p class="how-desc">Machine-native paid APIs on Base via x402. Agents request, pay with USDC or WTWR, and receive structured asset evidence with settlement proof.</p></div>
+    <div class="how-card"><span class="how-icon">&#128204;</span><div class="how-title">Commercial Assessments</div><p class="how-desc">On-site commercial material assessments. Businesses book pickup, receive value reports, and route material to the right processor.</p></div>
+    <div class="how-card"><span class="how-icon">&#128279;</span><div class="how-title">Agent API Exchange</div><p class="how-desc">Machine-native APIs for software and AI agents. Structured asset evidence with verified sourcing.</p></div>
   </div>
-  <p style="font-size:13px;color:var(--muted);max-width:480px;margin:24px auto 0;text-align:center;">Commercial assessments and the API exchange share one settlement layer. Pilot terms shown before payment. Blockchain integration in development &middot; Not financial advice.</p>
+  <p style="font-size:13px;color:var(--muted);max-width:480px;margin:24px auto 0;text-align:center;">Commercial assessments and the API exchange share one settlement layer. Pilot terms shown before payment.</p>
 </section>
 
 </main>
-<footer>
-  <div class="footer-logo">WATCHTOWER PROTOCOL</div>
-  <div class="footer-links">
-    <a href="resident.html">Residents</a>
-    <a href="business.html">Businesses</a>
-    <a href="marketplace.html">Marketplace</a> <a href="/agents">Agent Hub</a>
-    <a href="journal.html">Journal #000</a>
-    <a href="terminal.html">Operators</a>
-    <a href="dispatch.html">Dispatch</a>
-    <a href="mailto:contact.watchtowerer@gmail.com">Contact</a>
+<footer class="sentinel-footer">
+  <div class="legal"></div>
+  <div class="footer-links" style="margin-top:12px;">
+    <a href="/" style="color:var(--sentinel-ink);text-decoration:none;font-family:var(--sentinel-font);font-size:0.875rem;letter-spacing:0.08em;text-transform:uppercase;">Sentinel home</a>
+    <a href="business.html" style="color:var(--sentinel-ink);text-decoration:none;font-family:var(--sentinel-font);font-size:0.875rem;letter-spacing:0.08em;text-transform:uppercase;">Commercial</a>
+    <a href="https://directory.ocalaassetsecurity.com/business-index/" style="color:var(--sentinel-ink);text-decoration:none;font-family:var(--sentinel-font);font-size:0.875rem;letter-spacing:0.08em;text-transform:uppercase;">Business Index</a>
+    <a href="scanner.html" style="color:var(--sentinel-ink);text-decoration:none;font-family:var(--sentinel-font);font-size:0.875rem;letter-spacing:0.08em;text-transform:uppercase;">Scanner</a>
+    <a href="/agents" style="color:var(--sentinel-ink);text-decoration:none;font-family:var(--sentinel-font);font-size:0.875rem;letter-spacing:0.08em;text-transform:uppercase;">API</a>
+    <a href="journal.html" style="color:var(--sentinel-ink);text-decoration:none;font-family:var(--sentinel-font);font-size:0.875rem;letter-spacing:0.08em;text-transform:uppercase;">Journal</a>
   </div>
-  <p>Ocala Asset Security · Ocala, FL</p>
-  <p style="margin-top:6px"><a href="mailto:contact.watchtowerer@gmail.com">contact.watchtowerer@gmail.com</a></p>
+  <p style="margin-top:12px;font-size:11px"><a href="mailto:contact.watchtowerer@gmail.com">contact.watchtowerer@gmail.com</a></p>
   <p style="margin-top:12px;font-size:11px">Blockchain integration in development · Not financial advice</p>
+  <button class="sentinel-nav-cta" style="margin-top:12px;display:inline-block;" onclick="enterTerminal()" title="Operator access">Operator</button>
 </footer>
 
 
