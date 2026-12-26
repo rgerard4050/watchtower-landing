@@ -8,7 +8,9 @@
   },
   "scripts": {
     "dev": "node tests/static-server.js",
-    "test": "npm run test:api-marketplace && npm run test:api-resident && npm run test:agent-hub && npm run test:scanner-checkpoint",
+    "test:commercial:browser": "node tests/commercial-browser.cjs",
+    "test:commercial": "node --test tests/commercial-inquiry.test.cjs",
+    "test": "npm run test:commercial && npm run test:api-marketplace && npm run test:api-resident && npm run test:agent-hub && npm run test:scanner-checkpoint",
     "test:agent-hub": "node --test --test-isolation=none tests/agent-hub.test.js",
     "test:api-resident": "node --test --test-isolation=none tests/resident-collection-api.test.js",
     "test:api-marketplace": "node --test --test-isolation=none tests/api-marketplace.test.js",
