@@ -186,13 +186,4 @@ function formatExp(el){let v=el.value.replace(/\D/g,'');if(v.length>=2)v=v.subst
   });
 
   window.enterBusiness=function(){ location.href='business.html'; };
-  try{
-    // Via RPC, not a table count: residents is no longer readable by anon, and
-    // this definer function exposes the count without exposing any rows.
-    sb.rpc('resident_signup_count').then(function(r){
-      var el=document.getElementById('signupCount');
-      if(!el)return;
-      el.textContent=(!r.error && typeof r.data==='number')?r.data:'0';
-    });
-  }catch(e){}
 })();

@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sentinel | For Business</title>
+<title>Sentinel Commercial — Asset Intelligence</title>
 <meta name="theme-color" content="#060a0d">
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Watchtower">
+<meta name="apple-mobile-web-app-title" content="Sentinel">
 <script src="/pwa.js" defer></script>
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -145,7 +145,7 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
 <body>
 
 <nav>
-  <a class="nav-logo" href="index.html"><div class="pulse"></div>WATCHTOWER</a>
+  <a class="nav-logo" href="index.html"><div class="pulse"></div>SENTINEL</a>
   <div class="nav-links" id="navLinksLoggedOut">
     <a href="index.html">Home</a>
     <a href="resident.html">Resident</a>
@@ -170,8 +170,8 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
 
     <section>
       <h1>Discover value <span>before disposal.</span></h1>
-      <p class="lede">Watchtower Commercial Asset Intelligence</p>
-      <p class="sub">Ocala Asset Security helps businesses identify,
+      <p class="lede">Sentinel Asset Intelligence</p>
+      <p class="sub">Sentinel Asset Intelligence helps businesses identify,
       document and evaluate surplus equipment before it becomes waste.</p>
 
       <div class="angle-grid">
@@ -306,12 +306,6 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
 
       <div class="tab-bar" id="tabBar">
         <button class="tab-btn active" data-tab="overview">Overview</button>
-        <button class="tab-btn" data-tab="redemptions" disabled hidden>Redemptions</button>
-        <button class="tab-btn" data-tab="pickups">Pickups</button>
-        <button class="tab-btn" data-tab="streams">My Streams</button>
-        <button class="tab-btn" data-tab="marketing">Marketing</button>
-        <button class="tab-btn" data-tab="support">Support</button>
-        <button class="tab-btn" data-tab="billing">Billing</button>
       </div>
 
       <div class="tab-panel active" data-panel="overview">
@@ -325,84 +319,6 @@ input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);
         <div class="empty-state">
           <strong>Material diverted:</strong> not shown yet. Sharing intake/diversion data with business accounts needs an operator sign-off on data access before this can be wired up honestly.
         </div>
-      </div>
-
-      <div class="tab-panel" data-panel="redemptions" inert>
-        <div class="stat-row" style="grid-template-columns:1fr;">
-          <div class="stat"><div class="v" id="rdmAllTimeTotal">&mdash;</div><div class="l">All-Time WTWR Redeemed</div></div>
-        </div>
-
-        <div class="rdm-card">
-          <h3>Redeem a Customer's Code</h3>
-          <div id="rdmScanner"></div>
-          <button class="scan-btn" id="rdmScanToggle" onclick="toggleScanner()">Start Camera Scan</button>
-
-          <div class="input-group" style="margin-top:16px;">
-            <label>Or Paste Code Manually</label>
-            <textarea id="rdmManualCode" rows="2" placeholder="If the scan fails, ask the customer to read you the code from their app"></textarea>
-          </div>
-          <div class="input-group">
-            <label>WTWR Amount to Redeem</label>
-            <input type="number" id="rdmAmount" min="0.01" step="0.01" placeholder="e.g. 25.00">
-          </div>
-          <button class="submit-btn" id="rdmSubmitBtn" onclick="submitRedemption()">Redeem</button>
-          <div class="msg" id="rdmMsg"></div>
-        </div>
-
-        <div class="rdm-card">
-          <h3>Redemption Settings</h3>
-          <div class="input-group">
-            <label>Accepting WTWR Right Now</label>
-            <button class="toggle-btn" id="acceptingToggle" onclick="toggleAccepting()">&mdash;</button>
-          </div>
-          <div class="input-group">
-            <label>Multiplier (1.00&ndash;3.00&times;)</label>
-            <div class="stepper">
-              <button type="button" onclick="adjustMultiplier(-0.1)">&minus;</button>
-              <span id="multiplierValue">1.00&times;</span>
-              <button type="button" onclick="adjustMultiplier(0.1)">+</button>
-            </div>
-          </div>
-          <div class="input-group">
-            <label>Monthly Redemption Cap (WTWR, blank = uncapped)</label>
-            <input type="number" id="capInput" min="0.01" step="0.01" placeholder="e.g. 500">
-          </div>
-          <button class="submit-btn" onclick="saveRedemptionSettings()">Save Settings</button>
-          <div class="msg" id="settingsMsg"></div>
-        </div>
-
-        <div class="rdm-card">
-          <h3>Recent Redemptions</h3>
-          <div id="rdmLog"></div>
-          <div class="empty-state" id="rdmLogEmpty" style="display:none;">
-            <strong>No redemptions yet.</strong> This list fills in the moment a customer redeems WTWR at your register.
-          </div>
-        </div>
-      </div>
-      <div class="tab-panel" data-panel="pickups">
-        <div class="stub-card"><span class="stub-tag">Not built yet</span>
-        <h3>Pickups</h3>
-        <p>Upcoming pickup schedule, history, and a way to request an extra a-la-carte pickup. Coming in the next build pass.</p></div>
-      </div>
-      <div class="tab-panel" data-panel="streams">
-        <div class="stub-card"><span class="stub-tag">Not built yet</span>
-        <h3>My Streams</h3>
-        <p>Edit the material types your business generates (cardboard, metals, plastics, e-waste, etc.) — this drives routing and payout. Coming in the next build pass.</p></div>
-      </div>
-      <div class="tab-panel" data-panel="marketing">
-        <div class="stub-card"><span class="stub-tag">Not built yet</span>
-        <h3>Marketing</h3>
-        <p>Ad creative uploads for Boost/Featured holders, where your ads currently appear, and your referral link + credit earned. Coming in the next build pass.</p></div>
-      </div>
-      <div class="tab-panel" data-panel="support">
-        <div class="stub-card"><span class="stub-tag">Not built yet</span>
-        <h3>Support</h3>
-        <p>One intake for maintenance/service tickets, suggestions, complaints, and staff education requests, with status tracking. Coming in the next build pass.</p></div>
-      </div>
-      <div class="tab-panel" data-panel="billing">
-        <div class="stub-card"><span class="stub-tag">Not built yet</span>
-        <h3>Billing</h3>
-        <p>Current tier, renewal date, upgrade/downgrade and monthly/annual switching via the Stripe Customer Portal, ad add-ons, and invoice history. Coming in the next build pass.</p></div>
       </div>
     </div>
   </div>
@@ -704,6 +620,9 @@ async function saveRedemptionSettings(){
 }
 
 async function refreshRedemptionData(){
+  const rdmTotal = document.getElementById('rdmAllTimeTotal');
+  const rdmLog = document.getElementById('rdmLog');
+  if (!rdmTotal || !rdmLog) return;
   const { data: business } = await sb.from('businesses').select('wtwr_redeemed').eq('id', currentBusinessId).maybeSingle();
   if (business) {
     document.getElementById('rdmAllTimeTotal').textContent = Number(business.wtwr_redeemed || 0).toFixed(2);
@@ -754,10 +673,14 @@ async function showWorkspace(business){
   currentBusinessId = business.id;
   currentMultiplier = Number(business.multiplier || 1.00);
   currentAccepting = business.accepting_wtwr !== false;
-  document.getElementById('rdmAllTimeTotal').textContent = wtwr.toFixed(2);
-  document.getElementById('capInput').value = business.redemption_cap_monthly != null ? business.redemption_cap_monthly : '';
-  renderAcceptingToggle();
-  renderMultiplier();
+  const rdmTotalEl = document.getElementById('rdmAllTimeTotal');
+  if (rdmTotalEl) rdmTotalEl.textContent = wtwr.toFixed(2);
+  const capInputEl = document.getElementById('capInput');
+  if (capInputEl) capInputEl.value = business.redemption_cap_monthly != null ? business.redemption_cap_monthly : '';
+  const acceptingBtn = document.getElementById('acceptingToggle');
+  if (acceptingBtn) renderAcceptingToggle();
+  const multiplierEl = document.getElementById('multiplierValue');
+  if (multiplierEl) renderMultiplier();
   refreshRedemptionData();
 
   initTabs();
