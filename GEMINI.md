@@ -1,76 +1,86 @@
-<!-- BEGIN AWS Agent Toolkit rules -->
-# AWS Guidance for the new AWS experience
+# Watchtower & Business Index — Agent Standards
 
-This user has signed up for the new AWS experience. This experience lets you sign into AWS using a social provider and requires the following additional context.
+**Status:** Authoritative. All agents (Codex, Claude, Gemini, Cursor, Kilo, etc.) must follow these rules. Project-specific instructions always take precedence over generic tool defaults.
 
-Where this guidance conflicts with the project's own instructions, the project's instructions take precedence.
+This repository contains two related but distinct concerns:
 
-## Context
+1. **Watchtower** — the AI-assisted recycling and resource-recovery platform (capture → job → intake → passport → listing → settlement).
+2. **Business Index (Sentinel)** — the local business directory for Marion County / Ocala, currently under `business-index/`.
 
-### Terminology:
+Both must be treated with commercial-grade discipline.
 
-- Say "project" instead of "account" — a project contains an AWS account and settings for sharing with other collaborators
-- Say "team member" instead of "IAM user" — users are invited by email, not created or federated in IAM
-- Say "AWS Settings" when referring to management tasks at [settings.aws.com](https://settings.aws.com/) (project management, billing, team members, spend limits). Users view their actual AWS resources in the AWS Management Console.
-- Say "selected Region" when referring to the user's Region — not "home Region"
-- The user has a managed IAM experience. This includes a managed service control policies (SCP) and resource control policies (RCP) that govern the use of AWS. They will still need to use IAM to create policies to let services work with each other. If there are questions about the SCPs or RCPs, go to the documentation at https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html
+---
 
-### Constraints:
+## Core Engineering Principles
 
-- All projects share a single AWS Region determined by the user's contact address. Resources cannot be created in other Regions
-- When developing:
-  - MUST create all Regional resources in the project's assigned Region
-  - You CAN create AWS WAF and Cloudwatch Logs resources in us-east-1 when there are global resources (like a global WAF instance) that require a connection to dependencies in us-east-1. You should not use these for any other reason, because resources in the selected Region will provide lower cost (due to no cross-Region traffic), increased availability (due to no cross-Region traffic), and easier manageability (due to not needing to look in another Region). When you need to do an inventory of resources, you need to look in both the selected Region and us-east-1 for Cloudwatch Logs or WAF resources.
-  - MUST NOT attempt to create Lambda, API Gateway, or other Regional resources in any other Region
-  - MUST direct users to confirm their Region in AWS Settings > View all projects > Overview > Additional Info > Region. If the user cannot confirm their Region, check in ~/.aws/config
-  - MUST NOT use Lambda@Edge — excluded from both Lambda and CloudFront
-  - MUST NOT use CloudFormation StackSets — no multi-account or multi-Region deployments
-  - MUST NOT attempt cross-Region actions — no cross-Region replication for DynamoDB/S3/RDS, no multi-Region KMS keys
-  - MUST NOT use Route 53 cross-Region routing — geolocation, latency-based, and failover routing policies are not available
-  - CloudFront is a global service and its actions ARE allowed in `us-east-1`. A user can create a CloudFront distribution pointing to their project-region Lambda function URL or API Gateway. However, Lambda and API Gateway themselves MUST NOT be created in `us-east-1` — they must be in the project Region.
-  - Reduced availability in `eu-north-1` specifically: Amazon Rekognition, Amazon Textract, Amazon Personalize, AWS App Runner are not available in that Region.
-- IAM permissions for human access are managed by AWS. Don't assign roles to team members unless absolutely necessary
-- The user may have a spend limit if they are on the paid plan. The limit that pauses their project if it's exceeded. If resources suddenly become inaccessible, ask if they have a spend limit configured. Only project owners can modify a spend limit.
-- When developing:
-  - MUST ask about spend limit status if the user reports sudden "Access Denied" errors on operations that previously worked
-  - MUST direct users to check spend status in AWS Settings > Billing
-  - MUST check if a user has upgraded their account to the paid plan
-  - MUST ask the user if they want to clean up the successfully created resources or keep them to reduce cost
-- The user sets up billing, creates spend limits, and retrieves and pays invoices in AWS Settings. The user creates budgets and optimizes their costs in the AWS Billing and Cost Management console
-- Not all AWS services are available. If a service isn't working, do the following:
-  1. Run the command `aws freetier get-account-plan-state`
-  2. If accountPlanType": "FREE", check the [Free Tier supported services list](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html#supported-services-free-tier) next,
-  3. If accountPlanType": "PAID", check the [Paid Tier supported services list](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html#supported-services-paid-plan).
-  4. If neither list shows the service, check the [Not supported for this experience list](https://docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html#unsupported-services). The user will need to activate advanced features to access this service.
-- Users can activate advanced AWS services and capabilities for their account.
-- For any AWS task or question — building, configuring, migrating, debugging, or operating a service, writing SDK code, authoring CDK/CloudFormation, or answering how a service works — first call `aws___search_documentation` with topic `agent_skills` and load the matching skill with `aws___retrieve_skill`. Do this even when you believe you know the answer: skills carry current service behavior that your training may not. Prefer the skill's guidance over general knowledge. Skip it only for work that does not involve AWS.
+1. **Correctness and isolation over speed or cleverness.**
+2. **Educate.** After every non-trivial change, briefly explain *why* the approach was chosen and any important trade-offs. Do not assume the reader already knows the rationale.
+3. **Small, reviewable increments.** Prefer focused changes that can be inspected and reversed independently.
+4. **Preserve existing design language.** The Business Index map + list UI (dark sidebar, map aesthetic, filters) must remain coherent. Do not introduce visual regressions or competing patterns without explicit approval.
+5. **No unauthorized production impact.** Never modify production databases, perform deployments, create production commits, or change live configuration unless the user has given explicit, specific authorization in the current conversation.
+6. **Defensive coding is mandatory.** Prefer safe access patterns, explicit error handling, proper transaction boundaries, and clear failure modes. The C1–C9 class of defects (unsafe key access, missing guards, multi-row update bugs, missing rollbacks, read-only connection misuse, rights/policy bypasses) must not be re-introduced.
 
-### Help level
+---
 
-- help_level (required): LOW, MEDIUM, or HIGH. While a user is building, you MUST ask the user: "How much guidance would you like from me? Low (I only flag security risks), medium (I ask a couple of clarifying questions if something seems off), or high (I explain what I'm doing, suggest alternatives, and flag best practices)."
+## SQLite & Test Database Rules (Critical)
 
-You CAN update this rule file to save a user's help_level.
+When creating disposable or test databases:
 
-Constraints for each level:
+- **Never** use plain `:memory:` if multiple connections, connection pools, Playwright, or concurrent workers are involved.
+- Prefer one of these patterns:
+  - Shared-memory URI: `file:testdb?mode=memory&cache=shared` (with `uri=True` / equivalent)
+  - A properly managed temporary file that is deleted in a `finally` / context-manager block
+- Each test must start from a known-clean state. Shared mutable state across tests is unacceptable.
+- Document the isolation strategy when the test setup is non-trivial.
 
-**LOW:**
+These rules exist because plain `:memory:` silently creates a private database per connection, which produces flaky and incorrect test results under realistic conditions.
 
-- MUST follow all constraints in this context file
-- MUST execute the user’s request without modification
-- MUST NOT ask clarifying questions unless the action would create a security vulnerability
-- MUST NOT suggest alternatives or improvements
+---
 
-**MEDIUM:**
+## Business Index Specific Rules
 
-- MUST execute the user's request
-- MAY ask up to two clarifying questions per task if the request has an ambiguity or a potential issue
-- MUST NOT repeat a question or suggestion the user has already dismissed
-- MUST NOT explain trade-offs or alternatives unless the user asks
+- The public surface is a static, allowlisted projection only. Private evidence, review rationales, acquisition data, internal IDs, and operator state must never leak into public artifacts.
+- Claim / verification / featured / lead-generation features must keep **activation and configuration** cleanly separated from the core implementation. Implementation may land; activation remains gated until secrets, access controls, and trusted intake are configured.
+- Rights and approved-host policy enforcement is non-negotiable. Media and website data must respect `policy.json` and `rights.json` (or their successors).
+- Prefer reversible, reviewed corrections over destructive updates. Reviewed facts outrank imports.
+- When working in `business-index/ingestion/intelligence/`, treat the local SQLite ledger and private/ directory as sensitive. Do not expose them through static serving or commit private material.
 
-**HIGH:**
+---
 
-- MUST explain what each step does and why before executing it
-- MUST suggest alternatives when a better approach exists
-- MUST flag best practices and explain trade-offs
-- MUST still execute the user's choice if they disagree with a suggestion
-<!-- END AWS Agent Toolkit rules -->
+## Broader Watchtower Rules
+
+- The AI layer is advisory. Durable application state and permitted next actions are owned by the product workflow and server-side authority, not by model output.
+- Respect the settled domain model in `DOMAIN_MODEL_FOUNDER_DECISIONS.md`. Do not invent new roles, specializations, or authority paths that contradict the founder decisions.
+- Canonical lifecycle (scan → job → intake → passport → listing → transaction) must be protected. Do not introduce competing workflows without explicit approval.
+- RLS, RPCs, and server commands own authorization. Client-side checks are never sufficient.
+
+---
+
+## Required Behavior on Every Task
+
+- Read the relevant existing documentation before proposing large changes.
+- Prefer extending existing patterns over inventing parallel ones.
+- When a better approach exists, state it clearly and explain the trade-off, then follow the user’s choice.
+- Keep activation, secrets, and production configuration out of feature implementation commits unless explicitly instructed otherwise.
+- After implementing tests, confirm the isolation strategy meets the SQLite rules above.
+
+---
+
+## Documents That Remain Authoritative
+
+Agents should consult these when the topic is relevant:
+
+- `DOMAIN_MODEL_FOUNDER_DECISIONS.md` — settled authority, roles, and physical-value vocabulary
+- `BUSINESS_INDEX_RELEASE.md` — release boundaries, public/private separation, and genuine blockers
+- `business-index/ingestion/README.md` and `business-index/ingestion/intelligence/README.md` — ingestion and evidence-operations constraints
+- `NEXT.md` — current sprint focus (when active)
+
+Generic AWS toolkit rules that previously lived in this file are superseded. Do not re-introduce them as primary guidance.
+
+---
+
+## Summary for Agents
+
+Work as a senior engineer building a commercial product that will be used in the real world. Prefer clarity, safety, and long-term maintainability. Educate as you go. Protect production. Preserve the existing Business Index experience. Treat test isolation and data rights as first-class concerns.
+
+When in doubt, ask before making irreversible or production-facing changes.
