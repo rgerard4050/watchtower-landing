@@ -1,4 +1,43 @@
-﻿import {publicMap,kind,palette} from './public-map.js';
+﻿import {activeFeatured} from './featured.js';
+const localLabels=[['locallyOwned','Locally Owned'],['veteranOwned','Veteran-Owned'],['equine','Equine'],['familyOwned','Family-Owned']];
+const localFilters=new Set();
+const ownerToken=id=>{try{return sessionStorage.getItem('bi_owner_'+id)||''}catch{return ''}};
+// Claim, contact and owner-edit submissions stay hidden until /api/directory-state confirms the gate is on.
+let submissionsEnabled=false;
+function badges(r){
+ let out='';
+ if(r.verified)out+='<span class="badge verified-badge">Verified</span>';
+ if(r.featured)out+='<span class="badge featured-tag">Featured</span>';
+ for(const [key,label] of localLabels)if(r.local?.[key])out+='<span class="badge local-badge">'+label+'</span>';
+ return out;
+}
+function relativeStamp(iso,verb){
+ if(!iso)return '';
+ const value=Date.parse(iso);
+ if(!Number.isFinite(value))return '';
+ const days=Math.max(0,Math.floor((Date.now()-value)/86400000));
+ if(days===0)return verb+' today';
+ if(days===1)return verb+' yesterday';
+ return verb+' '+days+' days ago';
+}
+function stamp(r){
+ return (r.verified&&r.lastVerified?relativeStamp(r.lastVerified,'Verified'):'')||relativeStamp(r.lastUpdated,'Updated');
+}
+async function directoryState(){
+ const rows=new Map();let cursor='';
+ try{
+  do{
+   const res=await fetch('/api/directory-state?'+new URLSearchParams({after:cursor}),{cache:'no-store',signal:AbortSignal.timeout(4000)});
+   if(!res.ok)break;
+   const data=await res.json();
+   if(data.submissionsEnabled===true)submissionsEnabled=true;
+   for(const row of data.rows||[])rows.set(row.business_id,row);
+   cursor=data.next||'';
+  }while(cursor);
+ }catch{}
+ return rows;
+}
+import {publicMap,kind,palette} from './public-map.js';
 import {card,panel} from './business-media.js';
 const $=s=>document.querySelector(s), body=document.body, input=$('[name=q]');
 const base='/business-index/', assets=base+'assets/', list=$('#matched-businesses'), scroll=$('#scroll'),
@@ -49,7 +88,7 @@ async function addressBook(){
  addresses??=load('mapped-addresses').catch(()=>{addresses=null;return []});
  return addresses;
 }
-const matches=r=>!category||(industry.value?r.type===category:norm(r.type).includes(categories.find(c=>c[0]===category)[1]));
+const matches=r=>(!category||(industry.value?r.type===category:norm(r.type).includes(categories.find(c=>c[0]===category)[1])))&&(!localFilters.size||[...localFilters].every(key=>r.local?.[key]));
 const within=r=>!box||(r.pt&&r.pt[1]>=box[0]&&r.pt[1]<=box[2]&&r.pt[0]>=box[1]&&r.pt[0]<=box[3]);
 const radius=()=>Number($('#radius').value);
 // Narrow the public point set by latitude before checking bounds or great-circle distance.
@@ -75,7 +114,7 @@ function run(){
   r.score=score(r,q,terms);
   if(r.score)filtered.push(r);
  }
- filtered.sort((a,b)=>(origin?a.distance-b.distance:0)||b.score-a.score||a.order-b.order);
+ filtered.sort((a,b)=>Number(b.featured)-Number(a.featured)||(origin?a.distance-b.distance:0)||b.score-a.score||a.order-b.order);
  shown=0;list.replaceChildren();scroll.scrollTop=0;
  const mapped=filtered.reduce((n,r)=>n+Number(!!r.pt),0);
  $('#search-status').textContent=fmt(filtered.length)+' Marion County businesses · '+fmt(mapped)+' mapped';
@@ -97,13 +136,23 @@ function draw(){
   list.querySelector('[data-temporary][data-id="'+r.id+'"]')?.remove();
   const li=document.createElement('li');li.className='wt-card';li.dataset.id=r.id;
   const link=document.createElement('a');link.href=base+'profiles/'+r.id;
-  link.innerHTML='<span class="badge" style="--badge:'+palette[r.icon]+'">'+icon(r.icon)+'</span><span><strong>'+escape(r.name)+'</strong>'+
+  link.innerHTML='<span class="badge" style="--badge:'+palette[r.icon]+'">'+icon(r.icon)+'</span><span><strong>'+escape(r.name)+'</strong>'+badges(r)+
    '<span class="type">'+escape(r.type)+'</span><span class="wt-card-location">'+escape(r.city)+', FL · Marion County</span>'+
    (r.pt?'':'<small>Address only</small>')+'</span>'+(r.distance!=null?'<b>'+r.distance.toFixed(1)+' mi</b>':icon('ChevronRight'));
   link.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();openDetail(r)}};
   li.onmouseenter=link.onfocus=()=>map?.highlight(r);
   li.onmouseleave=link.onblur=()=>map?.highlight(selected);
-  card(link,r.id,r.name);li.append(link);list.append(li);shown++;
+  card(link,r.id,r.name);
+  li.append(link);
+  if(submissionsEnabled){
+   const action=document.createElement('button');
+   action.type='button';action.className='listing-action';
+   if(r.verified||r.featured){action.textContent='Contact business';action.onclick=()=>openDetail(r,false,'contact')}
+   else if(r.claim_status==='pending'){action.textContent='Claim pending';action.disabled=true}
+   else{action.textContent='Claim this business';action.onclick=()=>openDetail(r,false,'claim')}
+   li.append(action);
+  }
+  list.append(li);shown++;
  }
  $('#more-matches').hidden=shown>=filtered.length;
 }
@@ -141,7 +190,128 @@ function closeDetail(){
  map?.highlight(null);
  if(history.state?.business)history.replaceState(null,'',location.href);
 }
-function openDetail(r,fromPin=false){
+function renderAction(r,requested){
+ const facts=$('#facts');
+ facts.querySelector('.business-panel')?.remove();
+ const panel=document.createElement('div');panel.className='business-panel';
+ const note=document.createElement('p');note.className='business-note';
+ const canContact=submissionsEnabled&&(r.verified||r.featured);
+ const canEdit=submissionsEnabled&&r.verified;
+ const canClaim=submissionsEnabled&&!r.verified&&r.claim_status!=='pending';
+ if(!submissionsEnabled)note.textContent=r.verified?'Verified business.':r.featured?'Featured listing.':'Business details.';
+ else if(r.verified)note.textContent='Verified business. Contact the owner, or edit your listing with the owner token shared after approval.';
+ else if(r.claim_status==='pending')note.textContent='Claim received. This listing is pending review.';
+ else if(r.featured)note.textContent='Featured listing.';
+ else note.textContent='Not yet claimed. Confirm the business details to request a claim.';
+ panel.append(note);
+ const actions=document.createElement('div');actions.className='business-actions';
+ function button(label,kind){
+  const b=document.createElement('button');b.type='button';b.className='business-button';b.textContent=label;
+  b.onclick=()=>renderAction(r,kind);actions.append(b);return b;
+ }
+ if(canContact)button('Contact business','contact');
+ if(canEdit)button('Edit business','edit');
+ if(canClaim)button('Claim this business','claim');
+ if(!actions.childElementCount&&submissionsEnabled)actions.append(Object.assign(document.createElement('p'),{textContent:'No action is available for this listing.'}));
+ panel.append(actions);
+ if(requested==='claim'&&canClaim)claimForm(panel,r);
+ else if(requested==='contact'&&canContact)contactForm(panel,r);
+ else if(requested==='edit'&&canEdit){if(ownerToken(r.id))editForm(panel,r);else ownerTokenForm(panel,r)}
+ facts.append(panel);
+}
+function message(panel,text,ok=true){
+ const p=document.createElement('p');p.className='business-'+(ok?'success':'message error');p.textContent=text;panel.append(p);return p;
+}
+async function postForm(form,path,body){
+ const button=form.querySelector('button[type=submit]');button.disabled=true;
+ try{
+  const res=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  const data=await res.json();
+  if(!res.ok)throw Error(data.error||'Unable to submit');
+  return data;
+ }catch(err){
+  message(form.closest('.business-panel'),err.message,false);
+  return null;
+ }finally{button.disabled=false}
+}
+function claimForm(panel,r){
+ const form=document.createElement('form');form.className='business-form';form.dataset.form='claim';
+ form.innerHTML='<label>Your name <input name="name" required maxlength="120" autocomplete="name"></label>'+
+  '<label>Email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>'+
+  '<label>Phone <input name="phone" type="tel" maxlength="40" autocomplete="tel"></label>'+
+  '<label>Proof (optional) <textarea name="proof" rows="3" maxlength="2000" placeholder="License, permit or website evidence"></textarea></label>'+
+  '<button class="cta" type="submit">Submit claim</button>';
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const data=Object.fromEntries(new FormData(form));data.id=r.id;
+  const result=await postForm(form,'/api/directory-claim',data);
+  if(!result)return;
+  r.claim_status='pending';
+  const header=$('#detail .listing-badges');
+  if(header)header.innerHTML=badges(r)+'<span class="badge pending-badge">Pending claim</span>';
+  const cardAction=list.querySelector('[data-id="'+r.id+'"] .listing-action');
+  if(cardAction){cardAction.textContent='Claim pending';cardAction.disabled=true;cardAction.onclick=null}
+  panel.innerHTML='';
+  const p=document.createElement('p');p.className='business-success';p.textContent='Claim submitted for admin review. If it is approved, the directory administrator will share an owner token with you.';panel.append(p);
+ });
+ panel.append(form);
+}
+function contactForm(panel,r){
+ const form=document.createElement('form');form.className='business-form';form.dataset.form='contact';
+ form.innerHTML='<label>Name <input name="name" required maxlength="120" autocomplete="name"></label>'+
+  '<label>Email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>'+
+  '<label>Phone (optional) <input name="phone" type="tel" maxlength="40" autocomplete="tel"></label>'+
+  '<label>Message <textarea name="message" required rows="4" maxlength="2000"></textarea></label>'+
+  '<button class="cta" type="submit">Send message</button>';
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const data=Object.fromEntries(new FormData(form));data.id=r.id;
+  const result=await postForm(form,'/api/directory-lead',data);
+  if(result)message(panel,result.sent?'Message sent to the business.':'Lead saved.');
+ });
+ panel.append(form);
+}
+function ownerTokenForm(panel,r){
+ const form=document.createElement('form');form.className='business-form';form.dataset.form='owner-token';
+ form.innerHTML='<label>Owner token <input name="token" required maxlength="200" autocomplete="off"></label>'+
+  '<button class="cta" type="submit">Continue</button>';
+ const hint=document.createElement('p');hint.className='business-note';
+ hint.textContent='Enter the owner token the directory administrator shared with you after your claim was approved.';
+ form.addEventListener('submit',e=>{
+  e.preventDefault();
+  const value=String(new FormData(form).get('token')||'').trim();
+  if(!value)return;
+  try{sessionStorage.setItem('bi_owner_'+r.id,value)}catch{}
+  renderAction(r,'edit');
+ });
+ panel.append(hint,form);
+}
+function editForm(panel,r){
+ const form=document.createElement('form');form.className='business-form';form.dataset.form='edit';
+ form.innerHTML='<label>Phone <input name="phone" maxlength="120"></label>'+
+  '<label>Website <input name="website" type="url" maxlength="240"></label>'+
+  '<label>Hours <input name="hours" maxlength="200"></label>'+
+  '<label>Short description <textarea name="short_description" rows="3" maxlength="1000"></textarea></label>'+
+  '<label>Services <textarea name="services" rows="3" maxlength="2000"></textarea></label>'+
+  '<button class="cta" type="submit">Save changes</button>';
+ form.elements.phone.value=r.phone||'';
+ form.elements.website.value=r.website||'';
+ form.elements.hours.value=r.hours||'';
+ form.elements.short_description.value=r.shortDescription||'';
+ form.elements.services.value=r.services||'';
+ form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const data=Object.fromEntries(new FormData(form));data.id=r.id;data.token=ownerToken(r.id);
+  const result=await postForm(form,'/api/directory-owner',data);
+  if(!result)return;
+  Object.assign(r,{phone:data.phone,website:data.website,hours:data.hours,short_description:data.short_description,services:data.services,lastUpdated:result.last_updated});
+  const stampEl=$('#detail .listing-stamp');
+  if(stampEl)stampEl.textContent=stamp(r);
+  message(panel,'Saved. Updated just now.');
+ });
+ panel.append(form);
+}
+function openDetail(r,fromPin=false,requested=null){
  if(!r)return;
  if(!selected)history.pushState({business:r.id},'',location.href);
  selected=r;clearSuggestions();
@@ -149,7 +319,7 @@ function openDetail(r,fromPin=false){
  list.querySelector('[data-temporary]')?.remove();
  list.querySelector('[aria-current]')?.removeAttribute('aria-current');
  if(!list.querySelector('[data-id="'+r.id+'"]')){
-  const n=filtered.indexOf(r);if(n>=0){const first=document.createElement('li');first.dataset.id=r.id;first.className='wt-card';first.innerHTML='<a href="'+base+'profiles/'+r.id+'">'+escape(r.name)+'</a>';first.onclick=e=>{e.preventDefault();openDetail(r)};first.dataset.temporary='true';list.prepend(first)}
+  const n=filtered.indexOf(r);if(n>=0){const first=document.createElement('li');first.dataset.id=r.id;first.className='wt-card';first.innerHTML='<a href="'+base+'profiles/'+r.id+'">'+escape(r.name)+badges(r)+'</a>';first.onclick=e=>{e.preventDefault();openDetail(r)};first.dataset.temporary='true';list.prepend(first)}
  }
  const li=list.querySelector('[data-id="'+r.id+'"]');
  li?.setAttribute('aria-current','true');
@@ -158,7 +328,9 @@ function openDetail(r,fromPin=false){
  $('#results').hidden=true;detail.hidden=false;detail.scrollTop=0;
  const path=base+'profiles/'+r.id,canonical='https://directory.ocalaassetsecurity.com'+path;
  detail.innerHTML='<button id="back">'+icon('ArrowLeft')+'Results</button><h2>'+escape(r.name)+'</h2><p>'+escape(r.type)+
-  (r.distance!=null?' · '+r.distance.toFixed(1)+' mi':'')+'</p><div id="facts">Loading profile…</div><a class="profile-link" href="'+path+'">View full profile '+icon('ArrowUpRight')+'</a>';
+  (r.distance!=null?' · '+r.distance.toFixed(1)+' mi':'')+'</p><div class="listing-badges">'+badges(r)+
+  (r.claim_status==='pending'?'<span class="badge pending-badge">Pending claim</span>':'')+'</div>'+
+  (stamp(r)?'<p class="listing-stamp">'+escape(stamp(r))+'</p>':'')+'<div id="facts">Loading profile…</div><a class="profile-link" href="'+path+'">View full profile '+icon('ArrowUpRight')+'</a>';
  $('#back').onclick=()=>history.back();
  if(!r.pt)$('#facts').before('No mapped location available.');
  fetch(path).then(res=>{if(!res.ok)throw Error();return res.text()}).then(html=>{
@@ -188,7 +360,8 @@ function openDetail(r,fromPin=false){
    if(line){const p=document.createElement('p');p.textContent=line;extra.append(p)}
   }
   facts.append(extra);panel(facts,r.id,r.name,doc);
- }).catch(()=>{if(selected===r)$('#facts').textContent='Open the full profile for details.'});
+  renderAction(r,requested);
+ }).catch(()=>{if(selected===r){$('#facts').textContent='Open the full profile for details.';renderAction(r,requested)}});
 }
 function stopWatching(){
  if(watch!==null){navigator.geolocation.clearWatch(watch);watch=null}
@@ -252,10 +425,16 @@ function bind(){
   rec.onerror=()=>hints.textContent='Voice unavailable. Type your search instead.';
   rec.onend=()=>voice.setAttribute('aria-pressed','false');rec.start();
  };
- for(const [label,,symbol] of categories){
-  const b=document.createElement('button');b.dataset.cat=label;b.innerHTML=icon(symbol)+label;b.setAttribute('aria-pressed','false');
-  b.onclick=()=>changeCategory(category===label?'':label);$('.wt-chips').append(b);
- }
+for(const [label,,symbol] of categories){
+   const b=document.createElement('button');b.dataset.cat=label;b.innerHTML=icon(symbol)+label;b.setAttribute('aria-pressed','false');
+   b.onclick=()=>changeCategory(category===label?'':label);$('.wt-chips').append(b);
+  }
+  document.querySelectorAll('[data-local]').forEach(b=>b.onclick=()=>{
+   const key=b.dataset.local;
+   if(localFilters.has(key))localFilters.delete(key);else localFilters.add(key);
+   b.setAttribute('aria-pressed',String(localFilters.has(key)));
+   run();
+  });
  for(const name of [...new Set(rows.map(r=>r.type))].sort())industry.add(new Option(name,name));
  industry.onchange=()=>changeCategory(industry.value,true);
  $('#more-matches').onclick=draw;
@@ -323,12 +502,19 @@ function bind(){
  },{passive:true});
 }
 async function init(){
- const [data,points,icons]=await Promise.all(['search-fl','marion-coordinates','icons'].map(load));
- symbols=icons;coords=points;
- document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
- rows=data.filter(r=>r[3]==='Marion County').map(([name,id,city,county,type],order)=>{
-  const n=norm(name);return {name,id,city,type,order,n,words:n.split(' '),hay:norm([name,city,county,type].join(' ')),pt:coords[id],icon:kind(type)};
- });
+const [data,points,icons,featured,state]=await Promise.all([...['search-fl','marion-coordinates','icons'].map(load),activeFeatured(),directoryState()]);
+  symbols=icons;coords=points;
+  document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
+  const states=state;
+  rows=data.filter(r=>r[3]==='Marion County').map(([name,id,city,county,type],order)=>{
+   const n=norm(name),s=states.get(id)||{};
+   return {name,id,featured:Number(s.is_featured)===1||featured.has(id),verified:s.claim_status==='approved',
+    claim_status:s.claim_status||'unclaimed',
+    local:{locallyOwned:!!s.is_locally_owned,veteranOwned:!!s.is_veteran_owned,equine:!!s.is_equine,familyOwned:!!s.is_family_owned},
+    phone:s.phone||'',website:s.website||'',hours:s.hours||'',shortDescription:s.short_description||'',services:s.services||'',
+    lastVerified:s.last_verified||null,lastUpdated:s.last_updated||null,
+    city,type,order,n,words:n.split(' '),hay:norm([name,city,county,type].join(' ')),pt:coords[id],icon:kind(type)};
+  });
  latitudeIndex=rows.filter(r=>r.pt).sort((a,b)=>a.pt[0]-b.pt[0]);
  ids=new Map(rows.map(r=>[r.id,r]));cityNames=new Set(rows.map(r=>norm(r.city)));
  const small=matchMedia('(max-width:365px)');

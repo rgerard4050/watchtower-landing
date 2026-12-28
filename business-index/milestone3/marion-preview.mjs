@@ -26,6 +26,10 @@ const symbols=Object.fromEntries('Moon Sun Locate Navigation Plus Minus ScanSear
 }));
 put('assets/icons.json',JSON.stringify(symbols));
 for(const name of ['discovery.css','public-map.js'])put('assets/'+name,ui('search-ui/'+name));
+write('_worker.js',ui('search-ui/listings-worker.mjs'));
+write('_routes.json',JSON.stringify({version:1,include:['/api/directory-admin','/api/directory-featured','/api/directory-state','/api/directory-claim','/api/directory-owner','/api/directory-lead'],exclude:[]}));
+write('admin/listings.html',ui('search-ui/admin.html'));
+for(const file of ['listing-admin.js','featured.js'])put('assets/'+file,ui('search-ui/'+file));
 const rows=JSON.parse(read('assets/search-fl.json')).filter(r=>r[3]==='Marion County');
 const ids=new Set(rows.map(r=>r[1]));
 assert.equal(rows.length,8340);
@@ -85,7 +89,9 @@ for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...i
     const pager=pages===1?'':'<nav aria-label="Pages">'+(i?link(route(i-1),'Previous'):'')+
       ' Page '+(i+1)+' of '+pages+' '+(i+1<pages?link(route(i+1),'Next'):'')+'</nav>';
     browse(route(i),g.name+(i?' · Page '+(i+1):''),g.members.length,
-      '<ul class="directory-links listings">'+list+'</ul>'+pager);
+      '<ul class="directory-links listings" data-start="'+(i*size)+'" data-field="'+
+       (g.path===county?'':cities.includes(g)?'2':'4')+'" data-value="'+escape(g.name)+'">'+list+'</ul>'+pager+
+       '<script type="module" src="/business-index/assets/featured.js"></script>');
   }
 }
 for(const file of ['404.html','_headers','_redirects'])write(file,readFileSync(join(source,file)));
@@ -100,7 +106,11 @@ const coords=JSON.parse(read('assets/marion-coordinates.json'));
 put('assets/marion-coordinates.json',JSON.stringify(validate(rows,coords)));
 put('llms.txt',read('llms.txt').replace('Watchtower','Sentinel').replace('Free U.S.','Marion County, Florida').replaceAll('https://www.ocalaassetsecurity.com/business-index',origin+base));
 function branded(html){
+  // The static directory has no legacy record, coverage or intake handlers.
   return html.replaceAll(' | Watchtower',' | Sentinel')
+    .replace(/ ·\s*<a href="\/api\/v1\/businesses\/[0-9a-f-]+">Machine-readable record<\/a>/gi,'')
+    .replaceAll('<li><a href="/api/v1/coverage">Coverage and freshness</a></li>','')
+    .replace(/<details><summary>(?:Claim this listing|Suggest a correction)<\/summary><form method="post" action="\/business-index\/intake">[\s\S]*?<\/form><\/details>/g,'')
     .replaceAll('>WATCHTOWER BUSINESS INDEX</a>','><img width="44" height="44" src="/business-index/assets/sentinel-logo.png" alt="" style="vertical-align:middle"> Sentinel Business Index</a>');
 }
 for(const name of ['sources','developers'])page(name,branded(read(name+'.html')));
@@ -124,7 +134,7 @@ for(const [,id,city,,industry] of rows){
 put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>id)));
 const xml='<?xml version="1.0" encoding="UTF-8"?>\n';
 const ns=' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
-put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(paths,p=>'<url><loc>'+origin+base+(p?'/'+p:'')+'</loc></url>').join('\n')+'</urlset>');
+put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(paths,p=>'<url><loc>'+origin+base+(p?'/'+p:'/')+'</loc></url>').join('\n')+'</urlset>');
 put('sitemap.xml',xml+'<sitemapindex'+ns+'><sitemap><loc>'+origin+base+'/sitemaps/marion.xml</loc></sitemap></sitemapindex>');
 console.log({profiles:ids.size,cities:cities.length,industries:industries.length,pages:paths.size});
 

@@ -4,7 +4,7 @@
 
 The production baseline is Cloudflare Pages project `watchtower-business-index`, deployment `c777a770`, commit `833ab7660792833a5bad276c26f4b6c57b5f44b3`. It was a manual upload marked dirty. Git alone cannot reconstruct the data export. The earlier visual review used `e95a31b7` at commit `7db72aa`. The accepted layout and guardian image are retained.
 
-The build reads the complete local release from `%TEMP%\sentinel-ui-833ab76`, including the original 10,740 profiles and search shards. Retain that input separately from the generated output. The existing export command now requires a fresh destination and never edits its input. No database connection or ingestion task runs.
+The build reads a complete release tree whose `business-index/` folder contains `assets/search-fl.json`, `assets/marion-coordinates.json`, the profile pages, `sources.html`, `developers.html`, `llms.txt`, and the root `404.html`, `_headers` and `_redirects`. The Marion release output `%TEMP%\sentinel-output-marion-20261226-101104` meets this requirement and is the input used for current builds. The older `%TEMP%\sentinel-ui-833ab76` directory does not contain `business-index/assets/search-fl.json` or `marion-coordinates.json`, so the build cannot use it. Retain the release input separately from the generated output. The existing export command now requires a fresh destination and never edits its input. No database connection or ingestion task runs.
 
 ## Boundary
 
@@ -19,14 +19,18 @@ The build reads the complete local release from `%TEMP%\sentinel-ui-833ab76`, in
 Run from business-index with Node 22+, Playwright and Chromium. Set NODE_PATH to the existing Playwright installation if needed. Choose a new output path each time.
 
 ```powershell
-$release = Join-Path $env:TEMP 'sentinel-ui-833ab76'
+$release = Join-Path $env:TEMP 'sentinel-output-marion-20261226-101104'
 $output = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 npm ci --prefix milestone3/search-ui --ignore-scripts --no-audit --no-fund
 node milestone3/marion-preview.mjs $release $output
 node milestone3/verify-marion-export.mjs $output $release
 node milestone3/search-ui/check.cjs $previewUrl county ui-review
 node milestone3/search-ui/boundary.cjs $previewUrl
+node milestone3/search-ui/map.cjs $previewUrl ui-review/map-preview
+node milestone3/search-ui/listings.test.mjs $output
 ```
+
+`listings.test.mjs` exercises `listings-worker.mjs` (claims, approval, owner tokens, leads, featured listings and the submissions gate) against the fresh export. It uses a temporary file-backed SQLite database that is deleted when the run finishes. See `REVIEW.md` for the Worker routes, configuration and the owner-token flow.
 
 The export check compares membership against the original release, consumes every listing exactly once per grouping, follows all directory links and compares canonical paths to the sitemap. The browser checks cover search results and suggestions, real city and category navigation, retired URLs, split layouts and native zoom.
 

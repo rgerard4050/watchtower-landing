@@ -1,3 +1,5 @@
+> **Historical:** This document describes an earlier launch or sprint state and is kept as a record. For the current Marion County directory build, see `business-index/milestone3/search-ui/README.md`; for claims, owner tokens and the admin review flow, see `business-index/milestone3/search-ui/REVIEW.md`.
+
 # Watchtower: Current Sprint
 
 ## Resident front-door checkpoint

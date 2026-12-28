@@ -1,10 +1,10 @@
 ﻿<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow">
-<title>Ocala & Marion County Business Directory | Sentinel</title><meta name="description" content="Search {{total}} Marion County business listings with profiles, maps source references and public contact details.">
-<link rel="canonical" href="https://directory.ocalaassetsecurity.com/business-index"><meta property="og:type" content="website">
-<meta property="og:title" content="Ocala & Marion County Business Directory | Sentinel"><meta property="og:description" content="Search {{total}} Marion County business listings with profiles, maps source references and public contact details.">
-<meta property="og:url" content="https://directory.ocalaassetsecurity.com/business-index"><meta name="twitter:card" content="summary">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Ocala & Marion County Business Directory | Sentinel","url":"https://directory.ocalaassetsecurity.com/business-index"}</script>
+<title>Ocala & Marion County Business Directory | Sentinel</title><meta name="description" content="Search {{total}} Marion County business listings with profiles, maps, source references and public contact details.">
+<link rel="canonical" href="https://directory.ocalaassetsecurity.com/business-index/"><meta property="og:type" content="website">
+<meta property="og:title" content="Ocala & Marion County Business Directory | Sentinel"><meta property="og:description" content="Search {{total}} Marion County business listings with profiles, maps, source references and public contact details.">
+<meta property="og:url" content="https://directory.ocalaassetsecurity.com/business-index/"><meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"Ocala & Marion County Business Directory | Sentinel","url":"https://directory.ocalaassetsecurity.com/business-index/"}</script>
 <link rel="stylesheet" href="/business-index/assets/maplibre-gl.css">
 <link rel="stylesheet" href="/business-index/assets/modern-search.css">
 <link rel="stylesheet" href="/business-index/assets/discovery.css">
@@ -12,7 +12,7 @@
 <script defer src="/business-index/assets/maplibre-gl.js"></script>
 <script type="module" src="/business-index/assets/modern-search.js"></script></head>
 <body class="discovery" data-sheet="partial">
-<header><a class="brand" href="/business-index"><img width="60" height="60" src="/business-index/assets/sentinel-logo.png" alt=""><span>Sentinel<small>Business Index</small></span></a><nav aria-label="Primary"><a href="/business-index">Directory</a><a href="/business-index/locations">Locations</a><a href="/business-index/industries">Industries</a></nav></header>
+<header><a class="brand" href="/business-index/"><img width="60" height="60" src="/business-index/assets/sentinel-logo.png" alt=""><span>Sentinel<small>Business Index</small></span></a><nav aria-label="Primary"><a href="/business-index/">Directory</a><a href="/business-index/locations">Locations</a><a href="/business-index/industries">Industries</a></nav></header>
 <main>
 <section class="workspace" aria-label="Business discovery">
 <div class="map-stage">
@@ -51,6 +51,12 @@
 <button id="collapse" aria-expanded="true" aria-label="Collapse search panel" data-icon="ChevronLeft"></button>
 <section id="sheet" aria-label="Results and details">
 <button id="handle" aria-label="Change results panel height"><span></span></button>
+<div class="wt-localfilters" role="group" aria-label="Local ownership filters">
+<button type="button" data-local="locallyOwned" aria-pressed="false">Locally Owned</button>
+<button type="button" data-local="veteranOwned" aria-pressed="false">Veteran-Owned</button>
+<button type="button" data-local="equine" aria-pressed="false">Equine</button>
+<button type="button" data-local="familyOwned" aria-pressed="false">Family-Owned</button>
+</div>
 <div id="results">
 <div class="summary"><h1>Marion County<span>, FL</span></h1><p id="search-status" role="status">Loading businesses…</p></div>
 <div id="scroll"><ul id="matched-businesses"></ul><button id="more-matches" hidden>More results</button>

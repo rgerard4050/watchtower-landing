@@ -42,6 +42,14 @@ export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup}){
   map.addLayer({id:'numbers',type:'symbol',source,filter:clusters,layout:{
    'text-field':['to-string',['get','point_count_abbreviated']],'text-font':['Noto Sans Bold'],
    'text-size':13,'text-allow-overlap':true},paint:{'text-color':'#ffffff'}});
+  map.addLayer({id:'featured-halo',source,type:'circle',
+   filter:['all',['!',clusters],['==',['get','featured'],true]],
+   paint:{'circle-radius':20,'circle-translate':[0,-20],'circle-color':'#f9d392',
+    'circle-stroke-color':'#865514','circle-stroke-width':2}});
+  map.addLayer({id:'verified-halo',source,type:'circle',
+   filter:['all',['!',clusters],['==',['get','verified'],true]],
+   paint:{'circle-radius':24,'circle-translate':[0,-22],'circle-color':'#176b54',
+    'circle-stroke-color':'#ffffff','circle-stroke-width':3}});
   map.addLayer({id:'places',source,type:'symbol',filter:['!',clusters],layout:{
    'icon-image':['get','icon'],'icon-anchor':'bottom','icon-allow-overlap':true,'icon-size':.89}});
   ready=true;
@@ -76,7 +84,7 @@ export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup}){
  const ro=new ResizeObserver(()=>map.resize());ro.observe(map.getContainer());
  return {
   update(rows){
-   data={type:'FeatureCollection',features:rows.filter(r=>r.pt).map(r=>({type:'Feature',properties:{id:r.id,icon:r.icon},
+   data={type:'FeatureCollection',features:rows.filter(r=>r.pt).map(r=>({type:'Feature',properties:{id:r.id,icon:r.icon,featured:!!r.featured,verified:!!r.verified},
     geometry:{type:'Point',coordinates:[r.pt[1],r.pt[0]]}}))};
    if(ready)map.getSource(source).setData(data);
   },

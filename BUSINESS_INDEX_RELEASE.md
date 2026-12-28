@@ -1,3 +1,5 @@
+> **Historical:** This document describes an earlier launch or sprint state and is kept as a record. For the current Marion County directory build, see `business-index/milestone3/search-ui/README.md`; for claims, owner tokens and the admin review flow, see `business-index/milestone3/search-ui/REVIEW.md`.
+
 # Watchtower Business Index release checkpoint
 
 The existing 3,265-profile candidate now has a [Cloudflare hosting adapter and launch handoff](business-index/milestone3/cloudflare/README.md).

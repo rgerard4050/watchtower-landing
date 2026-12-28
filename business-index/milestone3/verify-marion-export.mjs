@@ -23,7 +23,7 @@ assert(!files.has('assets/search-ga.json'));
 const base='https://directory.ocalaassetsecurity.com/business-index';
 const locations=xml=>[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
 assert.deepEqual(locations(read('sitemap.xml')),[base+'/sitemaps/marion.xml']);
-assert.deepEqual(locations(read('sitemaps/marion.xml')).sort(),[...pages].map(p=>base+(p?'/'+p:'')).sort());
+assert.deepEqual(locations(read('sitemaps/marion.xml')).sort(),[...pages].map(p=>base+(p?'/'+p:'/')).sort());
 const groups=new Map([['locations/fl/12083',new Set(ids.keys())]]);
 for(const r of expected)for(const [field,folder] of [[2,'locations/fl/12083/'],[4,'industries/']]){
   const path=folder+r[field].toLowerCase().split(' ').join('-');
@@ -34,7 +34,7 @@ const counts=new Map([...groups].map(([p,m])=>[p,m.size]));
 const linked=new Map();
 for(const p of pages){
   const h=read((p||'index')+'.html');
-  assert(h.includes('rel="canonical" href="'+base+(p?'/'+p:'')+'"'),p);
+  assert(h.includes('rel="canonical" href="'+base+(p?'/'+p:'/')+'"'),p);
   const links=[...h.matchAll(/(?:href|src)="\/business-index(?:\/([^"?#]*))?(?:[?#][^"]*)?"/g)].map(m=>m[1]||'');
   for(const l of links)assert(files.has(l)||pages.has(l),p+' -> '+l);
   linked.set(p,links);

@@ -1,4 +1,6 @@
-﻿# Marion County evidence operations
+﻿> **Historical:** This document describes an earlier launch or sprint state and is kept as a record. For the current Marion County directory build, see `business-index/milestone3/search-ui/README.md`; for claims, owner tokens and the admin review flow, see `business-index/milestone3/search-ui/REVIEW.md`.
+
+# Marion County evidence operations
 
 This is the private maintenance component of the existing Business Index. The public site remains a static build from milestone3/marion-preview.mjs. The canonical starting point is 0530190. Only business-index is in scope. Do not expose this directory through a static file server or commit private/.
 

@@ -4,7 +4,7 @@ node_modules/
 .env*
 !.env.example
 .agents/
-tatus --short
+.kilo/
 
 # Sentinel local-only credentials, fixtures and test artifacts
 **/private/

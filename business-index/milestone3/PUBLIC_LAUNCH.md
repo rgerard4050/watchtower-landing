@@ -1,3 +1,5 @@
+> **Historical:** This document describes an earlier launch or sprint state and is kept as a record. For the current Marion County directory build, see `business-index/milestone3/search-ui/README.md`; for claims, owner tokens and the admin review flow, see `business-index/milestone3/search-ui/REVIEW.md`.
+
 # Watchtower Business Index public launch
 
 December 11, 2026. Candidate target `https://www.ocalaassetsecurity.com/business-index` on the existing Vercel `watchtower-landing` project. The verified apex redirects to `www`. The existing production deployment `dpl_7cGozT86V7SSBGBoLFwN2ayvm9DA` used `main` commit `12e7a2f42818b6b0c82ab6eaa99758cb9ec3dc4a` when inspected. The production overlay is prepared against that exact baseline. Recheck the production alias immediately before any approved deployment.

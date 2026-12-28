@@ -1,3 +1,5 @@
+> **Historical:** This document describes an earlier launch or sprint state and is kept as a record. For the current Marion County directory build, see `business-index/milestone3/search-ui/README.md`; for claims, owner tokens and the admin review flow, see `business-index/milestone3/search-ui/REVIEW.md`.
+
 # Business Index on Cloudflare
 
 This is the hosting adapter for the existing 3,265-profile first release. It uses the Wrangler toolchain and runtime settings in `D:\Watchtower-Cloudflare-compat-20261208`. The protected Pricing staging Worker has its own adapter and bindings.

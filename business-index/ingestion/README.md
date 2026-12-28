@@ -1,3 +1,5 @@
+> **Historical:** This document describes an earlier launch or sprint state and is kept as a record. For the current Marion County directory build, see `business-index/milestone3/search-ui/README.md`; for claims, owner tokens and the admin review flow, see `business-index/milestone3/search-ui/REVIEW.md`.
+
 # Watchtower Business Index ingestion foundation
 
 The private Business Index uses an offline ingestion command and an additive PostgreSQL schema. Milestone 3 extends the existing Batch 01 foundation with Batch 02 evidence. The founder renderer and its read-only snapshot query are in `business-index/milestone3/`.

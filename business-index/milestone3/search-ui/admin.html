@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Listing review · Sentinel</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#122539;font:16px/1.5 system-ui}
+header{background:#122539;color:#f9d392;padding:18px 5%;letter-spacing:.12em;font-size:13px;font-weight:700}
+main{max-width:900px;margin:4vh auto;padding:0 20px}h1{letter-spacing:-.04em}h2{margin:0;font-size:19px}
+article,form{background:white;border:1px solid #d7dfdb;padding:20px;border-radius:16px;margin:14px 0;overflow-wrap:anywhere}
+button,input{border-radius:9px;border:1px solid #a2b6b1;padding:10px 14px;font:inherit;max-width:100%;margin:4px}
+button{background:white;color:#124941;font-weight:600;cursor:pointer}
+button[aria-pressed=true],.save{background:#136958;color:white;border-color:#136958}
+.reject{color:#9a3030;border-color:#ddbebe}button:disabled{opacity:.5;cursor:default}
+#status,small{color:#43625d}p{white-space:pre-wrap}label{display:inline-block}
+dialog{border:0;border-radius:16px;padding:22px;width:min(38rem,92vw)}
+dialog::backdrop{background:#0008}dialog h2{margin:0 0 12px}
+dialog label{display:block;margin:10px 0 4px;font-weight:600}dialog input:not([type=checkbox]),dialog textarea{width:100%}
+dialog fieldset{border:1px solid #d7dfdb;border-radius:10px;margin:12px 0;padding:10px 14px}dialog legend{font-weight:700}
+dialog label{display:block;font-weight:400;margin:6px 0}dialog input[type=checkbox]{width:auto;margin:0 6px 0 0;vertical-align:middle}
+.dialog-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.verified{color:#136958;font-weight:700}.featured{color:#8a5a12;font-weight:700}.local{color:#43625d}
+</style>
+<header>SENTINEL &nbsp; / &nbsp; MARION COUNTY</header>
+<main id="main"><h1>Listing review</h1>
+<form id="login"><label>Administrator key <input type="password" autocomplete="off" required></label><button class="save">Sign in</button></form>
+<section hidden id="desk"><nav><button id="claims">Pending claims</button><button id="features">Featured listings</button><button id="leads">Leads</button>
+<button id="refresh">Refresh</button><button id="exit">Sign out</button></nav>
+<input id="filter" type="search" placeholder="Find a business" aria-label="Find a business"></section>
+<p id="status" role="status"></p><div id="rows"></div><button hidden id="more">Show more</button>
+<dialog id="edit-dialog"><form id="edit-form">
+<h2 id="edit-title">Edit listing</h2>
+<input type="hidden" name="id"><input type="hidden" name="revision">
+<label>Phone <input name="phone" maxlength="120"></label>
+<label>Website <input name="website" type="url" maxlength="240"></label>
+<label>Hours <input name="hours" maxlength="200"></label>
+<label>Short description <textarea name="short_description" rows="3" maxlength="1000"></textarea></label>
+<label>Services <textarea name="services" rows="3" maxlength="2000"></textarea></label>
+<fieldset><legend>Local ownership badges</legend>
+<label><input type="checkbox" name="is_locally_owned"> Locally owned</label>
+<label><input type="checkbox" name="is_veteran_owned"> Veteran owned</label>
+<label><input type="checkbox" name="is_equine"> Equine</label>
+<label><input type="checkbox" name="is_family_owned"> Family owned</label>
+</fieldset>
+<div class="dialog-actions"><button type="button" id="edit-cancel">Cancel</button><button class="save" type="submit">Save changes</button></div>
+</form></dialog>
+</main><script type="module" src="/business-index/assets/listing-admin.js"></script></html>

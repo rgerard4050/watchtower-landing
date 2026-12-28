@@ -1,3 +1,5 @@
+> **Historical:** This document describes an earlier launch or sprint state and is kept as a record. For the current Marion County directory build, see `business-index/milestone3/search-ui/README.md`; for claims, owner tokens and the admin review flow, see `business-index/milestone3/search-ui/REVIEW.md`. The build command `node business-index/milestone3/marion-preview.mjs . <output-directory>` and the input path `business-index/ingestion/intelligence/assets/` below do not work: the script reads `<source>/business-index/assets/search-fl.json`. Pass a complete release tree such as `%TEMP%\sentinel-output-marion-20261226-101104` as the source instead of `.`.
+
 # Sentinel Business Index — Release Audit Record
 
 **Date:** 2026-12-26
