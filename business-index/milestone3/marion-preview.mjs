@@ -108,6 +108,12 @@ for(const file of ['assets/directory.css','assets/directory.js','assets/marion-a
   'licenses/apache-2.0.txt','licenses/cc0-1.0.txt','licenses/cdla-permissive-2.0.txt','licenses/foursquare-notice.txt','openapi.json']){
   put(file,read(file));
 }
+// Ocala Heritage & Civic Slate palette for profile, sources and developer pages (directory.css comes from the release).
+put('assets/directory.css',read('assets/directory.css')+'\r\n/* Ocala Heritage & Civic Slate */\r\n'+
+  ':root{--ink:#1e2a24;--muted:#55625b;--paper:#f6f1e7;--card:#fffcf6;--line:#cfc4b0;--accent:#1f4d3a;--accent-dark:#1f4d3a}'+
+  'body{font-family:"Source Sans 3","Segoe UI",system-ui,sans-serif}h1,h2,.brand{font-family:"Source Serif 4",Georgia,"Times New Roman",serif}'+
+  '.hero{background:#1f4d3a}.hero .eyebrow,.hero .lede{color:#e3ede4}.hero .cta{background:#f3e3c3;color:#6b4409}'+
+  '.notice{border-left-color:#8a5a12;background:#f6ead3}input,select{border-color:#857a68}:focus-visible{outline:3px solid #1f4d3a;outline-offset:3px}\r\n');
 put('assets/sentinel-logo.png',ui('sentinel-logo.png'));
 for(const name of ['modern-search.js','modern-search.css'])put('assets/'+name,ui('search-ui/'+name));
 put('assets/search-fl.json',JSON.stringify(rows));

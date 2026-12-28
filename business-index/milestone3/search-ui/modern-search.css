@@ -1,14 +1,27 @@
 ﻿/* Sentinel directory landing page. Shared profile styles stay on detail pages. */
 :root {
-  color-scheme: dark;
-  --paper: #060b10;
-  --ink: #eaf1ed;
-  --muted: #b5c9c7;
-  --gold: #e6bf76;
-  --mint: #77ddc2;
-  --rule: #395057;
-  --card: #101c21;
-  font: 100%/1.5 "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+  /* Ocala Heritage & Civic Slate: warm limestone paper, equestrian forest green, saddle brass. */
+  --paper: #f6f1e7;
+  --ink: #1e2a24;
+  --muted: #55625b;
+  --gold: #1f4d3a;
+  --mint: #1f4d3a;
+  --rule: #857a68;
+  --card: #fffcf6;
+  --accent-soft: #e3ede4;
+  --verified: #0e6b4f;
+  --equine: #8a5a12;
+  --brass: #8a5a12;
+  --featured-bg: #f3e3c3;
+  --featured-ink: #6b4409;
+  --on-accent: #fffcf6;
+  --control: #857a68;
+  --line: #ddd3c1;
+  --hover: #efe8da;
+  --heading: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --body: 'Source Sans 3', 'Segoe UI', system-ui, sans-serif;
+  font: 100%/1.5 var(--body);
   background: var(--paper);
   color: var(--ink);
 }
@@ -124,3 +137,46 @@ footer { margin-top: 2.5rem; padding: 1.5rem 0; border-top: 1px solid var(--rule
 .business-form textarea{min-height:5rem;resize:vertical}
 .business-form .cta{width:100%}
 .listing-stamp,.metadata p{color:var(--muted);font-size:.9rem}
+
+/* ---- Ocala Heritage & Civic Slate theme ---- */
+h1, h2, .brand, .summary h1, #detail h2, #matched-businesses strong, .wt-card h2 { font-family: var(--heading) }
+.brand { letter-spacing: .1em }
+h1 { font-weight: 600 }
+.hero {
+  border-color: var(--line);
+  background: radial-gradient(ellipse at 95% 0%, #e3ede4 0%, transparent 62%), linear-gradient(135deg, #fffcf6, #f1eadc);
+  box-shadow: 0 1px 0 #fff inset, 0 10px 30px #3b2f1a0d;
+}
+.eyebrow { color: var(--brass) }
+h1 span { color: var(--gold) }
+a:hover, nav a:first-child { color: var(--gold) }
+.brand small { color: var(--brass) }
+:focus-visible { outline-color: var(--gold) }
+button, input, select {
+  border-color: var(--control); background: var(--card); color: var(--ink);
+}
+button:hover, select:hover, .wt-suggest .active { background: var(--accent-soft); border-color: var(--gold) }
+button[aria-pressed=true] { color: var(--on-accent); background: var(--gold); border-color: var(--gold) }
+input[type=search] { background: #fff; color: var(--ink); border: 1px solid var(--control) }
+input::placeholder { color: #5d6862 }
+.cta { background: var(--gold); color: var(--on-accent) }
+.cta:hover { background: #173b2c; color: var(--on-accent) }
+.wt-chips { border-top-color: var(--line) }
+.wt-hints { color: var(--gold) }
+.directory-links a, .wt-card, .wt-skeleton, .wt-empty { border-color: var(--line); box-shadow: 0 1px 2px #3b2f1a0a }
+.directory-links span, .wt-card-category, .wt-card small, main > p a { color: var(--gold) }
+.directory-links a:hover, .wt-card:hover { border-color: var(--gold) }
+mark { background: var(--featured-bg); color: var(--featured-ink) }
+footer { border-top-color: var(--line) }
+.wt-card .featured-tag, .listings .featured-tag { background: var(--featured-bg); color: var(--featured-ink); border-color: #b08a45 }
+.wt-card:has(.featured-tag) > a { box-shadow: inset 3px 0 #b08a45 }
+.wt-localfilters button[aria-pressed=true] { background: var(--gold); border-color: var(--gold); color: var(--on-accent) }
+.badge.verified-badge, .verified-badge { background: var(--verified); color: #fff; border: 1px solid var(--verified) }
+.badge.local-badge { background: var(--accent-soft); color: #1b4332; border: 1px solid #9db8a6 }
+.badge.local-badge.equine-badge, .equine-badge { background: #f6ead3; color: #6f470c; border: 1px solid #c9a464 }
+.badge.pending-badge { background: #f6ead3; color: #6b4409; border: 1px solid #c9a464 }
+.wt-card:has(.verified-badge) > a { box-shadow: inset 3px 0 var(--verified) }
+.wt-card .listing-action { border-top: 1px solid var(--line); background: #f3eee3; color: var(--ink) }
+.business-panel { border-color: var(--line); background: #f8f4eb }
+.business-message.ok, .business-success { color: var(--verified) }
+.business-message.error { color: #9b2c1f }

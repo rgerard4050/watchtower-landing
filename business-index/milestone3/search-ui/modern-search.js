@@ -8,7 +8,7 @@ function badges(r){
  let out='';
  if(r.verified)out+='<span class="badge verified-badge">Verified</span>';
  if(r.featured)out+='<span class="badge featured-tag">Featured</span>';
- for(const [key,label] of localLabels)if(r.local?.[key])out+='<span class="badge local-badge">'+label+'</span>';
+ for(const [key,label] of localLabels)if(r.local?.[key])out+='<span class="badge local-badge'+(key==='equine'?' equine-badge':'')+'">'+label+'</span>';
  return out;
 }
 function relativeStamp(iso,verb){
@@ -22,6 +22,60 @@ function relativeStamp(iso,verb){
 }
 function stamp(r){
  return (r.verified&&r.lastVerified?relativeStamp(r.lastVerified,'Verified'):'')||relativeStamp(r.lastUpdated,'Updated');
+}
+// Honest trust strip: public-source attribution plus the real verification state. Never implies verification.
+function trustStrip(r){
+ const verified=!!(r.verified&&r.lastVerified);
+ const status=verified?(relativeStamp(r.lastVerified,'Verified')||'Verified'):r.verified?'Verified':'Not yet verified';
+ return '<span class="trust-strip"><span class="trust-source">Source: Overture Maps public listing</span><span aria-hidden="true">·</span>'+
+  '<span class="trust-status '+(r.verified?'is-verified':'is-unverified')+'">'+escape(status)+'</span></span>';
+}
+// Card contact details come from the public profile page (same source as the detail panel) or owner-confirmed state.
+const contactCache=new Map();
+function safePhone(value){
+ const v=String(value||'').trim().replace(/^tel:/i,'');
+ return /^\+?[0-9().\-\s]{7,20}$/.test(v)?'tel:'+v.replace(/[^0-9+]/g,''):'';
+}
+function safeWebsite(value){
+ try{const u=new URL(String(value||'').trim());return u.protocol==='https:'||u.protocol==='http:'?u.href:''}catch{return ''}
+}
+function profileContacts(id){
+ if(!contactCache.has(id))contactCache.set(id,fetch(base+'profiles/'+id).then(res=>{if(!res.ok)throw Error();return res.text()}).then(html=>{
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  return {phone:doc.querySelector('a[href^="tel:"]')?.getAttribute('href')||'',
+   website:[...doc.querySelectorAll('.profile-actions a')].find(a=>/website/i.test(a.textContent))?.getAttribute('href')||'',
+   address:doc.querySelector('dl.facts dd')?.textContent.trim()||''};
+ }).catch(()=>{contactCache.delete(id);return null}));
+ return contactCache.get(id);
+}
+function directionsUrl(r,address){
+ const destination=address||(r.pt?r.pt[0]+','+r.pt[1]:[r.name,r.city,'FL','Marion County'].join(', '));
+ return 'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(destination);
+}
+function cardActions(li,r){
+ const row=document.createElement('div');row.className='card-actions';
+ // Buttons (not anchors) keep the card's single profile link contract; each opens a safe tel:, http(s) or Maps URL.
+ const add=(label,symbol,go,href)=>{
+  const b=document.createElement('button');b.type='button';b.className='card-action';b.dataset.action=label.toLowerCase().split(' ').pop();
+  b.innerHTML=icon(symbol)+label;b.setAttribute('aria-label',label+' '+r.name);
+  if(href)b.dataset.href=href;
+  b.onclick=e=>{e.preventDefault();e.stopPropagation();go()};
+  row.append(b);return b;
+ };
+ const call=phone=>{const tel=safePhone(phone);if(tel&&!row.querySelector('[data-action=call]'))add('Call','Phone',()=>{location.href=tel})};
+ const visit=site=>{const url=safeWebsite(site);if(url&&!row.querySelector('[data-action=website]')){
+  const b=add('Website','Globe',()=>window.open(url,'_blank','noopener,noreferrer'));b.title=url}};
+ const directions=add('Get directions','Navigation',()=>window.open(directionsUrl(r,row.dataset.address),'_blank','noopener,noreferrer'));
+ call(r.phone);visit(r.website);
+ li.append(row);
+ profileContacts(r.id).then(info=>{
+  if(!info||!row.isConnected)return;
+  if(!safePhone(r.phone))call(info.phone);
+  if(!safeWebsite(r.website))visit(info.website);
+  if(info.address){row.dataset.address=info.address;directions.title='Directions to '+info.address}
+  // Keep Directions last.
+  row.append(directions);
+ });
 }
 async function directoryState(){
  const rows=new Map();let cursor='';
@@ -132,11 +186,68 @@ function run(){
  }
  if(!filtered.length)list.innerHTML='<li class="empty"><strong>No matching businesses</strong><p>Try a different name, filter or search area.</p></li>';
  hints.textContent=geoError;
+ renderActiveFilters();syncUrl();
  if(q&&!outside(q)&&!filtered.length&&!origin&&!box&&!geoError){
   const word=rows.find(r=>matches(r)&&r.words.some(w=>edit(w,q)===1));
   if(word)hints.textContent='Did you mean “'+word.name+'”?';
  }
  draw();map?.update(filtered);
+}
+// Active filter summary with removable pills and one-click Clear all.
+const filterHost=document.createElement('div');
+filterHost.className='wt-activefilters';filterHost.hidden=true;
+filterHost.setAttribute('role','group');filterHost.setAttribute('aria-label','Active filters');
+$('.wt-localfilters').after(filterHost);
+function activeFilters(){
+ const items=[];
+ const q=input.value.trim();
+ if(q)items.push({label:'Search: “'+q+'”',clear:()=>{input.value=''}});
+ if(category)items.push({label:'Industry: '+category,clear:()=>{category='';industry.value='';
+  document.querySelectorAll('.wt-chips button').forEach(b=>b.setAttribute('aria-pressed','false'))}});
+ for(const [key,label] of localLabels)if(localFilters.has(key))items.push({label,clear:()=>{localFilters.delete(key);
+  document.querySelector('[data-local="'+key+'"]')?.setAttribute('aria-pressed','false')}});
+ if(origin)items.push({label:'Within '+radius()+' mi',clear:()=>resetLocation()});
+ if(box)items.push({label:'Map area',clear:()=>{box=null}});
+ if(group)items.push({label:'Selected map pins',clear:()=>{group=null}});
+ return items;
+}
+function renderActiveFilters(){
+ const items=activeFilters();
+ filterHost.replaceChildren();
+ filterHost.hidden=!items.length;
+ if(!items.length)return;
+ const label=document.createElement('span');label.className='wt-activefilters-label';label.textContent='Active filters';
+ filterHost.append(label);
+ for(const item of items){
+  const b=document.createElement('button');b.type='button';b.className='wt-filterpill';
+  b.innerHTML=escape(item.label)+'<span class="pill-x" aria-hidden="true">×</span>';
+  b.setAttribute('aria-label','Remove filter: '+item.label);
+  b.onclick=()=>{closeDetail();item.clear();run()};
+  filterHost.append(b);
+ }
+ const clear=document.createElement('button');clear.type='button';clear.className='wt-clearall';clear.textContent='Clear all';
+ clear.onclick=()=>{closeDetail();input.value='';category='';industry.value='';localFilters.clear();box=group=null;
+  document.querySelectorAll('.wt-chips button,[data-local]').forEach(b=>b.setAttribute('aria-pressed','false'));
+  if(origin)resetLocation();else run()};
+ filterHost.append(clear);
+}
+// Shareable filtered views: mirror q, industry, local and radius into the URL without adding history entries,
+// so the back button still closes an open detail panel (which uses pushState/popstate).
+function syncUrl(){
+ const url=new URL(location.href),p=url.searchParams;
+ const q=input.value.trim();
+ if(q)p.set('q',q);else p.delete('q');
+ if(category)p.set('industry',category);else p.delete('industry');
+ if(localFilters.size)p.set('local',[...localFilters].join(','));else p.delete('local');
+ if(origin)p.set('radius',String(radius()));else p.delete('radius');
+ const next=url.pathname+(p.toString()?'?'+p.toString():'')+url.hash;
+ if(next!==location.pathname+location.search+location.hash)history.replaceState(history.state,'',next);
+}
+let hoveredPin=null;
+function highlightRow(id){
+ hoveredPin=id;
+ list.querySelectorAll('li.map-hover').forEach(li=>li.classList.remove('map-hover'));
+ if(id)list.querySelector('li[data-id="'+CSS.escape(id)+'"]')?.classList.add('map-hover');
 }
 function draw(){
  for(const r of filtered.slice(shown,shown+24)){
@@ -145,12 +256,13 @@ function draw(){
   const link=document.createElement('a');link.href=base+'profiles/'+r.id;
   link.innerHTML='<span class="badge" style="--badge:'+palette[r.icon]+'">'+icon(r.icon)+'</span><span><strong>'+escape(r.name)+'</strong>'+badges(r)+
    '<span class="type">'+escape(r.type)+'</span><span class="wt-card-location">'+escape(r.city)+', FL · Marion County</span>'+
-   (r.pt?'':'<small>Address only</small>')+'</span>'+(r.distance!=null?'<b>'+r.distance.toFixed(1)+' mi</b>':icon('ChevronRight'));
+   (r.pt?'':'<small>Address only</small>')+trustStrip(r)+'</span>'+(r.distance!=null?'<b>'+r.distance.toFixed(1)+' mi</b>':icon('ChevronRight'));
   link.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();openDetail(r)}};
   li.onmouseenter=link.onfocus=()=>map?.highlight(r);
   li.onmouseleave=link.onblur=()=>map?.highlight(selected);
   card(link,r.id,r.name);
   li.append(link);
+  cardActions(li,r);
   if(submissionsEnabled){
    const action=document.createElement('button');
    action.type='button';action.className='listing-action';
@@ -161,6 +273,7 @@ function draw(){
   }
   list.append(li);shown++;
  }
+ if(hoveredPin)highlightRow(hoveredPin);
  $('#more-matches').hidden=shown>=filtered.length;
 }
 const savedKey='watchtower_marion_recent_searches';
@@ -185,7 +298,17 @@ function submit(){
  if(filtered.length===1&&filtered[0].pt)map?.fly(filtered[0].pt);
  if(!body.classList.contains('list-only'))sheet('partial');
 }
-function sheet(state){body.dataset.sheet=state}
+function sheet(state){body.dataset.sheet=state;updateSheetToggle()}
+const sheetToggle=document.createElement('button');
+sheetToggle.type='button';sheetToggle.id='sheet-toggle';
+$('#handle').after(sheetToggle);
+function updateSheetToggle(){
+ const collapsed=body.dataset.sheet==='collapsed';
+ sheetToggle.textContent=collapsed?'Show list':'Show map';
+ sheetToggle.setAttribute('aria-label',collapsed?'Show the list of results':'Show the map');
+}
+updateSheetToggle();
+sheetToggle.onclick=()=>{closeDetail();sheet(body.dataset.sheet==='collapsed'?'partial':'collapsed');if(body.dataset.sheet!=='collapsed')requestAnimationFrame(()=>map?.resize())};
 function showMap(show){
  show=show&&!mapFailed;body.classList.toggle('list-only',!show);
  $('#view').innerHTML=show?icon('List')+'List':icon('Map')+'Map';
@@ -337,7 +460,7 @@ function openDetail(r,fromPin=false,requested=null){
  detail.innerHTML='<button id="back">'+icon('ArrowLeft')+'Results</button><h2>'+escape(r.name)+'</h2><p>'+escape(r.type)+
   (r.distance!=null?' · '+r.distance.toFixed(1)+' mi':'')+'</p><div class="listing-badges">'+badges(r)+
   (r.claim_status==='pending'?'<span class="badge pending-badge">Pending claim</span>':'')+'</div>'+
-  (stamp(r)?'<p class="listing-stamp">'+escape(stamp(r))+'</p>':'')+'<div id="facts">Loading profile…</div><a class="profile-link" href="'+path+'">View full profile '+icon('ArrowUpRight')+'</a>';
+  (stamp(r)?'<p class="listing-stamp">'+escape(stamp(r))+'</p>':'')+trustStrip(r)+'<div id="facts">Loading profile…</div><a class="profile-link" href="'+path+'">View full profile '+icon('ArrowUpRight')+'</a>';
  $('#back').onclick=()=>history.back();
  if(!r.pt)$('#facts').before('No mapped location available.');
  fetch(path).then(res=>{if(!res.ok)throw Error();return res.text()}).then(html=>{
@@ -534,18 +657,21 @@ const [data,points,icons,featured,state,equineIds]=await Promise.all([...['searc
  bind();
  // Shareable filtered views, e.g. /business-index/?local=equine or ?industry=Horse%20Boarding.
  const params=new URLSearchParams(location.search);
- const wantedLocal=params.get('local');
- if(localLabels.some(([key])=>key===wantedLocal)){
+ const wantedRadius=Number(params.get('radius'));
+ if(wantedRadius&&[...$('#radius').options].some(o=>Number(o.value)===wantedRadius))$('#radius').value=String(wantedRadius);
+ for(const wantedLocal of (params.get('local')||'').split(','))if(localLabels.some(([key])=>key===wantedLocal)){
   localFilters.add(wantedLocal);
   document.querySelector('[data-local="'+wantedLocal+'"]')?.setAttribute('aria-pressed','true');
  }
  const wantedIndustry=params.get('industry');
  if(wantedIndustry&&[...industry.options].some(o=>o.value===wantedIndustry))changeCategory(wantedIndustry,true);
+ else if(wantedIndustry&&categories.some(c=>c[0]===wantedIndustry))changeCategory(wantedIndustry);
  const message=text=>{$('#map-message').hidden=false;$('#map-message').textContent=text};
  try{
   map=publicMap({icons:icon,onError:message,onSelect:id=>{body.classList.remove('closed');openDetail(ids.get(id),true)},
    onMove:()=>$('#area').hidden=false,onPick:pt=>{if(!picking)return false;position(pt,'Selected point');sheet('partial');return true},
-   onGroup:keys=>{closeDetail();group=new Set(keys);body.classList.remove('closed');sheet('partial');run()}});
+   onGroup:keys=>{closeDetail();group=new Set(keys);body.classList.remove('closed');sheet('partial');run()},
+   onHover:id=>highlightRow(id)});
  }catch(e){console.error(e);mapFailed=true;showMap(false);geoError='WebGL unavailable. Use list view.';$('#view').hidden=true}
  run();performance.mark('directory-ready');
 }

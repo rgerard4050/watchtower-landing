@@ -14,7 +14,7 @@ export function kind(label){
  ['GraduationCap',/school|educat/],['Briefcase',/law|insurance|estate|account|service/]];
  return rules.find(([,re])=>re.test(label.toLowerCase()))?.[0]||'Store';
 }
-export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup}){
+export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup,onHover}){
  const gl=window.maplibregl;
  const map=new gl.Map({container:'map',style:style(false),center,zoom:11.4,minZoom:6,maxZoom:19,
   attributionControl:false,dragRotate:false,pitchWithRotate:false,renderWorldCopies:false});
@@ -58,6 +58,15 @@ export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup}){
  for(const id of ['groups','places']){
   map.on('mouseenter',id,()=>map.getCanvas().style.cursor='pointer');
   map.on('mouseleave',id,()=>map.getCanvas().style.cursor='');
+ }
+ // Map-to-list hover sync: report the pin under the pointer so the matching result row can be highlighted.
+ if(onHover){
+  map.on('mousemove','places',e=>{
+   const ids=[...new Set((e.features||[]).filter(f=>!f.properties.cluster).map(f=>f.properties.id))];
+   onHover(ids.length===1?ids[0]:null);
+  });
+  map.on('mouseleave','places',()=>onHover(null));
+  map.on('mouseout',()=>onHover(null));
  }
  map.on('click',async e=>{
   if(onPick([e.lngLat.lat,e.lngLat.lng])||!ready)return;

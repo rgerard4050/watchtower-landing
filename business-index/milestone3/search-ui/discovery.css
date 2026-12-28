@@ -176,3 +176,85 @@ body.discovery{--panel:clamp(386px,31vw,445px);--gap:16px;height:100dvh;overflow
  body:has(#manual-form:not([hidden])):has(#near-settings:not([hidden])) .tools{display:none}
 }
 
+
+/* ---- Ocala Heritage & Civic Slate: discovery workspace ---- */
+body.discovery { background: var(--paper) }
+.discovery header { background: var(--paper) }
+#directory-search { background: #fff; border: 1px solid var(--control); box-shadow: 0 3px 14px #3b2f1a14 }
+#directory-search:focus-within { box-shadow: 0 0 0 3px var(--gold) }
+#directory-search button { color: #23443a }
+#directory-search button[type=submit] { background: var(--gold); color: var(--on-accent) }
+#directory-search button:hover { background: var(--accent-soft) }
+#directory-search button[type=submit]:hover { background: #173b2c; color: var(--on-accent) }
+#directory-search .wt-voice[aria-pressed=true] { background: #f3d2c9 }
+.discovery .filterbar > * { background: var(--card); border-color: var(--control); color: var(--ink) }
+.filterbar .wt-near { color: var(--gold) }
+.discovery .filterbar [aria-pressed=true] { background: var(--gold); color: var(--on-accent); border-color: var(--gold) }
+.discovery .wt-chips button, .tools button, #area, #collapse {
+  background: var(--card); color: var(--ink); border: 1px solid var(--control);
+  box-shadow: 0 2px 6px #3b2f1a1f, 0 5px 15px #3b2f1a0a;
+}
+.discovery .wt-chips button:hover, .tools button:hover, #collapse:hover, #area:hover { background: var(--accent-soft); border-color: var(--gold) }
+.discovery .wt-chips button[aria-pressed=true] { background: var(--gold); color: var(--on-accent); border-color: var(--gold) }
+#sheet { background: var(--card); border-top: 1px solid var(--line); box-shadow: 6px 0 28px #3b2f1a14 }
+.summary h1 { font-family: var(--heading); font-weight: 650; color: var(--ink) }
+#scroll, #detail { scrollbar-color: #b3a68f transparent }
+#matched-businesses li { border-top: 1px solid var(--line) }
+#matched-businesses li:hover, #matched-businesses li[aria-current], #matched-businesses li.map-hover { background: var(--accent-soft) }
+#matched-businesses li.map-hover { box-shadow: inset 3px 0 var(--brass) }
+.badge { background: color-mix(in srgb, var(--badge) 16%, #fffcf6); color: color-mix(in srgb, var(--badge), #000 28%) }
+.type { color: var(--gold) }
+#matched-businesses small { color: var(--brass) }
+#detail > p { color: var(--gold) }
+.actions a, .profile-link { color: var(--gold); border-color: var(--control); background: var(--card) }
+.actions a:hover, .profile-link:hover { background: var(--accent-soft) }
+.actions a:first-child { background: var(--gold); color: var(--on-accent); border-color: var(--gold) }
+#map-message { background: var(--card); color: var(--ink); border: 1px solid var(--control) }
+.focus-dot { background: #d99a2b; border-color: #fff; box-shadow: 0 0 0 6px #1f4d3a55, 0 3px 14px #10202a77 }
+#nav-dialog { background: var(--card); color: var(--ink); border-color: var(--control) }
+#nav-dialog a { color: var(--gold) }
+#handle span { background: #857a68 }
+@media (max-width: 800px) {
+  .discovery .wt-suggest, .wt-hints:not(:empty), #near-settings { background: var(--card); border: 1px solid var(--line) }
+  #sheet { box-shadow: 0 -5px 20px #3b2f1a26 }
+}
+.discovery .wt-suggest:not(:empty) { background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 28px #3b2f1a2e }
+
+/* ---- Phase 1: active filter summary ---- */
+.wt-activefilters { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .55rem 20px .6rem; border-top: 1px solid var(--line); background: #f8f4eb }
+.wt-activefilters[hidden] { display: none !important }
+.wt-activefilters .wt-activefilters-label { font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-right: .15rem }
+.wt-activefilters button { min-height: 2.1rem; padding: .2rem .7rem; border-radius: 2rem; font-size: .82rem; gap: .35rem; background: var(--accent-soft); border: 1px solid #9db8a6; color: #1b4332 }
+.wt-activefilters button:hover { background: #d5e4d7; border-color: var(--gold) }
+.wt-activefilters button .pill-x { font-weight: 700; opacity: .8 }
+.wt-activefilters .wt-clearall { margin-left: auto; background: transparent; border-color: var(--control); color: var(--ink); text-decoration: underline; text-underline-offset: 2px }
+.wt-activefilters .wt-clearall:hover { background: var(--hover) }
+
+/* ---- Phase 1: card actions and trust strip ---- */
+#matched-businesses li.wt-card { display: flex; flex-direction: column }
+#matched-businesses li.wt-card > a { flex: 1 }
+.card-actions { display: flex; flex-wrap: wrap; gap: .4rem; padding: 0 20px 10px 76px }
+.card-action { min-height: 2.15rem; padding: .2rem .7rem; border-radius: .6rem; font-size: .82rem; font-weight: 650; gap: .35rem; background: var(--card); border: 1px solid var(--control); color: var(--gold) }
+.card-action:hover { background: var(--accent-soft); border-color: var(--gold) }
+.card-action svg { width: 15px; height: 15px }
+.trust-strip { display: flex; flex-wrap: wrap; gap: .15rem .5rem; margin-top: .35rem; font-size: .76rem; line-height: 1.4; color: var(--muted) }
+.trust-strip .trust-status { font-weight: 650 }
+.trust-strip .trust-status.is-verified { color: var(--verified) }
+.trust-strip .trust-status.is-verified::before { content: "✓ "; }
+#detail .trust-strip { margin: .5rem 0 .2rem; font-size: .86rem; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: .6rem; background: #f8f4eb }
+.discovery.list-only .card-actions { padding-left: 76px }
+
+/* ---- Phase 1: mobile Map / List pill ---- */
+#sheet-toggle { display: none }
+@media (max-width: 800px) {
+  .wt-activefilters { padding: .45rem 16px .5rem }
+  .card-actions { padding: 0 16px 10px 72px }
+  /* Sits in the sheet's handle row so it never covers map pins, chips, tools or attribution. */
+  #sheet-toggle {
+    display: inline-flex; position: absolute; z-index: 2; right: 12px; top: 0;
+    min-height: 30px; height: 30px; padding: 0 12px; border-radius: 16px; font-size: .8rem;
+    background: var(--accent-soft); color: #1b4332; border: 1px solid #9db8a6; font-weight: 700;
+  }
+  #sheet-toggle:hover { background: #d5e4d7; border-color: var(--gold) }
+  .discovery.list-only #sheet-toggle { display: none }
+}
