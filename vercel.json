@@ -2,6 +2,18 @@
   "version": 2,
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/business-index",
+      "destination": "https://directory.ocalaassetsecurity.com/business-index/",
+      "permanent": true
+    },
+    {
+      "source": "/business-index/",
+      "destination": "https://directory.ocalaassetsecurity.com/business-index/",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/commercial-inquiry",

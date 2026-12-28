@@ -105,10 +105,11 @@ if (indexHtml) {
   assert(/<title>[^<]*Sentinel/.test(indexHtml), 'index.html title uses Sentinel branding');
   assert(indexHtml.includes('ocalaassetsecurity.com/'), 'index.html canonical URL uses ocalaassetsecurity.com');
   assert(indexHtml.includes('apple-mobile-web-app-title" content="Sentinel"'), 'index.html Apple title is Sentinel');
-  assert(indexHtml.includes('assets/sentinel/brand.css'), 'index.html links brand.css');
+  // Front door uses the inline Ocala Heritage & Civic Slate styles shared with the Business Index
+  assert(indexHtml.includes('--paper:#F6F4EF') && indexHtml.includes('--green:#1F4D3A') && indexHtml.includes('--brass:#B38A3B'), 'index.html uses Ocala Heritage palette');
 
   // Hero copy
-  assert(indexHtml.includes('Discover the value'), 'index.html hero has "Discover the value" copy');
+  assert(indexHtml.includes('Find verified local businesses across Ocala &amp; Marion County.'), 'index.html hero introduces the Business Index');
   assert(!indexHtml.includes('Field System 000'), 'index.html has no Field System 000');
   assert(!indexHtml.includes('signupCount'), 'index.html has no join counter');
   assert(!indexHtml.includes('neighbors have already joined'), 'index.html has no neighbors joined counter');
@@ -116,18 +117,18 @@ if (indexHtml) {
   assert(!indexHtml.includes('// WALLET CREATED'), 'index.html has no WALLET CREATED panel');
 
   // CTAs
-  assert(indexHtml.includes('REQUEST A COMMERCIAL ASSESSMENT'), 'index.html has Request a Commercial Assessment CTA');
-  assert(indexHtml.includes('EXPLORE BUSINESS INDEX'), 'index.html has Explore Business Index CTA');
+  assert(indexHtml.includes('Get Your Business Verified') && indexHtml.includes('href="/business"'), 'index.html has Get Your Business Verified CTA');
+  assert(indexHtml.includes('Browse the Business Index'), 'index.html has Browse the Business Index CTA');
   assert(indexHtml.includes('directory.ocalaassetsecurity.com/business-index/'), 'index.html links to canonical directory');
 
   // Footer
-  assert(indexHtml.includes('Sentinel · Ocala Asset Security'), 'index.html footer reads Sentinel · Ocala Asset Security');
+  assert(indexHtml.includes('Sentinel · Ocala, FL'), 'index.html footer reads Sentinel · Ocala, FL');
   assert(!indexHtml.includes('WATCHTOWER PROTOCOL'), 'index.html footer has no WATCHTOWER PROTOCOL');
 
-  // enterTerminal moved to footer
-  assert(indexHtml.includes('enterTerminal'), 'index.html has enterTerminal in footer control');
+  // Legacy terminal entry removed from the front door
+  assert(!indexHtml.includes('enterTerminal'), 'index.html has no enterTerminal control');
   // Logo should NOT have enterTerminal
-  const logoMatch = indexHtml.match(/<a[^>]*class="sentinel-brand"[^>]*>/);
+  const logoMatch = indexHtml.match(/<a[^>]*class="brand"[^>]*>/);
   assert(logoMatch && !logoMatch[0].includes('enterTerminal'), 'index.html logo has no enterTerminal');
 
   // No legacy branding
@@ -148,8 +149,8 @@ if (homeAuth) {
 const businessHtml = readFile('business.html');
 assert(businessHtml !== null, 'business.html exists');
 if (businessHtml) {
-  assert(businessHtml.includes('Sentinel Commercial — Asset Intelligence'), 'business.html title is Sentinel Commercial — Asset Intelligence');
-  assert(businessHtml.includes('Sentinel Asset Intelligence'), 'business.html uses Sentinel Asset Intelligence');
+  assert(businessHtml.includes('<title>Get Verified — Sentinel Business Index</title>'), 'business.html title is Get Verified — Sentinel Business Index');
+  assert(businessHtml.includes('Verify &amp; Feature Your Business in the Sentinel Business Index'), 'business.html heading is Verify & Feature Your Business');
   assert(!businessHtml.includes('Watchtower Commercial Asset Intelligence'), 'business.html has no Watchtower Commercial Asset Intelligence');
   // No unfinished tabs/stubs
   assert(!businessHtml.includes('Not built yet'), 'business.html has no "Not built yet" stubs');
@@ -159,9 +160,9 @@ if (businessHtml) {
   assert(!businessHtml.includes('data-tab="marketing"'), 'business.html has no Marketing tab');
   assert(!businessHtml.includes('data-tab="support"'), 'business.html has no Support tab');
   assert(!businessHtml.includes('data-tab="billing"'), 'business.html has no Billing tab');
-  // Checkout remains inactive
-  assert(businessHtml.includes('return; // Legacy operation disabled'), 'business.html handleSubmit is disabled');
-  assert(businessHtml.includes('return; // Legacy operation disabled pending release approval'), 'business.html checkout functions are disabled');
+  // Legacy checkout markup removed entirely; payments stay closed and inquiries use the inquiry API
+  assert(!/handleSubmit|checkout|stripe|Initialize Node|Provision Node|redemption/i.test(businessHtml), 'business.html has no checkout or legacy node markup');
+  assert(businessHtml.includes('Online payments are not open') && businessHtml.includes('action="/api/commercial-inquiry"') && businessHtml.includes('id="inquiry"'), 'business.html keeps payments closed and posts inquiries to /api/commercial-inquiry');
 }
 
 // ===== 8. agent-api.html =====
