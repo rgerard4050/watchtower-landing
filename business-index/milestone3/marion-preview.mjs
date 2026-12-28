@@ -38,6 +38,7 @@ import {presentation} from '../ingestion/intelligence/presentation.mjs';
 import {equineListings,equineSections,correctCategories,correctProfileCategory} from './equine-directory.mjs';
 import {RELEASE_COUNT,removedIds,applyHygiene,dbprStamps,stampProfile,listBadge,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter,addSunbizListings,sunbizProfile,stampSunbizProfile,sunbizListBadge} from './marion-hygiene.mjs';
 import {categoryGuides,categoryGuide,categoryGuideCss} from './marion-category-guides.mjs';
+import {addCoverageListings,contractorProfile,contractorListBadge,nonprofitProfile,nonprofitListBadge,badgeExistingNonprofit,coverageCss,isListingCity} from './marion-coverage.mjs';
 const enhance=presentation(rows,put,process.argv[4]);
 // Correct clearly miscategorized equine records before cities, industries and profiles are generated.
 const categoryFixes=correctCategories(rows);
@@ -46,15 +47,24 @@ for(const [id,fix] of applyHygiene(rows))categoryFixes.set(id,fix);
 const dbpr=dbprStamps(rows);
 // Sunbiz-verified service-area listings added after the release (Marion Fence LLC, Peter Built Fence, LLC).
 const sunbiz=addSunbizListings(rows);
+// Marion Coverage Integration: 920 service-area licensed DBPR contractors and net-new IRS 501(c)(3) nonprofits.
+const coverage=addCoverageListings(rows);
+const {contractors,nonprofits,badges:nonprofitBadges}=coverage;
 const carriedContacts=[];
 const ids=new Set(rows.map(r=>r[1]));
 const county='locations/fl/12083';
 const fmt=n=>n.toLocaleString('en-US');
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const contractorTrades=new Set([...contractors.values()].map(p=>'industries/'+slug(p.category)));
+const tradePlaybook='<section class="playbook-offer"><h2>Lean Contractor Playbook &amp; Toolkit</h2><p>'+escape(
+  'Verified local contractors can unlock the free, private Lean Contractor Playbook & Toolkit once they verify their profile. Verification is unpaid and merit-based, and no storefront is required.')+
+  '</p><p><a href="https://www.ocalaassetsecurity.com/business">Claim or verify a contractor listing</a></p></section>';
 const sorted=rows.sort((a,b)=>a[0].localeCompare(b[0],'en'));
 function groups(column,root){
-  const result=Array.from(Map.groupBy(sorted,r=>r[column]),([name,members])=>({
+  // City pages exist only for the four listing cities; service-area records in other Marion communities stay on the county, industry and hub pages.
+  const pool=column===2?sorted.filter(r=>isListingCity(r[2])):sorted;
+  const result=Array.from(Map.groupBy(pool,r=>r[column]),([name,members])=>({
     name,members,path:root+'/'+slug(name)
   }));
   assert.equal(new Set(result.map(g=>g.path)).size,result.length);
@@ -64,6 +74,12 @@ const cities=groups(2,county),industries=groups(4,'industries');
 assert.deepEqual(cities.map(c=>c.name).sort(),['Belleview','Ocala','Silver Springs','Summerfield']);
 import {metadata,breadcrumbs,relatedTrades} from './marion-seo.mjs';
 const paths=new Set();
+function nonprofitFooter(html){
+  const linkText='<a href="'+base+'/nonprofits">Marion County nonprofits</a>';
+  if(html.includes('class="footer-nonprofits"'))return html;
+  if(html.includes('</footer>'))return html.replace('</footer>',()=>'<p class="footer-nonprofits">'+linkText+'</p></footer>');
+  return html;
+}
 const trails=new Map();
 const directory=origin+base;
 // Pages serves index.html at the slash root and sibling .html files extensionless.
@@ -86,7 +102,7 @@ function localGuide(name){
 function page(path,body){
   assert(!paths.has(path),path);
   paths.add(path);
-  put((path||'index')+'.html',metadata(auditFooter(body),publicUrl(path),directory+'/assets/sentinel-logo.png',trails.get(path)||''));
+  put((path||'index')+'.html',metadata(nonprofitFooter(auditFooter(body)),publicUrl(path),directory+'/assets/sentinel-logo.png',trails.get(path)||''));
 }
 const link=(path,label)=>'<a href="'+base+'/'+path+'">'+label+'</a>';
 const related=relatedTrades(industries,link);
@@ -96,9 +112,9 @@ const cityList=links(cities)+'<p>'+link(dunnellon,'Finding service in Dunnellon'
 const cityLinks='<h2>Browse cities</h2>'+cityList;
 let template=ui('search-ui/index.html').toString().replaceAll('{{total}}',fmt(rows.length));
 // Link the equine hub from the directory navigation on the home page and every browse page.
-template=template.replaceAll('<a href="/business-index/industries">Industries</a>','<a href="/business-index/industries">Industries</a><a href="/business-index/equine">Equine</a>');
+template=template.replaceAll('<a href="/business-index/industries">Industries</a>','<a href="/business-index/industries">Industries</a><a href="/business-index/equine">Equine</a><a href="/business-index/nonprofits">Nonprofits</a>');
 page('',template.replace('<!-- county-browse -->',cityLinks+'<h2>Browse industries</h2>'+links(industries.slice(0,12))+
-  '<p>'+link('equine','Equine businesses in Marion County')+'</p>'));
+  '<p>'+link('equine','Equine businesses in Marion County')+' · '+link('nonprofits','Marion County nonprofits (IRS 501(c)(3))')+'</p>'));
 const header=template.match(/<header>.*?<\/header>/s)[0];
 assert(header.includes('/business-index/equine'),'Equine navigation link');
 const industryCopy=new Map([
@@ -156,7 +172,7 @@ for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...i
   const route=i=>g.path+(i?'/page/'+(i+1):'');
   for(let i=0;i<pages;i++){
     const list=g.members.slice(i*size,(i+1)*size).map(([name,id,city,,industry])=>
-      '<li>'+link('profiles/'+id,escape(name)+(dbpr.has(id)?listBadge(dbpr.get(id)):'')+(sunbiz.has(id)?sunbizListBadge(sunbiz.get(id)):'')+'<span>'+escape(city+' · '+industry)+'</span>')+'</li>').join('\n');
+      '<li>'+link('profiles/'+id,escape(name)+(dbpr.has(id)?listBadge(dbpr.get(id)):'')+(sunbiz.has(id)?sunbizListBadge(sunbiz.get(id)):'')+(contractors.has(id)?contractorListBadge(contractors.get(id)):'')+(nonprofits.has(id)?nonprofitListBadge:'')+(nonprofitBadges.has(id)?nonprofitListBadge:'')+'<span>'+escape(city+' · '+industry)+'</span>')+'</li>').join('\n');
     const pager=pages===1?'':'<nav aria-label="Pages">'+(i?link(route(i-1),'Previous'):'')+
       ' Page '+(i+1)+' of '+pages+' '+(i+1<pages?link(route(i+1),'Next'):'')+'</nav>';
     const industry=industries.includes(g);
@@ -166,7 +182,7 @@ for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...i
     trails.set(route(i),breadcrumbs(directory,steps));
     if(!i&&cities.includes(g))industryCopy.set(g.path,{title:g.name+' businesses in Marion County, FL',description:cityIntro.get(g.name)});
     browse(route(i),g.name+(i?' · Page '+(i+1):''),g.members.length,
-      (i?'':categoryGuide(g.path)+(cities.includes(g)?localGuide(g.name):''))+
+      (i?'':categoryGuide(g.path)+(cities.includes(g)?localGuide(g.name):'')+(industry&&contractorTrades.has(g.path)?tradePlaybook:''))+
       '<ul class="directory-links listings" data-start="'+(i*size)+'" data-field="'+
        (g.path===county?'':cities.includes(g)?'2':'4')+'" data-value="'+escape(g.name)+'">'+list+'</ul>'+pager+(industry?related(g.path):'')+
        '<script type="module" src="/business-index/assets/featured.js"></script>');
@@ -184,11 +200,13 @@ put('assets/directory.css',read('assets/directory.css')+'\r\n/* Ocala Heritage &
   ':root{--ink:#1e2a24;--muted:#55625b;--paper:#f6f1e7;--card:#fffcf6;--line:#cfc4b0;--accent:#1f4d3a;--accent-dark:#1f4d3a}'+
   'body{font-family:"Source Sans 3","Segoe UI",system-ui,sans-serif}h1,h2,.brand{font-family:"Source Serif 4",Georgia,"Times New Roman",serif}'+
   '.hero{background:#1f4d3a}.hero .eyebrow,.hero .lede{color:#e3ede4}.hero .cta{background:#f3e3c3;color:#6b4409}'+
-  '.notice{border-left-color:#8a5a12;background:#f6ead3}input,select{border-color:#857a68}:focus-visible{outline:3px solid #1f4d3a;outline-offset:3px}\r\n'+stampCss);
+  '.notice{border-left-color:#8a5a12;background:#f6ead3}input,select{border-color:#857a68}:focus-visible{outline:3px solid #1f4d3a;outline-offset:3px}\r\n'+stampCss+coverageCss);
 put('assets/sentinel-logo.png',ui('sentinel-logo.png'));
 for(const name of ['modern-search.js','modern-search.css'])put('assets/'+name,ui('search-ui/'+name));
 // Search cards read the DBPR stamps from a generated asset and show the same badge as the profile pages.
-put('assets/dbpr-verified.json',JSON.stringify(Object.fromEntries([...dbpr].map(([id,s])=>[id,s.licenses.map(l=>l.license_number)]))));
+put('assets/dbpr-verified.json',JSON.stringify(Object.fromEntries([
+  ...[...dbpr].map(([id,s])=>[id,s.licenses.map(l=>l.license_number)]),
+  ...[...contractors].map(([id,p])=>[id,p.licenses.map(l=>l.number)])])));
 put('assets/modern-search.css',ui('search-ui/modern-search.css').toString()+searchStampCss+categoryGuideCss);
 {
   const js=ui('search-ui/modern-search.js').toString();
@@ -249,7 +267,7 @@ function profileDetails(html,name,city,path){
 for(const [name,id,city,,industry] of rows){
   assert(/^place-[a-f0-9-]+$/.test(id));
   const path='profiles/'+id;
-  const html=sunbiz.has(id)?sunbizProfile(sunbiz.get(id)):enhance(id,branded(read(path+'.html'))).replace(/href="\/business-index\/industries\/[^"]+"/g,
+  const html=sunbiz.has(id)?sunbizProfile(sunbiz.get(id)):contractors.has(id)?contractorProfile(contractors.get(id)):nonprofits.has(id)?nonprofitProfile(nonprofits.get(id)):enhance(id,branded(read(path+'.html'))).replace(/href="\/business-index\/industries\/[^"]+"/g,
     'href="'+base+'/industries/'+slug(industry)+'"');
   assert(html.includes('Marion County')&&html.includes('marion-actions.js'),id);
   if(coords[id]){
@@ -269,7 +287,8 @@ for(const [name,id,city,,industry] of rows){
     merged=result.html;
     if(result.carried.length)carriedContacts.push({id,name,carried:result.carried});
   }
-  const stamped=dbpr.has(id)?stampProfile(merged,dbpr.get(id)):sunbiz.has(id)?stampSunbizProfile(merged,sunbiz.get(id)):merged;
+  let stamped=dbpr.has(id)?stampProfile(merged,dbpr.get(id)):sunbiz.has(id)?stampSunbizProfile(merged,sunbiz.get(id)):merged;
+  if(nonprofitBadges.has(id))stamped=badgeExistingNonprofit(stamped,nonprofitBadges.get(id),id);
   trails.set(path,breadcrumbs(directory,[['industries','Industries'],['industries/'+slug(industry),industry],[path,name]]));
   const details=profileDetails(stamped,name,city,path)
     .replace(/<title>[^<]*<\/title>/,()=>'<title>'+escape(name+' in '+city+', FL')+' | Sentinel</title>');
@@ -350,11 +369,45 @@ put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>i
     sections+'<p>Publisher-listed business information from Overture Maps. Inclusion here reflects the listed name and category; independent operating-status verification has not been completed.</p>'+
     '</main><footer>'+link('sources','Sources and verification')+'</footer></body></html>');
 }
+// Nonprofit hub: existing listings confirmed as IRS 501(c)(3) plus net-new active Marion County nonprofits.
+{
+  const byId=new Map(rows.map(r=>[r[1],r]));
+  const entry=id=>{const r=byId.get(id);assert(r,'Nonprofit hub id missing: '+id);return {id,name:r[0],city:r[2],industry:r[4]}};
+  const existing=[...nonprofitBadges.keys()].map(entry).sort((a,b)=>a.name.localeCompare(b.name,'en')||a.id.localeCompare(b.id));
+  const added=[...nonprofits.values()].map(n=>entry(n.id));
+  const community=added.filter(e=>!nonprofits.get(e.id).religious).sort((a,b)=>a.name.localeCompare(b.name,'en')||a.id.localeCompare(b.id));
+  const religious=added.filter(e=>nonprofits.get(e.id).religious).sort((a,b)=>a.name.localeCompare(b.name,'en')||a.id.localeCompare(b.id));
+  const item=e=>'<li>'+link('profiles/'+e.id,escape(e.name)+nonprofitListBadge+'<span>'+escape(e.city+' · '+e.industry)+'</span>')+'</li>';
+  const section=(id,heading,members)=>'<section id="'+id+'"><h2>'+heading+'<span> '+fmt(members.length)+'</span></h2>'+
+    '<ul class="directory-links listings">'+members.map(item).join('\n')+'</ul></section>';
+  const total=existing.length+added.length;
+  const title='Marion County Nonprofits: IRS 501(c)(3) Organizations';
+  const description=fmt(total)+' active IRS 501(c)(3) nonprofits in Marion County, Florida, listed free of charge: '+fmt(existing.length)+
+    ' already in the directory and '+fmt(added.length)+' added from IRS records by service area.';
+  trails.set('nonprofits',breadcrumbs(directory,[['nonprofits',title]]));
+  page('nonprofits','<!doctype html><html lang="en"><head><meta charset="utf-8">'+
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow">'+
+    '<title>'+escape(title)+' | Sentinel Business Index</title><meta name="description" content="'+escape(description)+'">'+
+    '<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:title,url:publicUrl('nonprofits'),description})+'</script>'+
+    '<link rel="stylesheet" href="'+base+'/assets/modern-search.css"></head><body>'+header+
+    '<main><section class="hero"><p class="eyebrow">Marion County, Florida</p><h1>'+title+'</h1><p class="lede">'+escape(description)+'</p></section>'+
+    '<p>Nonprofit listings are free. Added organizations are listed by service area only, with no street address. '+link(county,'All Marion County businesses')+'</p>'+
+    '<nav aria-label="Nonprofit sections"><ul class="directory-links">'+
+      '<li><a href="#already-listed">Already listed<span>'+fmt(existing.length)+'</span></a></li>'+
+      '<li><a href="#community-nonprofits">Community nonprofits<span>'+fmt(community.length)+'</span></a></li>'+
+      '<li><a href="#religious-organizations">Religious organizations<span>'+fmt(religious.length)+'</span></a></li></ul></nav>'+
+    section('already-listed','Already listed, confirmed IRS 501(c)(3)',existing)+'\n'+
+    section('community-nonprofits','Community nonprofits added from IRS records',community)+'\n'+
+    section('religious-organizations','Religious organizations added from IRS records',religious)+
+    '<p>Source: IRS Exempt Organizations Business Master File, Florida, checked Dec 28, 2026. Only organizations the IRS lists as active 501(c)(3) organizations in Marion County are included.</p>'+
+    '</main><footer>'+link('sources','Sources and verification')+'</footer></body></html>');
+  put('assets/nonprofits.json',JSON.stringify({existing:existing.map(e=>e.id),added:added.map(e=>e.id).sort()}));
+}
 const xml='<?xml version="1.0" encoding="UTF-8"?>\n';
 const ns=' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
-const priority=new Set(['','equine',...categoryGuides.keys(),dunnellon,...cities.map(g=>g.path),
-  ...[...dbpr.keys(),...sunbiz.keys()].map(id=>'profiles/'+id),...paths]);
+const priority=new Set(['','equine','nonprofits',...categoryGuides.keys(),dunnellon,...cities.map(g=>g.path),
+  ...[...dbpr.keys(),...sunbiz.keys(),...contractors.keys()].map(id=>'profiles/'+id),...paths]);
 assert.equal(priority.size,paths.size,'Unknown priority URL');
 put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(priority,p=>'<url><loc>'+publicUrl(p)+'</loc></url>').join('\n')+'</urlset>');
 put('sitemap.xml',xml+'<sitemapindex'+ns+'><sitemap><loc>'+origin+base+'/sitemaps/marion.xml</loc></sitemap></sitemapindex>');
-console.log({profiles:ids.size,removedDuplicates:removedIds.size,sunbizAdditions:sunbiz.size,cities:cities.length,industries:industries.length,pages:paths.size,equine:equineListings.filter(([id])=>!removedIds.has(id)).length,categoryFixes:categoryFixes.size,dbprStamps:dbpr.size,carriedContacts});
+console.log({serviceAreaContractors:contractors.size,nonprofitNetNew:nonprofits.size,nonprofitBadgedListings:nonprofitBadges.size,profiles:ids.size,removedDuplicates:removedIds.size,sunbizAdditions:sunbiz.size,cities:cities.length,industries:industries.length,pages:paths.size,equine:equineListings.filter(([id])=>!removedIds.has(id)).length,categoryFixes:categoryFixes.size,dbprStamps:dbpr.size,carriedContacts});

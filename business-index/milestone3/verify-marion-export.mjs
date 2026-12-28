@@ -5,6 +5,7 @@ import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {equineListings,equineSections,correctCategories} from './equine-directory.mjs';
 import {overrides,removedIds,expectedCount,publishedCount,applyHygiene,dbprStamps,stampLabel,auditLogLine,sunbizAdditions,addSunbizListings} from './marion-hygiene.mjs';
+import {addCoverageListings,serviceAreaDbpr,irsNonprofits,dbprLicenseLabel,playbookOffer,nonprofitBadge,isListingCity,streetLike} from './marion-coverage.mjs';
 const [root,release]=process.argv.slice(2);
 assert(root && release,'Provide public output and original release');
 const read=(file,dir=root)=>readFileSync(join(dir,'business-index',file),'utf8');
@@ -17,18 +18,23 @@ for(const [id,fix] of applyHygiene(expected))categoryFixes.set(id,fix);
 const dbpr=dbprStamps(expected);
 // Mirror the Sunbiz-verified service-area listings added after the release.
 const sunbiz=addSunbizListings(expected);
+// Mirror the Marion Coverage Integration additions.
+const coverage=addCoverageListings(expected);
+const {contractors,nonprofits,badges:nonprofitBadges}=coverage;
+const coverageCount=publishedCount+contractors.size+nonprofits.size;
 const byId=dataset=>new Map(dataset.map(r=>[r[1],r]));
-assert.equal(rows.length,publishedCount,'Expected 8,340 release listings minus the 26 audited exact duplicate copies plus the Sunbiz-verified additions');
-assert.equal(byId(rows).size,publishedCount);
+assert.equal(rows.length,coverageCount,'Expected the published release listings plus the coverage additions');
+assert.equal(byId(rows).size,coverageCount);
 assert.deepEqual(byId(rows),byId(expected));
 const ids=byId(rows);
 const places=new Set(['Ocala','Silver Springs','Summerfield','Belleview']);
-for(const r of rows)assert(places.has(r[2]) && r[3]==='Marion County',r[1]);
+// Service-area coverage records may name another Marion community; they never create a city page.
+for(const r of rows)assert((places.has(r[2])||((contractors.has(r[1])||nonprofits.has(r[1]))&&!/\d/.test(r[2]))) && r[3]==='Marion County',r[1]);
 for(const id of Object.keys(JSON.parse(read('assets/marion-coordinates.json'))))assert(ids.has(id),id);
 const files=new Set(readdirSync(join(root,'business-index'),{recursive:true,withFileTypes:true})
   .filter(e=>e.isFile()).map(e=>join(e.parentPath,e.name).slice(join(root,'business-index').length+1).replaceAll('\\','/')));
 const pages=new Set([...files].filter(f=>f.endsWith('.html')).map(f=>f==='index.html'?'':f.slice(0,-5)));
-assert.equal([...pages].filter(p=>p.startsWith('profiles/')).length,publishedCount);
+assert.equal([...pages].filter(p=>p.startsWith('profiles/')).length,coverageCount);
 for(const id of removedIds)assert(!files.has('profiles/'+id+'.html')&&!ids.has(id),'Removed duplicate copy still published: '+id);
 for(const d of overrides.duplicates)assert(ids.has(d.keep.id),'Kept duplicate record missing: '+d.keep.id);
 assert(!files.has('assets/search-ga.json'));
@@ -44,19 +50,20 @@ assert.deepEqual(locations(read('sitemap.xml')),[base+'/sitemaps/marion.xml']);
 const sitemapUrls=locations(read('sitemaps/marion.xml'));
 assert.equal(categoryGuides.size,11,'Ten industry guides plus equine');
 let offset=0;
-for(const tier of [[''],['equine'],[...categoryGuides.keys()].filter(p=>p!=='equine'),
+for(const tier of [[''],['equine'],['nonprofits'],[...categoryGuides.keys()].filter(p=>p!=='equine'),
   ['dunnellon','ocala','silver-springs','belleview','summerfield'].map(city=>'locations/fl/12083/'+city),
-  [...dbpr.keys(),...sunbiz.keys()].map(id=>'profiles/'+id)]){
+  [...dbpr.keys(),...sunbiz.keys(),...contractors.keys()].map(id=>'profiles/'+id)]){
   assert.deepEqual(sitemapUrls.slice(offset,offset+tier.length).sort(),tier.map(p=>base+'/'+p).sort());
   offset+=tier.length;
 }
 assert.deepEqual(sitemapUrls.sort(),[...pages].map(p=>base+(p?'/'+p:'/')).sort());
 const sitemapProfiles=new Set(sitemapUrls.filter(u=>u.startsWith(base+'/profiles/')).map(u=>u.slice((base+'/profiles/').length)));
-assert.equal(sitemapProfiles.size,publishedCount,'Sitemap must list every Marion profile');
+assert.equal(sitemapProfiles.size,coverageCount,'Sitemap must list every Marion profile');
 for(const id of ids.keys())assert(sitemapProfiles.has(id),'Profile missing from sitemap: '+id);
 assert(sitemapUrls.includes(base+'/equine'),'Equine hub missing from sitemap');
 const groups=new Map([['locations/fl/12083',new Set(ids.keys())]]);
 for(const r of expected)for(const [field,folder] of [[2,'locations/fl/12083/'],[4,'industries/']]){
+  if(field===2&&!isListingCity(r[2]))continue;
   const path=folder+r[field].toLowerCase().split(' ').join('-');
   if(!groups.has(path))groups.set(path,new Set());
   groups.get(path).add(r[1]);
@@ -103,7 +110,7 @@ function checkSeo(p,h){
   }
   if(!p)assert(data.some(d=>d.url===url),'Root structured URL missing');
   const type=t=>data.filter(d=>d['@type']===t);
-  if(/^(profiles\/|industries\/|locations\/fl\/12083\/|equine$)/.test(p)){
+  if(/^(profiles\/|industries\/|locations\/fl\/12083\/|equine$|nonprofits$)/.test(p)){
     const crumbs=type('BreadcrumbList');
     assert.equal(crumbs.length,1,p);
     const steps=crumbs[0].itemListElement;
@@ -128,6 +135,12 @@ function checkSeo(p,h){
   }
   if(p.startsWith('industries/')||p==='equine')assert(h.includes('Related Trades in Marion County'),p);
   if(sunbiz.has(p.slice(9)))assert(!/streetAddress|Published\s+address/i.test(h+JSON.stringify(data)),p);
+  if(contractors.has(p.slice(9))||nonprofits.has(p.slice(9))){
+    const all=h+JSON.stringify(data);
+    assert(!/streetAddress|Published\s+address/i.test(all),p+' street address on a service-area profile');
+    assert(!streetLike.test(h.replace(/<script[\s\S]*?<\/script>/g,'')),p+' street-like text on a service-area profile');
+    assert(h.includes('<dt>Service area</dt>'),p+' service area missing');
+  }
   return data;
 }
 for(const p of pages){
@@ -222,14 +235,14 @@ assert.deepEqual([...pages].filter(p=>!reached.has(p)),[]);
 // DBPR stamps, search-card badge wiring and the public audit log line.
 {
   const stamps=JSON.parse(read('assets/dbpr-verified.json'));
-  assert.deepEqual(Object.keys(stamps).sort(),[...dbpr.keys()].sort(),'dbpr-verified.json must list exactly the audited Current/Active licensed matches');
+  assert.deepEqual(Object.keys(stamps).sort(),[...dbpr.keys(),...contractors.keys()].sort(),'dbpr-verified.json must list exactly the audited Current/Active licensed matches plus the service-area licensed contractors');
   for(const [id,stamp] of dbpr){
     assert.deepEqual(stamps[id],stamp.licenses.map(l=>l.license_number),id);
     const h=read('profiles/'+id+'.html');
     assert(h.includes('<span class="dbpr-badge">'+stampLabel(stamp).replaceAll('&','&amp;')+'</span>'),'DBPR badge missing on profile '+id);
   }
   const profileBadges=[...files].filter(f=>f.startsWith('profiles/')&&f.endsWith('.html')&&read(f).includes('class="dbpr-badge"')).length;
-  assert.equal(profileBadges,dbpr.size,'Unexpected DBPR badge on a profile that is not an audited Current/Active licensed match');
+  assert.equal(profileBadges,dbpr.size+contractors.size,'Unexpected DBPR badge on a profile that is not an audited Current/Active licensed match or a service-area licensed contractor');
   for(const f of files)if(f.endsWith('.html'))assert(read(f).includes(auditLogLine.replaceAll('&','&amp;')),'Audit log line missing on '+f);
   assert(read('assets/modern-search.js').includes("load('dbpr-verified')"),'Search must load the DBPR stamps');
   assert(read('assets/modern-search.js').includes('badge dbpr-badge'),'Search cards must render the DBPR badge');
@@ -271,5 +284,74 @@ assert.deepEqual([...pages].filter(p=>!reached.has(p)),[]);
     assert(list.includes('profiles/'+a.id+'"'),'Sunbiz addition missing from its industry page: '+a.id);
   }
   console.log('Sunbiz additions',sunbiz.size,'· service-area only, no street address');
+}
+function pagedIndustryHas(p,id){
+  const basePath='industries/'+p.category.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+  for(const f of files){
+    if(!f.startsWith(basePath+'/page/')||!f.endsWith('.html'))continue;
+    if(read(f).includes('profiles/'+id+'"'))return true;
+  }
+  return false;
+}
+
+// Marion Coverage Integration checks.
+{
+  assert.equal(contractors.size,920,'Expected 920 service-area DBPR contractors');
+  assert.equal(nonprofits.size,1228,'Expected 1,228 net-new IRS 501(c)(3) nonprofits');
+  assert.equal(nonprofitBadges.size,140,'Expected 140 existing listings badged as IRS 501(c)(3)');
+  const coords=JSON.parse(read('assets/marion-coordinates.json'));
+  const stamps=JSON.parse(read('assets/dbpr-verified.json'));
+  const mapped=JSON.parse(read('assets/mapped-addresses.json'));
+  const mappedIds=new Set(mapped.map(([,id])=>id));
+  const offer=playbookOffer.replaceAll('&','&amp;');
+  for(const [id,p] of contractors){
+    const h=read('profiles/'+id+'.html');
+    assert(h.includes('<span class="dbpr-badge">'+dbprLicenseLabel(p).replaceAll('&','&amp;')+'</span>'),'DBPR stamp missing on service-area contractor '+id);
+    assert(h.includes('<dt>Service area</dt><dd>'+p.serviceArea.replaceAll('&','&amp;')+'</dd>'),'Service area missing on '+id);
+    assert(h.includes(offer),'Lean Contractor Playbook offer missing on '+id);
+    assert(h.includes('no street address is published'),'Service-area statement missing on '+id);
+    for(const l of p.licenses)assert(h.includes('<li>'+l.number+' '),'License '+l.number+' missing on '+id);
+    assert.deepEqual(stamps[id],p.licenses.map(l=>l.number),'Search stamp mismatch on '+id);
+    assert(!coords[id]&&!mappedIds.has(id),'Service-area contractor must not be pinned or mapped: '+id);
+    const list=read('industries/'+p.category.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.html');
+    assert(list.includes('profiles/'+id+'"')||pagedIndustryHas(p,id),'Service-area contractor missing from its industry pages: '+id);
+  }
+  for(const [id,n] of nonprofits){
+    const h=read('profiles/'+id+'.html');
+    assert(h.includes('<span class="nonprofit-badge">'+nonprofitBadge+'</span>'),'Nonprofit badge missing on '+id);
+    assert(h.includes('EIN '+n.ein.slice(0,2)+'-'+n.ein.slice(2)),'EIN missing on '+id);
+    assert(!coords[id]&&!mappedIds.has(id),'Nonprofit must not be pinned or mapped: '+id);
+  }
+  for(const [id] of nonprofitBadges){
+    assert(read('profiles/'+id+'.html').includes('<span class="nonprofit-badge">'+nonprofitBadge+'</span>'),'Nonprofit badge missing on existing listing '+id);
+  }
+  const badges=[...files].filter(f=>f.startsWith('profiles/')&&f.endsWith('.html')&&read(f).includes('<span class="nonprofit-badge">')).length;
+  assert.equal(badges,nonprofits.size+nonprofitBadges.size,'Unexpected nonprofit badge count');
+  const profileBadges=[...files].filter(f=>f.startsWith('profiles/')&&f.endsWith('.html')&&read(f).includes('class="dbpr-badge"')).length;
+  assert.equal(profileBadges,dbpr.size+contractors.size,'Unexpected DBPR badge count');
+  assert.equal(Object.keys(stamps).length,dbpr.size+contractors.size,'dbpr-verified.json count');
+  // Lean Contractor Playbook offer on every trade page that lists service-area contractors.
+  const trades=new Set([...contractors.values()].map(p=>'industries/'+p.category.toLowerCase().replace(/[^a-z0-9]+/g,'-')));
+  for(const t of trades)assert(read(t+'.html').includes(offer),'Lean Contractor Playbook offer missing on '+t);
+  // Nonprofits hub.
+  assert(pages.has('nonprofits'),'Nonprofits hub missing');
+  const hub=read('nonprofits.html');
+  assert(hub.includes('<link rel="canonical" href="'+base+'/nonprofits">'),'Nonprofits hub canonical');
+  assert(hub.includes('"@type":"CollectionPage"'),'Nonprofits hub CollectionPage');
+  assert(sitemapUrls.includes(base+'/nonprofits'),'Nonprofits hub missing from sitemap');
+  const hubIds=new Set([...hub.matchAll(/href="\/business-index\/profiles\/([^"]+)"/g)].map(m=>m[1]));
+  assert.deepEqual([...hubIds].sort(),[...nonprofits.keys(),...nonprofitBadges.keys()].sort(),'Nonprofits hub must link every confirmed nonprofit exactly');
+  assert(read('index.html').includes('href="/business-index/nonprofits"'),'Home page must link the nonprofits hub');
+  for(const f of files)if(f.endsWith('.html'))assert(read(f).includes('class="footer-nonprofits"'),'Footer nonprofit link missing on '+f);
+  // Held records stay unpublished.
+  const publishedEins=new Set([...nonprofits.values()].map(n=>n.ein));
+  for(const h of [...irsNonprofits.heldForReview.possible_name_review,...irsNonprofits.heldForReview.exact_match_shared_listing]){
+    assert(!publishedEins.has(h.ein),'Held nonprofit published: '+h.ein);
+  }
+  // R & L Carriers remains the existing release listing.
+  const rl=rows.filter(r=>/^R\s*(?:&amp;|&|\+)\s*L\s+Carriers$/i.test(r[0]));
+  assert.equal(rl.length,1,'R & L Carriers must appear exactly once');
+  assert(pages.has('profiles/'+rl[0][1]),'R & L Carriers profile missing');
+  console.log('Coverage: service-area DBPR contractors',contractors.size,'· net-new IRS nonprofits',nonprofits.size,'· existing listings badged 501(c)(3)',nonprofitBadges.size,'· R & L Carriers',rl[0][1]);
 }
 console.log('PASS',pages.size,'reachable pages,',ids.size,'Marion profiles,',groups.size-5,'industries, 4 listing cities plus Dunnellon,',sitemapProfiles.size,'sitemap profiles,',JSON.parse(read('assets/equine.json')).length,'equine listings,',categoryFixes.size,'category corrections. Tampa, Orlando and Savannah excluded.');
