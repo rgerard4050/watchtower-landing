@@ -1,12 +1,15 @@
 ﻿// Compare the public tree with the independent, unfiltered release.
 import assert from 'node:assert/strict';
-import {readFileSync,readdirSync} from 'node:fs';
+import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
+import {equineListings,equineSections,correctCategories} from './equine-directory.mjs';
 const [root,release]=process.argv.slice(2);
 assert(root && release,'Provide public output and original release');
 const read=(file,dir=root)=>readFileSync(join(dir,'business-index',file),'utf8');
 const rows=JSON.parse(read('assets/search-fl.json'));
 const expected=JSON.parse(read('assets/search-fl.json',release)).filter(r=>r[3]==='Marion County');
+// The build applies deterministic equine category corrections; mirror them on the independent release copy.
+const categoryFixes=correctCategories(expected);
 const byId=dataset=>new Map(dataset.map(r=>[r[1],r]));
 assert.equal(rows.length,8340);
 assert.equal(byId(rows).size,8340);
@@ -21,9 +24,20 @@ const pages=new Set([...files].filter(f=>f.endsWith('.html')).map(f=>f==='index.
 assert.equal([...pages].filter(p=>p.startsWith('profiles/')).length,8340);
 assert(!files.has('assets/search-ga.json'));
 const base='https://directory.ocalaassetsecurity.com/business-index';
+const robotsPath=join(root,'robots.txt');
+assert(existsSync(robotsPath),'robots.txt missing from the output root');
+const robots=readFileSync(robotsPath,'utf8');
+assert(robots.includes('Sitemap: '+base+'/sitemap.xml'),'robots.txt must reference the directory sitemap');
+assert(/^Disallow:\s*\/admin\/\s*$/m.test(robots),'robots.txt must disallow /admin/');
+assert(!/^Disallow:\s*\/(?:business-index\/?)?\s*$/m.test(robots),'robots.txt must not block the directory');
 const locations=xml=>[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
 assert.deepEqual(locations(read('sitemap.xml')),[base+'/sitemaps/marion.xml']);
-assert.deepEqual(locations(read('sitemaps/marion.xml')).sort(),[...pages].map(p=>base+(p?'/'+p:'/')).sort());
+const sitemapUrls=locations(read('sitemaps/marion.xml'));
+assert.deepEqual(sitemapUrls.sort(),[...pages].map(p=>base+(p?'/'+p:'/')).sort());
+const sitemapProfiles=new Set(sitemapUrls.filter(u=>u.startsWith(base+'/profiles/')).map(u=>u.slice((base+'/profiles/').length)));
+assert.equal(sitemapProfiles.size,8340,'Sitemap must list every Marion profile');
+for(const id of ids.keys())assert(sitemapProfiles.has(id),'Profile missing from sitemap: '+id);
+assert(sitemapUrls.includes(base+'/equine'),'Equine hub missing from sitemap');
 const groups=new Map([['locations/fl/12083',new Set(ids.keys())]]);
 for(const r of expected)for(const [field,folder] of [[2,'locations/fl/12083/'],[4,'industries/']]){
   const path=folder+r[field].toLowerCase().split(' ').join('-');
@@ -59,6 +73,28 @@ for(const p of pages){
 }
 for(const [name,remaining] of groups)assert.equal(remaining.size,0,name);
 const reached=new Set(['']);
+// Equine hub, Equine filter data and corrected profile categories.
+{
+  const equineIds=JSON.parse(read('assets/equine.json'));
+  assert.deepEqual([...equineIds].sort(),equineListings.map(e=>e[0]).sort(),'assets/equine.json must list the audited equine records');
+  for(const id of equineIds)assert(ids.has(id),'Equine id not in Marion index: '+id);
+  assert(pages.has('equine'),'Equine hub page missing');
+  const hub=read('equine.html');
+  assert(hub.includes('<link rel="canonical" href="'+base+'/equine">'),'Equine hub canonical');
+  assert(hub.includes('<meta name="description" content="')&&/<title>[^<]*Equine[^<]*<\/title>/.test(hub),'Equine hub meta');
+  const hubProfiles=new Set([...hub.matchAll(/href="\/business-index\/profiles\/([^"]+)"/g)].map(m=>m[1]));
+  assert.deepEqual([...hubProfiles].sort(),[...equineIds].sort(),'Equine hub must link every equine profile exactly');
+  const slug=s=>s.toLowerCase().replaceAll('&','and').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  for(const section of equineSections)assert(hub.includes('id="'+slug(section)+'"'),'Equine hub section '+section);
+  assert(hub.includes('href="/business-index/?local=equine"'),'Equine hub must link the Equine filter view');
+  assert(read('index.html').includes('href="/business-index/equine"'),'Home page must link the Equine hub');
+  assert(read('assets/modern-search.js').includes("load('equine')"),'Search must load the equine list');
+  for(const [id,[from,to]] of categoryFixes){
+    const h=read('profiles/'+id+'.html');
+    assert(h.includes('<dd>'+to+'</dd>')||h.includes('>'+to+'</a></dd>'),'Corrected category missing on '+id);
+    assert(!h.includes('<dd>'+from+'</dd>')&&!h.includes('under '+from+'.'),'Source category remains on '+id);
+  }
+}
 for(const path of reached)for(const link of linked.get(path))if(pages.has(link))reached.add(link);
 assert.deepEqual([...pages].filter(p=>!reached.has(p)),[]);
-console.log('PASS',pages.size,'reachable pages,',ids.size,'Marion profiles,',groups.size-5,'industries, 4 cities. Tampa, Orlando and Savannah excluded.');
+console.log('PASS',pages.size,'reachable pages,',ids.size,'Marion profiles,',groups.size-5,'industries, 4 cities,',sitemapProfiles.size,'sitemap profiles,',equineListings.length,'equine listings,',categoryFixes.size,'category corrections. Tampa, Orlando and Savannah excluded.');

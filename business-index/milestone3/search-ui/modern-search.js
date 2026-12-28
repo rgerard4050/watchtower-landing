@@ -70,6 +70,13 @@ function edit(a,b){
  }
  return line[b.length];
 }
+// Chain counters and kiosks (Redbox, Western Union, Coinstar, U-Haul Neighborhood Dealers, crypto ATMs, standalone ATMs)
+// sink below local businesses in default browse and broad searches, but rank normally when the query names them.
+const clutterName=/\b(?:redbox|western union|coinstar|bitcoin depot|coinflip|liberty ?x|cardtronics|allpoint)\b|\bu haul neighborhood dealer\b|\batms?\b/;
+const amenityAtm=/\bbank atms?$/;
+const isClutter=r=>clutterName.test(r.n)&&!(amenityAtm.test(r.n)&&!/\bof america atms?$/.test(r.n));
+const namesIt=(r,q,terms)=>!!q&&terms.every(t=>r.words.some(w=>w.startsWith(t)));
+const demoted=(r,q,terms)=>isClutter(r)&&!namesIt(r,q,terms)?1:0;
 function score(r,q,terms){
  if(!q)return 1;
  if(cityNames.has(q))return norm(r.city)===q?1:0;
@@ -114,7 +121,7 @@ function run(){
   r.score=score(r,q,terms);
   if(r.score)filtered.push(r);
  }
- filtered.sort((a,b)=>Number(b.featured)-Number(a.featured)||(origin?a.distance-b.distance:0)||b.score-a.score||a.order-b.order);
+ filtered.sort((a,b)=>Number(b.featured)-Number(a.featured)||demoted(a,q,terms)-demoted(b,q,terms)||(origin?a.distance-b.distance:0)||b.score-a.score||a.order-b.order);
  shown=0;list.replaceChildren();scroll.scrollTop=0;
  const mapped=filtered.reduce((n,r)=>n+Number(!!r.pt),0);
  $('#search-status').textContent=fmt(filtered.length)+' Marion County businesses · '+fmt(mapped)+' mapped';
@@ -502,7 +509,10 @@ for(const [label,,symbol] of categories){
  },{passive:true});
 }
 async function init(){
-const [data,points,icons,featured,state]=await Promise.all([...['search-fl','marion-coordinates','icons'].map(load),activeFeatured(),directoryState()]);
+const [data,points,icons,featured,state,equineIds]=await Promise.all([...['search-fl','marion-coordinates','icons'].map(load),activeFeatured(),directoryState(),
+  // Build-generated list of equine listings, so the Equine filter works before any owner tags exist.
+  load('equine').catch(()=>[])]);
+ const equineSet=new Set(equineIds);
   symbols=icons;coords=points;
   document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
   const states=state;
@@ -510,7 +520,7 @@ const [data,points,icons,featured,state]=await Promise.all([...['search-fl','mar
    const n=norm(name),s=states.get(id)||{};
    return {name,id,featured:Number(s.is_featured)===1||featured.has(id),verified:s.claim_status==='approved',
     claim_status:s.claim_status||'unclaimed',
-    local:{locallyOwned:!!s.is_locally_owned,veteranOwned:!!s.is_veteran_owned,equine:!!s.is_equine,familyOwned:!!s.is_family_owned},
+    local:{locallyOwned:!!s.is_locally_owned,veteranOwned:!!s.is_veteran_owned,equine:!!s.is_equine||equineSet.has(id),familyOwned:!!s.is_family_owned},
     phone:s.phone||'',website:s.website||'',hours:s.hours||'',shortDescription:s.short_description||'',services:s.services||'',
     lastVerified:s.last_verified||null,lastUpdated:s.last_updated||null,
     city,type,order,n,words:n.split(' '),hay:norm([name,city,county,type].join(' ')),pt:coords[id],icon:kind(type)};
@@ -522,6 +532,15 @@ const [data,points,icons,featured,state]=await Promise.all([...['search-fl','mar
  placeholder();small.addEventListener('change',placeholder);
  input.value=new URLSearchParams(location.search).get('q')||'';
  bind();
+ // Shareable filtered views, e.g. /business-index/?local=equine or ?industry=Horse%20Boarding.
+ const params=new URLSearchParams(location.search);
+ const wantedLocal=params.get('local');
+ if(localLabels.some(([key])=>key===wantedLocal)){
+  localFilters.add(wantedLocal);
+  document.querySelector('[data-local="'+wantedLocal+'"]')?.setAttribute('aria-pressed','true');
+ }
+ const wantedIndustry=params.get('industry');
+ if(wantedIndustry&&[...industry.options].some(o=>o.value===wantedIndustry))changeCategory(wantedIndustry,true);
  const message=text=>{$('#map-message').hidden=false;$('#map-message').textContent=text};
  try{
   map=publicMap({icons:icon,onError:message,onSelect:id=>{body.classList.remove('closed');openDetail(ids.get(id),true)},

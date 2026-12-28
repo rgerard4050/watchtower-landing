@@ -35,7 +35,10 @@ const ids=new Set(rows.map(r=>r[1]));
 assert.equal(rows.length,8340);
 assert.equal(ids.size,rows.length);
 import {presentation} from '../ingestion/intelligence/presentation.mjs';
+import {equineListings,equineSections,correctCategories,correctProfileCategory} from './equine-directory.mjs';
 const enhance=presentation(rows,put,process.argv[4]);
+// Correct clearly miscategorized equine records before cities, industries and profiles are generated.
+const categoryFixes=correctCategories(rows);
 const county='locations/fl/12083';
 const fmt=n=>n.toLocaleString('en-US');
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -60,9 +63,13 @@ const link=(path,label)=>'<a href="'+base+'/'+path+'">'+label+'</a>';
 const links=items=>'<ul class="directory-links">'+items.map(g=>
   '<li>'+link(g.path,escape(g.name)+'<span>'+fmt(g.members.length)+'</span>')+'</li>').join('\n')+'</ul>';
 const cityLinks='<h2>Browse cities</h2>'+links(cities);
-const template=ui('search-ui/index.html').toString().replaceAll('{{total}}',fmt(rows.length));
-page('',template.replace('<!-- county-browse -->',cityLinks+'<h2>Browse industries</h2>'+links(industries.slice(0,12))));
+let template=ui('search-ui/index.html').toString().replaceAll('{{total}}',fmt(rows.length));
+// Link the equine hub from the directory navigation on the home page and every browse page.
+template=template.replaceAll('<a href="/business-index/industries">Industries</a>','<a href="/business-index/industries">Industries</a><a href="/business-index/equine">Equine</a>');
+page('',template.replace('<!-- county-browse -->',cityLinks+'<h2>Browse industries</h2>'+links(industries.slice(0,12))+
+  '<p>'+link('equine','Equine businesses in Marion County')+'</p>'));
 const header=template.match(/<header>.*?<\/header>/s)[0];
+assert(header.includes('/business-index/equine'),'Equine navigation link');
 function browse(path,title,total,body){
   const canonical=origin+base+'/'+path;
   const heading=escape(title);
@@ -95,6 +102,8 @@ for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...i
   }
 }
 for(const file of ['404.html','_headers','_redirects'])write(file,readFileSync(join(source,file)));
+// Root robots.txt for the directory host: crawl the public directory, keep the admin UI out, advertise the sitemap.
+write('robots.txt','User-agent: *\nAllow: /business-index/\nDisallow: /admin/\n\nSitemap: '+origin+base+'/sitemap.xml\n');
 for(const file of ['assets/directory.css','assets/directory.js','assets/marion-actions.js','assets/icons/map-pin.svg','assets/icons/mic.svg',
   'licenses/apache-2.0.txt','licenses/cc0-1.0.txt','licenses/cdla-permissive-2.0.txt','licenses/foursquare-notice.txt','openapi.json']){
   put(file,read(file));
@@ -115,6 +124,7 @@ function branded(html){
 }
 for(const name of ['sources','developers'])page(name,branded(read(name+'.html')));
 const streets=new Map();
+const profiles=[];
 for(const [,id,city,,industry] of rows){
   assert(/^place-[a-f0-9-]+$/.test(id));
   const path='profiles/'+id;
@@ -129,12 +139,82 @@ for(const [,id,city,,industry] of rows){
       else if(prior&&String(coords[prior])!==String(coords[id]))streets.set(address,null);
     }
   }
-  page(path,html);
+  const fix=categoryFixes.get(id);
+  profiles.push({id,path,html:fix?correctProfileCategory(html,...fix):html});
 }
+// Profiles that share an identical <title> (chain kiosks, branches) get the street address added,
+// plus a short ID when the street is missing or shared, so every profile title is unique.
+{
+  const titleOf=html=>html.match(/<title>([^<]*)<\/title>/)?.[1];
+  const streetOf=html=>{
+    const address=html.match(/<dt>Published address<\/dt><dd>([^<]*)<\/dd>/)?.[1];
+    return address?address.split(',')[0].trim():'';
+  };
+  const shortId=id=>id.replace(/^place-/,'').slice(0,8);
+  const byTitle=Map.groupBy(profiles,p=>titleOf(p.html));
+  const used=new Set([...byTitle].filter(([,m])=>m.length===1).map(([t])=>t));
+  const withLabel=(title,label)=>title.includes(' in ')?title.replace(' in ',()=>' ('+label+') in '):
+    title.includes(' | ')?title.replace(' | ',()=>' ('+label+') | '):title+' ('+label+')';
+  for(const [title,members] of byTitle){
+    if(members.length<2)continue;
+    assert(title,members[0].id);
+    const streets=new Map();
+    for(const m of members){const s=streetOf(m.html).toLowerCase();streets.set(s,(streets.get(s)||0)+1)}
+    for(const m of members){
+      const street=streetOf(m.html);
+      const label=!street||streets.get(street.toLowerCase())>1?[street,shortId(m.id)].filter(Boolean).join(' · '):street;
+      let next=withLabel(title,label);
+      for(let n=12;used.has(next)&&n<=36;n+=4)next=withLabel(title,[street,m.id.replace(/^place-/,'').slice(0,n)].filter(Boolean).join(' · '));
+      assert(!used.has(next),'Could not disambiguate '+m.id);
+      used.add(next);
+      m.html=m.html.replace('<title>'+title+'</title>',()=>'<title>'+next+'</title>');
+    }
+  }
+  assert.equal(new Set(profiles.map(p=>titleOf(p.html))).size,profiles.length,'Duplicate profile titles remain');
+}
+for(const {path,html} of profiles)page(path,html);
 put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>id)));
+// Equine hub and Equine filter: existing Marion records only, grouped into the hub sections.
+{
+  const byId=new Map(rows.map(r=>[r[1],r]));
+  const equine=equineListings.map(([id,name,section])=>{
+    const row=byId.get(id);
+    assert(row&&row[0]===name,'Equine listing missing or renamed: '+id);
+    assert(equineSections.includes(section),section);
+    return {id,name,section,city:row[2],industry:row[4]};
+  });
+  assert.equal(new Set(equine.map(e=>e.id)).size,equine.length);
+  put('assets/equine.json',JSON.stringify(equine.map(e=>e.id).sort()));
+  const sectionSlug=s=>slug(s.replaceAll('&','and'));
+  const industryPath=name=>'industries/'+slug(name);
+  const sections=equineSections.map(section=>{
+    const members=equine.filter(e=>e.section===section).sort((a,b)=>a.name.localeCompare(b.name,'en'));
+    assert(members.length,section);
+    const types=[...new Set(members.map(e=>e.industry))].sort((a,b)=>a.localeCompare(b,'en'));
+    return '<section id="'+sectionSlug(section)+'"><h2>'+escape(section)+'<span> '+fmt(members.length)+'</span></h2>'+
+      '<ul class="directory-links listings">'+members.map(e=>'<li>'+link('profiles/'+e.id,escape(e.name)+'<span>'+escape(e.city+' · '+e.industry)+'</span>')+'</li>').join('\n')+'</ul>'+
+      '<p>Browse by industry: '+types.map(t=>link(industryPath(t),escape(t))).join(' · ')+'</p></section>';
+  }).join('\n');
+  const title='Equine Businesses in Ocala & Marion County';
+  const description=fmt(equine.length)+' Marion County equine listings: horse boarding, trainers and lessons, equine veterinarians, feed and tack, equestrian facilities and farms, and horse transport and services.';
+  const canonical=origin+base+'/equine';
+  page('equine','<!doctype html><html lang="en"><head><meta charset="utf-8">'+
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow">'+
+    '<title>'+title+' | Sentinel Business Index</title><meta name="description" content="'+escape(description)+'">'+
+    '<link rel="canonical" href="'+canonical+'"><meta property="og:type" content="website"><meta property="og:url" content="'+canonical+'">'+
+    '<meta property="og:title" content="'+title+' | Sentinel Business Index"><meta property="og:description" content="'+escape(description)+'">'+
+    '<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:title,url:canonical,description})+'</script>'+
+    '<link rel="stylesheet" href="'+base+'/assets/modern-search.css"></head><body>'+header+
+    '<main><section class="hero"><p class="eyebrow">Marion County, Florida</p><h1>'+title+'</h1><p class="lede">'+escape(description)+'</p></section>'+
+    '<p><a href="'+base+'/?local=equine">Open the Equine filter in directory search</a> · '+link(county,'All Marion County businesses')+'</p>'+
+    '<nav aria-label="Equine sections"><ul class="directory-links">'+equineSections.map(section=>'<li><a href="#'+sectionSlug(section)+'">'+escape(section)+'<span>'+
+      fmt(equine.filter(e=>e.section===section).length)+'</span></a></li>').join('')+'</ul></nav>'+
+    sections+'<p>Publisher-listed business information from Overture Maps. Inclusion here reflects the listed name and category; independent operating-status verification has not been completed.</p>'+
+    '</main><footer>'+link('sources','Sources and verification')+'</footer></body></html>');
+}
 const xml='<?xml version="1.0" encoding="UTF-8"?>\n';
 const ns=' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
 put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(paths,p=>'<url><loc>'+origin+base+(p?'/'+p:'/')+'</loc></url>').join('\n')+'</urlset>');
 put('sitemap.xml',xml+'<sitemapindex'+ns+'><sitemap><loc>'+origin+base+'/sitemaps/marion.xml</loc></sitemap></sitemapindex>');
-console.log({profiles:ids.size,cities:cities.length,industries:industries.length,pages:paths.size});
+console.log({profiles:ids.size,cities:cities.length,industries:industries.length,pages:paths.size,equine:equineListings.length,categoryFixes:categoryFixes.size});
 
