@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {equineListings,equineSections,correctCategories} from './equine-directory.mjs';
-import {overrides,removedIds,expectedCount,publishedCount,applyHygiene,dbprStamps,stampLabel,auditLogLine,sunbizAdditions,addSunbizListings} from './marion-hygiene.mjs';
+import {overrides,removedIds,expectedCount,publishedCount,applyHygiene,applyListingOverrides,dbprStamps,stampLabel,auditLogLine,sunbizAdditions,addSunbizListings} from './marion-hygiene.mjs';
 import {addCoverageListings,serviceAreaDbpr,irsNonprofits,dbprLicenseLabel,playbookOffer,nonprofitBadge,isListingCity,streetLike} from './marion-coverage.mjs';
 const [root,release]=process.argv.slice(2);
 assert(root && release,'Provide public output and original release');
@@ -16,6 +16,7 @@ const categoryFixes=correctCategories(expected);
 // Mirror the audited Dec 28, 2026 hygiene pass: 26 exact duplicate copies removed, 13 audited category fixes.
 for(const [id,fix] of applyHygiene(expected))categoryFixes.set(id,fix);
 const dbpr=dbprStamps(expected);
+applyListingOverrides(expected);
 // Mirror the Sunbiz-verified service-area listings added after the release.
 const sunbiz=addSunbizListings(expected);
 // Mirror the Marion Coverage Integration additions.
@@ -427,5 +428,28 @@ function pagedIndustryHas(p,id){
   assert(alex.includes('data-qr-subtitle="SENTINEL VERIFIED · FOUNDING MEMBER #001"'),'Marion Fence LLC QR subtitle');
   assert(!JSON.parse(read('assets/marion-coordinates.json'))[alexId],'Marion Fence LLC must not be pinned');
   console.log('QR Code button on',withQr,'profiles · sentinel-qr.js encoder present · Marion Fence LLC website + phone, no street address, no free-website callout');
+}
+// Exxon at 963 E Silver Springs Blvd: corrected storefront listing with its address and map pin preserved.
+{
+  const exxonId='place-c5257318-8d8a-4920-a971-ca27caa794cc';
+  const exxon=read('profiles/'+exxonId+'.html');
+  assert(exxon.includes('<h1>Exxon</h1>'),'Exxon heading missing');
+  assert(exxon.includes('<dt>Industry</dt><dd><a href="/business-index/industries/gas-station">Gas Station</a></dd>'),'Exxon Gas Station industry missing');
+  assert(exxon.includes('<a class="cta" href="tel:+13523685712">Call (352) 368-5712</a>'),'Exxon phone missing');
+  assert(exxon.toLowerCase().includes('<dt>published address</dt><dd>963 e silver springs blvd, ocala, fl, 34470-6707</dd>'),'Exxon storefront address missing');
+  assert(exxon.includes('<button type="button" class="cta-secondary qr-code-button" data-qr-name="Exxon" data-qr-url="'+base+'/profiles/'+exxonId+'"'),'Exxon QR Code button missing');
+  assert(exxon.includes('>QR Code</button>'),'Exxon QR Code button label missing');
+  assert(!/chevron/i.test(exxon),'Stale Chevron details remain on Exxon profile');
+  assert(exxon.includes('href="https://www.exxonmobil.com"'),'Exxon website missing');
+  const data=[...exxon.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(x=>JSON.parse(x[1])).find(x=>x['@type']==='LocalBusiness');
+  assert.equal(data.name,'Exxon');
+  assert.equal(data.telephone,'+13523685712');
+  assert.equal(data.address.streetAddress.toLowerCase(),'963 e silver springs blvd');
+  assert.equal(data.address.postalCode,'34470-6707');
+  const originalCoords=JSON.parse(read('assets/marion-coordinates.json',release))[exxonId];
+  assert(originalCoords,'Exxon release coordinates missing');
+  assert.deepEqual(JSON.parse(read('assets/marion-coordinates.json'))[exxonId],originalCoords,'Exxon map pin changed');
+  assert([...files].some(f=>(f==='industries/gas-station.html'||f.startsWith('industries/gas-station/page/'))&&read(f).includes('profiles/'+exxonId+'"')),'Exxon missing from Gas Station industry');
+  console.log('Exxon 963 E Silver Springs Blvd: name, Gas Station, phone, storefront address, map pin and QR Code verified');
 }
 console.log('PASS',pages.size,'reachable pages,',ids.size,'Marion profiles,',groups.size-5,'industries, 4 listing cities plus Dunnellon,',sitemapProfiles.size,'sitemap profiles,',JSON.parse(read('assets/equine.json')).length,'equine listings,',categoryFixes.size,'category corrections. Tampa, Orlando and Savannah excluded.');

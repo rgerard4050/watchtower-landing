@@ -35,6 +35,66 @@ export function applyHygiene(rows){
   return changed;
 }
 
+// Corrections to existing physical storefront listings. Addresses and map coordinates stay as published.
+export const listingOverrides=new Map((overrides.listingOverrides??[]).map(o=>[o.id,o]));
+export function applyListingOverrides(rows){
+  assert.equal(listingOverrides.size,(overrides.listingOverrides??[]).length,'Duplicate listing override');
+  const byId=new Map(rows.map(r=>[r[1],r]));
+  for(const o of listingOverrides.values()){
+    const row=byId.get(o.id);
+    assert(row&&row[0]===o.original.name&&row[4]===o.original.industry,'Unexpected listing override target '+o.id);
+    assert(typeof o.name==='string'&&o.name.trim()&&typeof o.industry==='string'&&o.industry.trim(),'Invalid listing override '+o.id);
+    if(o.phone)assert(/^\+1[0-9]{10}$/.test(o.phone),'Unexpected phone on '+o.id);
+    if(o.website)assert(/^https:\/\/[^"<> ]+$/.test(o.website),'Unexpected website on '+o.id);
+    row[0]=o.name;
+    row[4]=o.industry;
+  }
+}
+
+// Rewrite the existing storefront profile while preserving its published address and source information.
+export function correctListingProfile(html,id){
+  const o=listingOverrides.get(id);
+  if(!o)return html;
+  assert(!html.includes('data-service-area-only="true"')&&!html.includes('<dt>Service area</dt>'),'Storefront override on a service-area listing: '+id);
+  const address='<dt>Published address</dt><dd>'+escape(o.address)+'</dd>';
+  assert(html.includes(address),'Unexpected storefront address on '+id);
+  const oldName=escape(o.original.name),name=escape(o.name),oldIndustry=escape(o.original.industry),industry=escape(o.industry);
+  const change=(from,to)=>{assert(html.includes(from),'Listing override markup missing on '+id+': '+from);html=html.replace(from,()=>to)};
+  change('<h1>'+oldName+'</h1>','<h1>'+name+'</h1>');
+  change('<title>'+oldName,'<title>'+name);
+  change('<p class="lede">'+oldName+' is publisher-listed','<p class="lede">'+name+' is publisher-listed');
+  change('<meta name="description" content="'+oldName+' is publisher-listed','<meta name="description" content="'+name+' is publisher-listed');
+  change('under '+oldIndustry+'.','under '+industry+'.');
+  change('under '+oldIndustry+'.','under '+industry+'.');
+  change('<p class="eyebrow">'+oldIndustry+' · ','<p class="eyebrow">'+industry+' · ');
+  change('<dt>Industry</dt><dd>'+oldIndustry+'</dd>','<dt>Industry</dt><dd>'+industry+'</dd>');
+  const actions=html.match(/<div class="profile-actions">([\s\S]*?)<\/div>/);
+  assert(actions,'Profile actions missing for '+id);
+  let inner=actions[1];
+  if(o.website){
+    const link='<a class="cta" href="'+escape(o.website)+'" rel="noopener noreferrer">Visit business website</a>';
+    const previous=websiteOf(html);
+    inner=previous?inner.replace(previous[0],()=>link):link+' '+inner;
+  }
+  if(o.phone){
+    const d=o.phone.slice(2);
+    const link='<a class="cta" href="tel:'+o.phone+'">Call ('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6)+'</a>';
+    const previous=phoneOf(html);
+    inner=previous?inner.replace(previous[0],()=>link):inner.trimEnd()+' '+link;
+  }
+  html=html.replace(actions[0],()=>'<div class="profile-actions">'+inner.trim()+'</div>');
+  html=html.replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,(tag,json)=>{
+    const data=JSON.parse(json);
+    const business=[data].flat().find(item=>['Place','LocalBusiness'].includes(item['@type']));
+    if(!business)return tag;
+    business.name=o.name;
+    if(o.phone)business.telephone=o.phone;
+    if(o.website)business.sameAs=[o.website];
+    return '<script type="application/ld+json">'+JSON.stringify(data).replaceAll('<','\\u003c')+'<\/script>';
+  });
+  return html;
+}
+
 // id -> DBPR stamp, only for listings that remain after duplicate removal.
 export function dbprStamps(rows){
   const byId=new Map(rows.map(r=>[r[1],r])),stamps=new Map();

@@ -3516,5 +3516,20 @@
       "stamp": "Sentinel Verified · FL Sunbiz Active (L15000079191)",
       "source": "https://search.sunbiz.org/Inquiry/CorporationSearch/SearchResultDetail?inquirytype=EntityName&directionType=CurrentList&searchNameOrder=PETERBUILTFENCE%20L150000791910&aggregateId=flal-l15000079191-5416c6b0-cd70-4004-8a93-849ca1dee5af"
     }
+  ],
+  "listingOverrides": [
+    {
+      "id": "place-c5257318-8d8a-4920-a971-ca27caa794cc",
+      "original": {
+        "name": "Chevron",
+        "industry": "Convenience Store"
+      },
+      "name": "Exxon",
+      "industry": "Gas Station",
+      "phone": "+13523685712",
+      "website": "https://www.exxonmobil.com",
+      "address": "963 E SILVER SPRINGS BLVD, Ocala, FL, 34470-6707",
+      "reason": "Physical retail gas station at E Silver Springs Blvd and NE 10th Ave is now an Exxon; public store phone and ExxonMobil website replace stale Chevron details."
+    }
   ]
 }

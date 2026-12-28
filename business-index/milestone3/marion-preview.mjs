@@ -36,7 +36,7 @@ assert.equal(rows.length,RELEASE_COUNT);
 assert.equal(releaseIds.size,rows.length);
 import {presentation} from '../ingestion/intelligence/presentation.mjs';
 import {equineListings,equineSections,correctCategories,correctProfileCategory} from './equine-directory.mjs';
-import {RELEASE_COUNT,removedIds,applyHygiene,dbprStamps,stampProfile,listBadge,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter,addSunbizListings,sunbizProfile,stampSunbizProfile,sunbizListBadge} from './marion-hygiene.mjs';
+import {RELEASE_COUNT,removedIds,applyHygiene,applyListingOverrides,correctListingProfile,dbprStamps,stampProfile,listBadge,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter,addSunbizListings,sunbizProfile,stampSunbizProfile,sunbizListBadge} from './marion-hygiene.mjs';
 import {categoryGuides,categoryGuide,categoryGuideCss} from './marion-category-guides.mjs';
 import {addCoverageListings,contractorProfile,contractorListBadge,nonprofitProfile,nonprofitListBadge,badgeExistingNonprofit,coverageCss,isListingCity,streetLike} from './marion-coverage.mjs';
 const enhance=presentation(rows,put,process.argv[4]);
@@ -45,6 +45,7 @@ const categoryFixes=correctCategories(rows);
 // Audited Dec 28, 2026 hygiene: remove the 26 exact duplicate copies, then apply the audited category fixes.
 for(const [id,fix] of applyHygiene(rows))categoryFixes.set(id,fix);
 const dbpr=dbprStamps(rows);
+applyListingOverrides(rows);
 // Sunbiz-verified service-area listings added after the release (Marion Fence LLC, Peter Built Fence, LLC).
 const sunbiz=addSunbizListings(rows);
 // Marion Coverage Integration: 920 service-area licensed DBPR contractors and net-new IRS 501(c)(3) nonprofits.
@@ -352,10 +353,10 @@ for(const [name,id,city,,industry] of rows){
   }
   const fix=categoryFixes.get(id);
   const corrected=fix?correctProfileCategory(html,...fix):html;
-  let merged=corrected;
+  let merged=correctListingProfile(corrected,id);
   if(duplicateSource.has(id)){
     // Carry phone, website or social links the kept record lacks over from its removed duplicate copy.
-    const result=coalesceContacts(corrected,branded(read('profiles/'+duplicateSource.get(id)+'.html')),id);
+    const result=coalesceContacts(merged,branded(read('profiles/'+duplicateSource.get(id)+'.html')),id);
     merged=result.html;
     if(result.carried.length)carriedContacts.push({id,name,carried:result.carried});
   }
