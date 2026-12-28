@@ -9,7 +9,7 @@ const {createHandler,retry}=require('../server/commercial-inquiry');
 async function verify(){
   const dir=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'sentinel-'));
   const {db,store}=await setup(dir);
-  const handler=createHandler(store,randomUUID());
+  const handler=createHandler(store,randomUUID(),null);
   let posts=0;
   const server=require('node:http').createServer((req,res)=>{
     if(req.url==='/api/commercial-inquiry'){posts++;return handler(req,res)}
@@ -42,6 +42,7 @@ async function verify(){
       console.log(width,'focus, plan and fit passed');
       if(width!==390)continue;
       await page.fill('[name=name]','[SMOKE-TEST]');
+      await page.fill('[name=business_name]','Test Workshop');
       await page.fill('[name=email]','qa@example.invalid');
       await page.fill('textarea[name=message]','[SMOKE-TEST] Inventory request');
       await page.check('[name=consent]');
@@ -57,7 +58,7 @@ async function verify(){
     assert.deepEqual(errors,[]);
     assert.equal(posts,1);
     assert.equal(await retry(store,async job=>{
-      assert.equal(job.receipt,receipt);assert.equal(job.lead.plan_tier,'inventory');return provider;
+      assert.equal(job.receipt,receipt);assert.equal(job.lead.plan_tier,'inventory');assert.equal(job.lead.request_type,'featured');assert.equal(job.lead.business_name,'Test Workshop');return provider;
     }),'delivered');
     assert.equal(await retry(store,async()=>null),'empty');
   } finally {await browser.close();server.close();await db.close()}

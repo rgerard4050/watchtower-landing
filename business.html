@@ -77,7 +77,7 @@ h1{font-family:var(--serif);font-weight:600;font-size:clamp(32px,4.8vw,52px);lin
   </section>
 
   <section aria-labelledby="options-title">
-    <h2 class="section-title" id="options-title">Choose how you would like to be listed</h2>
+    <h2 class="section-title" id="options-title">How can we help your business?</h2>
     <p class="section-sub">Pick an option to open the inquiry form. Nothing is charged on this site.</p>
     <div class="pricing-grid">
 
@@ -113,22 +113,34 @@ h1{font-family:var(--serif);font-weight:600;font-size:clamp(32px,4.8vw,52px);lin
 
     </div>
 
+    <div class="other-requests" aria-label="Other business requests" role="group">
+      <button type="button" class="tier-pick" data-request="claim">Claim my listing</button>
+      <button type="button" class="tier-pick" data-request="correction">Listing Correction</button>
+      <button type="button" class="tier-pick" data-request="free-website">Free Basic Website</button>
+    </div>
+    <p class="section-sub">For a correction, tell us what needs to change. For a free basic website, tell us what customers should know. We’ll follow up to confirm the details.</p>
+
       <form id="inquiry" hidden method="post" action="/api/commercial-inquiry">
-        <h2>Request verification or a featured listing</h2>
+        <h2>Send a business inquiry</h2>
         <label>Service<select name="plan_tier" required>
+          <option value="claim">Claim my listing</option>
+          <option value="correction">Listing Correction</option>
+          <option value="free-website">Free Basic Website</option>
           <option value="photo">Founding Cohort</option>
           <option value="intelligence">Verified</option>
           <option value="inventory">Featured</option>
         </select></label>
         <label>Name<input name="name" autocomplete="name" required maxlength="100"></label>
+        <label>Business name<input name="business_name" autocomplete="organization" required maxlength="160"></label>
         <label>Work email<input type="email" name="email" autocomplete="email" required maxlength="254"></label>
-        <label>Tell us about your business<textarea name="message" required minlength="10" maxlength="2000" rows="4"></textarea></label>
+        <label>Request details (at least 10 characters)<textarea name="message" required minlength="10" maxlength="2000" rows="4"></textarea></label>
         <input name="website" tabindex="-1" aria-hidden="true" autocomplete="off" style="position:absolute;left:-9999px">
         <label><input type="checkbox" name="consent" required> I agree that Sentinel may store my inquiry and contact me about this request.</label>
         <button type="submit" class="tier-pick">Send inquiry</button>
         <p role="status" aria-live="polite"></p>
       </form>
       <style>
+        .other-requests{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:24px 0 14px}
         #inquiry{max-width:38rem;margin:2rem auto;padding:1.4rem;border:1px solid #E2DCCF;border-top:4px solid #B38A3B;border-radius:12px;background:#FFFFFF;color:#1A2226;scroll-margin-top:6rem}
         #inquiry h2{font-family:'Source Serif 4',Georgia,serif;font-weight:600;font-size:24px;color:#1F4D3A;margin-bottom:.4rem}
         #inquiry label{display:block;margin:1rem 0;line-height:1.5}
@@ -141,29 +153,44 @@ h1{font-family:var(--serif);font-weight:600;font-size:clamp(32px,4.8vw,52px);lin
       (()=>{
         const form=document.querySelector('#inquiry'), status=form.querySelector('[role=status]'), fields=form.elements;
         let started, key, busy=false;
-        document.querySelectorAll('[data-plan]').forEach(button=>button.onclick=()=>{
+        const types={photo:'founding',intelligence:'verify',inventory:'featured',
+          claim:'claim',correction:'correction','free-website':'free-website'};
+        function openInquiry(choice,focus){
           if(busy)return;
-          if(form.hidden) started=Date.now();
+          if(form.hidden)started=Date.now();
           form.hidden=false;
-          if(fields.plan_tier.value!==button.dataset.plan) key=null;
-          fields.plan_tier.value=button.dataset.plan;
-          form.scrollIntoView(); fields.namedItem('name').focus({preventScroll:true});
+          if(fields.plan_tier.value!==choice){key=null;status.textContent=''}
+          fields.plan_tier.value=choice;
+          form.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+          if(focus)fields.namedItem('name').focus({preventScroll:true});
+        }
+        document.querySelectorAll('[data-plan],[data-request]').forEach(button=>{
+          button.onclick=()=>openInquiry(button.dataset.plan||button.dataset.request,true);
         });
+        const query=new URLSearchParams(location.search);
+        if(query.has('business')||query.has('type')){
+          fields.business_name.value=(query.get('business')||'').trim().slice(0,160);
+          const choice=Object.keys(types).find(k=>types[k]===query.get('type'));
+          openInquiry(choice||'claim',false);
+        }
         form.oninput=()=>{key=null;status.textContent=''};
         form.onsubmit=async event=>{
           event.preventDefault();
           if(busy)return;
           const data=Object.fromEntries(new FormData(form));
+          data.request_type=types[data.plan_tier];
+          if(!['photo','inventory','intelligence'].includes(data.plan_tier))data.plan_tier='intelligence';
           Object.assign(data,{source:'business',started,consent:fields.consent.checked});
 
           busy=true; for(const field of fields) field.disabled=true;status.textContent='Sending…';
           try {
             key ||= crypto.randomUUID();
-            const res=await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(data),signal:AbortSignal.timeout(15000)});
+            const res=await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(data),signal:AbortSignal.timeout(22000)});
             const result=await res.json();
-            if(res.ok && result.receipt){
+            if(res.ok && ['queued','delivered'].includes(result.status) && /^[a-f0-9-]{36}$/i.test(result.receipt)){
               status.textContent='Inquiry received. Reference '+result.receipt;
-              form.reset();key=null;started=Date.now();
+              const choice=fields.plan_tier.value;
+              form.reset();fields.plan_tier.value=choice;key=null;started=Date.now();
             }else if(res.status===409){key=null;status.textContent='Review your details and submit again.'}
             else if(res.status===429)status.textContent='Please wait 15 minutes before trying again.';
             else if(res.status===400){status.textContent='Check your details and retry in a few seconds.';started=Date.now()}
