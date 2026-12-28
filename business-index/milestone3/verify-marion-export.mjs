@@ -398,4 +398,34 @@ function pagedIndustryHas(p,id){
   for(const id of [...contractors.keys(),...nonprofits.keys(),...sunbiz.keys()])assert(!pins.verified.includes(id)&&!pins.nonprofit.includes(id),'Service-area listing in map pin styles: '+id);
   console.log('Sentinel favicon + Privacy/Terms footer on',checked,'directory pages · map pin styles: verified',pins.verified.length,'· nonprofit',pins.nonprofit.length);
 }
+// Profile QR Code button on every Marion profile, the client-side QR encoder asset, and Founding Member #001 contact details.
+{
+  assert(existsSync(join(root,'business-index','assets','sentinel-qr.js')),'assets/sentinel-qr.js missing');
+  const encoder=read('assets/sentinel-qr.js');
+  assert(encoder.includes('Kazuhiko Arase')&&encoder.includes('MIT'),'QR encoder asset is not the vendored MIT encoder');
+  const actionsJs=read('assets/marion-actions.js');
+  assert(actionsJs.includes('qr-code-button')&&actionsJs.includes('Download PNG')&&actionsJs.includes("'H'"),'marion-actions.js missing QR modal wiring or Level-H encoding');
+  assert(read('assets/directory.css').includes('.qr-modal'),'QR modal styles missing from directory.css');
+  let withQr=0;
+  for(const id of ids.keys()){
+    const h=read('profiles/'+id+'.html');
+    const button=h.match(/<button type="button" class="cta-secondary qr-code-button" data-qr-name="[^"]+" data-qr-url="([^"]+)" data-qr-subtitle="[^"]+" data-qr-slug="[^"]*"/);
+    assert(button,'QR Code button missing on profile '+id);
+    assert.equal(button[1],'https://directory.ocalaassetsecurity.com/business-index/profiles/'+id,'QR Code button URL mismatch on '+id);
+    assert(h.includes('<script src="/business-index/assets/sentinel-qr.js" defer></script>'),'QR encoder script tag missing on profile '+id);
+    withQr++;
+  }
+  const alexId='place-5e170001-3385-4a01-8f00-000000000001';
+  const alex=read('profiles/'+alexId+'.html');
+  assert(alex.includes('<a class="cta" href="https://352fence.com" rel="noopener noreferrer">Visit business website</a>'),'Marion Fence LLC website link missing');
+  assert(alex.includes('<a class="cta" href="tel:+13526797478">Call (352) 679-7478</a>'),'Marion Fence LLC phone link missing');
+  assert(!alex.includes('streetAddress'),'Street address published on Marion Fence LLC');
+  assert(!alex.includes('Published address'),'Published address on Marion Fence LLC');
+  assert(!alex.includes('free-website-offer')&&!alex.includes('No website listed yet?'),'No-Website free-website callout still shown on Marion Fence LLC');
+  assert(alex.includes('data-service-area-only="true"')&&alex.includes('<dt>Service area</dt>'),'Marion Fence LLC lost service-area privacy');
+  assert(alex.includes('Founding Member #001')&&alex.includes('L17000133858'),'Marion Fence LLC founding badge missing');
+  assert(alex.includes('data-qr-subtitle="SENTINEL VERIFIED · FOUNDING MEMBER #001"'),'Marion Fence LLC QR subtitle');
+  assert(!JSON.parse(read('assets/marion-coordinates.json'))[alexId],'Marion Fence LLC must not be pinned');
+  console.log('QR Code button on',withQr,'profiles · sentinel-qr.js encoder present · Marion Fence LLC website + phone, no street address, no free-website callout');
+}
 console.log('PASS',pages.size,'reachable pages,',ids.size,'Marion profiles,',groups.size-5,'industries, 4 listing cities plus Dunnellon,',sitemapProfiles.size,'sitemap profiles,',JSON.parse(read('assets/equine.json')).length,'equine listings,',categoryFixes.size,'category corrections. Tampa, Orlando and Savannah excluded.');

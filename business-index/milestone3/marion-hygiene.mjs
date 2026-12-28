@@ -145,6 +145,19 @@ export function sunbizProfile(a){
   const description=name+' is listed for '+area+', under '+industry+'.';
   const data={'@context':'https://schema.org','@type':'LocalBusiness','@id':url,name:a.name,url,
     address:{'@type':'PostalAddress',addressLocality:a.city,addressRegion:'FL',addressCountry:'US'},areaServed:'Marion County, FL'};
+  // Optional public contact details from the tracked overrides (website and business phone only; never a street address).
+  const contacts=[];
+  if(a.website){
+    assert(/^https:\/\/[^"<> ]+$/.test(a.website),'Unexpected website on '+a.id);
+    contacts.push('<a class="cta" href="'+escape(a.website)+'" rel="noopener noreferrer">Visit business website</a>');
+    data.sameAs=[a.website];
+  }
+  if(a.phone){
+    assert(/^\+1[0-9]{10}$/.test(a.phone),'Unexpected phone on '+a.id);
+    const d=a.phone.slice(2);
+    contacts.push('<a class="cta" href="tel:'+a.phone+'">Call ('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6)+'</a>');
+    data.telephone=a.phone;
+  }
   const status='Entity status Active'+(a.reinstated?'; reinstated '+escape(a.reinstated):'')+'.';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow">'+
     '<title>'+name+' in '+escape(a.city)+', FL | Sentinel</title><meta name="description" content="'+description+'">'+
@@ -155,7 +168,7 @@ export function sunbizProfile(a){
     '<main><article class="profile" data-service-area-only="true"><p class="eyebrow">'+industry+' · FL Sunbiz Active</p><h1>'+name+'</h1>'+
     '<p class="lede">'+description+'</p>'+
     '<dl class="facts"><div><dt>Service area</dt><dd>'+area+'</dd></div><div><dt>Entity status</dt><dd>FL Sunbiz Active</dd></div><div><dt>Industry</dt><dd><a href="/business-index/industries/'+a.industry.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'">'+industry+'</a></dd></div></dl>'+
-    '<div class="profile-actions"></div>'+
+    '<div class="profile-actions">'+contacts.join(' ')+'</div>'+
     sunbizRecognition(a)+'<h2>Source and verification</h2><p>Source: <a href="'+escape(a.source)+'" rel="noopener noreferrer">Florida Division of Corporations (Sunbiz)</a>, document '+escape(a.documentNumber)+'. '+status+' Listed by service area only; no street address is published.</p>'+
     '</article></main><footer><a href="/business-index">Business Index</a></footer><script type="module" src="/business-index/assets/marion-actions.js"></script></body></html>';
 }

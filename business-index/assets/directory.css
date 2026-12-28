@@ -143,3 +143,14 @@ nav a:hover,nav a:focus-visible{background:#ece3d1;color:#143528;text-decoration
 .website-preview-meta{color:var(--muted);margin:.25rem 0 .9rem;font-size:.95rem}
 .website-preview-services{display:flex;flex-wrap:wrap;gap:.45rem;list-style:none;padding:0;margin:.85rem 0 1rem}
 .website-preview-services li{background:#f6f1e7;border:1px solid #cfc4b0;border-radius:999px;padding:.2rem .7rem;font-size:.88rem;font-weight:600;color:#1e2a24}
+/* Sentinel profile QR code button and modal */
+.qr-modal[hidden]{display:none}
+.qr-modal{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:1rem}
+.qr-backdrop{position:absolute;inset:0;background:rgba(20,32,26,.62)}
+.qr-dialog{position:relative;width:min(30rem,100%);max-height:calc(100vh - 2rem);overflow:auto;background:#FCFAF5;border:2px solid #B8923A;border-radius:.9rem;padding:1.1rem 1.1rem 1.2rem;box-shadow:0 18px 48px rgba(15,30,22,.35);text-align:center}
+.qr-dialog-title{margin:.1rem 0 .8rem;font-size:1.25rem;color:#1B3B2B}
+.qr-canvas{display:block;width:100%;max-width:24rem;height:auto;margin:0 auto;border-radius:.6rem}
+.qr-status{min-height:1.2em;margin:.5rem 0 0;color:#55625B;font-size:.9rem}
+.qr-modal-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.6rem;margin-top:.6rem}
+.qr-modal-actions button{min-height:44px}
+body.qr-modal-open{overflow:hidden}

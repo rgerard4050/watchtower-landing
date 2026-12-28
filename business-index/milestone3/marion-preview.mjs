@@ -212,6 +212,8 @@ for(const file of ['assets/directory.css','assets/directory.js','assets/icons/ma
 }
 // Ocala Heritage & Civic Slate palette for profile, sources and developer pages (directory.css comes from the release).
 put('assets/marion-actions.js',ui('../assets/marion-actions.js'));
+// Vendored MIT QR encoder (qrcode-generator, Kazuhiko Arase) for the profile QR Code button; runs fully client-side.
+put('assets/sentinel-qr.js',ui('../assets/sentinel-qr.js'));
 const repoDirCss=ui('../assets/directory.css').toString();
 const profilePolishCss=repoDirCss.slice(repoDirCss.indexOf('/* Sentinel profile polish & interactive highlights */'));
 put('assets/directory.css',read('assets/directory.css')+'\r\n/* Ocala Heritage & Civic Slate */\r\n'+
@@ -294,6 +296,16 @@ function profileDetails(html,name,city,path,industry,id){
   const crumbNav='<nav class="breadcrumb" aria-label="Breadcrumb"><a href="'+base+'/">Directory</a> <span aria-hidden="true">&#8250;</span> <a href="'+base+'/industries">Industries</a> <span aria-hidden="true">&#8250;</span> <a href="'+base+'/industries/'+slug(industry)+'">'+escape(industry)+'</a> <span aria-hidden="true">&#8250;</span> <span aria-current="page">'+escape(name)+'</span></nav>';
   html=html.replace(/<article class="profile"[^>]*>/,m=>m+crumbNav);
   html=html.replace(/<dt>Industry<\/dt><dd>([^<]+)<\/dd>/,(_,label)=>'<dt>Industry</dt><dd><a href="'+base+'/industries/'+slug(industry)+'">'+label+'</a></dd>');
+  // QR Code button (wired by marion-actions.js, drawn client-side by the vendored Level-H encoder).
+  const qrSubtitle=html.includes('Founding Member #001')?'SENTINEL VERIFIED · FOUNDING MEMBER #001'
+    :html.includes('nonprofit-badge')?'VERIFIED 501(C)(3) NONPROFIT · MARION COUNTY'
+    :(html.includes('dbpr-badge')||html.includes('Sentinel Verified'))?'SENTINEL VERIFIED · MARION COUNTY'
+    :'MARION COUNTY · SENTINEL BUSINESS INDEX';
+  const qrButton='<button type="button" class="cta-secondary qr-code-button" data-qr-name="'+escape(name)+'" data-qr-url="'+escape(url)+'" data-qr-subtitle="'+escape(qrSubtitle)+'" data-qr-slug="'+(slug(name)||'profile')+'" aria-haspopup="dialog">QR Code</button>';
+  html=html.replace(/<div class="profile-actions">[\s\S]*?<\/div>/,m=>m.slice(0,-6).replace(/\s+$/,'')+' '+qrButton+'</div>');
+  const actionsScript='<script type="module" src="/business-index/assets/marion-actions.js"></script>';
+  assert(html.includes(actionsScript),path);
+  html=html.replace(actionsScript,'<script src="/business-index/assets/sentinel-qr.js" defer></script>'+actionsScript);
   const actions='<div class="profile-actions">';
   assert(html.includes(actions),path);
   html=html.replace(actions,()=>actions+'<a class="cta" href="'+claim+'">Claim or verify this listing</a> <a class="cta-secondary" href="'+correction+'">Suggest a correction</a>');
