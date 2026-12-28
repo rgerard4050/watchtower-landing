@@ -1,0 +1,195 @@
+{
+  "status": "proposed_for_operator_approval",
+  "active": false,
+  "automatic_activation": false,
+  "currency": "USD",
+  "purpose": "Screen implausible realized receipts, not set market prices or authorized acquisition values. No prices or approval references are invented.",
+  "requirements": [
+    "Independent documented realized-payment evidence by catalog material and unit",
+    "Reconcile local grade definitions, deductions and transport basis",
+    "Operator selects and approves positive minimum and maximum with a dated evidence reference",
+    "Deactivation immediately excludes affected observations from benchmarks; no protected evidence is deleted"
+  ],
+  "rows": [
+    {
+      "material_id": "aluminum_ubc",
+      "material_name": "Aluminum beverage cans",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "aluminum_scrap",
+      "material_name": "Aluminum scrap",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "bare_copper_wire",
+      "material_name": "Bare copper wire",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "copper_wire",
+      "material_name": "Copper wire",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "copper_scrap",
+      "material_name": "Copper scrap",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "brass",
+      "material_name": "Brass",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "ferrous_steel",
+      "material_name": "Steel scrap",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "stainless_steel",
+      "material_name": "Stainless steel",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "electric_motor",
+      "material_name": "Electric motor",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "circuit_board",
+      "material_name": "Circuit boards",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "processor",
+      "material_name": "Computer processors",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "computer_memory",
+      "material_name": "Computer memory",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "connector_scrap",
+      "material_name": "Connector ends",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "cardboard",
+      "material_name": "Cardboard",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "hdpe",
+      "material_name": "HDPE plastic",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "pet",
+      "material_name": "PET plastic",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "battery",
+      "material_name": "Batteries",
+      "unit": "lb",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    },
+    {
+      "material_id": "electronics_device",
+      "material_name": "Whole electronic devices",
+      "unit": "ea",
+      "min_price": null,
+      "max_price": null,
+      "approval_reference": null,
+      "status": "proposed_for_operator_approval",
+      "active": false
+    }
+  ]
+}

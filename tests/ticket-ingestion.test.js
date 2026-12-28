@@ -64,6 +64,10 @@ const rpcSpecs = {
   ticket_region_benchmark: ['text','text','text','text','date'],
   ticket_export_owner: ['uuid','uuid[]','date','date'],
   ticket_confirm_settlement: ['uuid','uuid','text'],
+  ticket_public_index: [],
+  ticket_operator_review_queue: ['uuid','integer'],
+  ticket_operator_review_facility: ['uuid','text','jsonb','text'],
+  ticket_operator_review_bounds: ['uuid','text','jsonb','text'],
 };
 async function setup(t) {
   const db = new PGlite();
@@ -76,6 +80,8 @@ async function setup(t) {
     create table public.operators(id uuid primary key);
     insert into public.operators values ('${operator}');
   `);
+  const valuationSql=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261127181026_operator_saved_asset_revaluation.sql'),'utf8');
+  await db.exec(valuationSql.slice(valuationSql.indexOf('create function public.operator_require_valuation_access'),valuationSql.indexOf('create function public.operator_record_buyer_rate_import')));
   await db.exec(migration);
   await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/staging-only/20261228110000_ticket_guest_review.sql'),'utf8'));
   for(const material of ['circuit_board','bare_copper_wire','ferrous_steel']) await db.query("insert into public.ticket_material_price_bounds(material_id,unit,min_price,max_price,approval_reference,active) values($1,'lb',0.01,100,'TEST ONLY',true)",[material]);
@@ -288,4 +294,106 @@ test('07 benchmark contributor dominance, material isolation and active facility
   await settled(fifth,'TEST ONLY YARD B','b2','16','99');
   const robust=await s.rpc('ticket_region_benchmark',args);
   assert.equal(robust.status,'available');assert.equal(Number(robust.median),3);assert.equal(robust.observation_count,6);
+});
+
+test('Sprint 4: authenticated review API, self-approval denial, independent override and real benchmark deactivation',async t=>{
+  const s=await setup(t),handler=require('../api/marketplace');
+  const {createCommodityIndexHandler}=require('../server/commodity-index-service');
+  const env={SUPABASE_URL:'https://mxfpeayghriqoctjzqlz.supabase.co',SUPABASE_EXPECTED_PROJECT_REF:'mxfpeayghriqoctjzqlz',
+    SUPABASE_ANON_KEY:'test-anon-key',SUPABASE_SERVICE_ROLE_KEY:'test-service-role-key',SUPABASE_SECRET_KEY:undefined,SUPABASE_PUBLISHABLE_KEY:undefined,
+    VERCEL:undefined,VERCEL_ENV:undefined,WATCHTOWER_SCALE_TICKETS_ENABLED:'true',WATCHTOWER_COMMODITY_REVIEW_ENABLED:'true'};
+  const old=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]])),originalFetch=global.fetch;
+  const apply=values=>Object.entries(values).forEach(([k,v])=>{if(v===undefined)delete process.env[k];else process.env[k]=v;});apply(env);
+  t.after(()=>{apply(old);global.fetch=originalFetch;});
+  await s.adminQuery('insert into public.operators values ($1)',[owner]);
+  let actor=operator;
+  const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
+  global.fetch=async(url,opts)=>{
+    if(url.endsWith('/auth/v1/user'))return json({id:actor});
+    if(url.includes('/rest/v1/operators?'))return json(await s.adminQuery('select id from public.operators where id=$1',[actor]));
+    const name=url.split('/rpc/')[1];
+    if(name){try{return json(await s.rpc(name,JSON.parse(opts.body)));}catch(e){return json({code:e.code,message:e.message},400);}}
+    throw Error('Unexpected fetch '+url);
+  };
+  async function invoke(body,authenticated=true){
+    const res=response();await handler({method:'POST',query:{resource:'valuation'},headers:authenticated?{authorization:'Bearer test'}:{},body},res);return res;
+  }
+  const queue={action:'ticket_list_review'};
+  assert.equal((await invoke(queue,false)).statusCode,401);
+  actor=other;assert.equal((await invoke(queue)).statusCode,403);actor=operator;
+  delete process.env.WATCHTOWER_COMMODITY_REVIEW_ENABLED;assert.equal((await invoke(queue)).statusCode,403);
+  process.env.WATCHTOWER_COMMODITY_REVIEW_ENABLED='true';
+
+  // Use the operator API and the canonical export loader, not direct SQL
+  // activation. All identities, amounts and documents below are test-only.
+  const names=['TEST ONLY SPRINT4 A','TEST ONLY SPRINT4 B','TEST ONLY SPRINT4 C'];
+  const ids=names.map((_,i)=>'place-20000000-0000-4000-8000-00000000000'+(i+1));
+  for(let i=0;i<3;i++){
+    const record={id:ids[i].slice(6),slug:ids[i],name:names[i],industry:'Scrap Metal Recycling',city:'Ocala',county:'Marion',state_code:'FL',postal_code:'34475',
+      verification_status:'publisher_listed',sources:['TEST ONLY'],canonical_url:'https://directory.ocalaassetsecurity.com/business-index/profiles/'+ids[i]};
+    const body={action:'ticket_review_facility',operation:'approve',record,source_reference:'TEST ONLY directory export',
+      approval:{yard_id:ids[i],confirmed_name:names[i],confirmed_city:'Ocala',confirmed_zip:'34475',source_group:'sprint4-test-group-'+i,aliases:[],grade_mappings:gradeMappings},
+      evidence_reference:'TEST ONLY independent approval',independent_confirmation:true};
+    assert.equal((await invoke({...body,record:{...record,canonical_url:'https://untrusted.example/business-index/profiles/'+ids[i]}})).statusCode,422);
+    const approved=await invoke(body);assert.equal(approved.statusCode,200,JSON.stringify(approved.body));assert.equal(approved.body.review.active,true);
+  }
+  const bound={action:'ticket_review_bounds',operation:'approve',material_id:'bare_copper_wire',unit:'lb',min_price:'0.01',max_price:'100',evidence_reference:'TEST ONLY independent bound evidence',independent_confirmation:true};
+  assert.equal((await invoke({...bound,min_price:'0'})).statusCode,422);
+  assert.equal((await invoke(bound)).statusCode,200);
+  const reviewBody=(action,ticket)=>({action,ticket_id:ticket,evidence_reference:'TEST ONLY independent documents',independent_confirmation:true});
+  const [first]=await s.upload([pdf('s4-a')],[extraction('S4-A',[line('bare bright copper','nonferrous','10','2','20')],'20',names[0])],owner);
+  const [near]=await s.upload([pdf('s4-near')],[extraction('S4-NEAR',[line('bare bright copper','nonferrous','10','2','20')],'20',names[0])],third);
+  assert.equal(near.status,'needs_review');
+  const [privateReceipt]=await s.upload([pdf('s4-private')],[extraction('S4-PRIVATE',[line('steel','ferrous','10','1','10')],'10',names[0])],owner,false);
+  const queued=(await invoke(queue)).body.review;
+  assert.ok(queued.tickets.some(q=>q.ticket_id===near.ticket_id&&q.near_duplicate));
+  assert.ok(queued.tickets.some(q=>q.ticket_id===first.ticket_id));
+  assert.ok(!JSON.stringify(queued).includes(privateReceipt.ticket_id));
+  assert.ok(!JSON.stringify(queued.tickets).includes(owner));
+  actor=owner;
+  assert.equal((await invoke(reviewBody('ticket_confirm_settlement',first.ticket_id))).statusCode,409);
+  assert.ok((await invoke(queue)).body.review.tickets.some(q=>q.ticket_id===first.ticket_id&&q.self_uploaded));
+  await s.adminQuery('insert into public.operators values ($1)',[third]);actor=third;
+  assert.equal((await invoke(reviewBody('ticket_clear_near_duplicate',near.ticket_id))).statusCode,409);
+  actor=operator;assert.equal((await invoke(reviewBody('ticket_clear_near_duplicate',near.ticket_id))).statusCode,200);
+  assert.equal((await s.adminQuery('select count(*)::int n from public.ticket_duplicate_overrides'))[0].n,1);
+  assert.ok(!(await invoke(queue)).body.review.tickets.find(q=>q.ticket_id===near.ticket_id).near_duplicate);
+  assert.equal((await invoke(reviewBody('ticket_confirm_settlement',first.ticket_id))).statusCode,200);
+  for(const [i,contributor] of [[1,other],[2,third]]){
+    const [r]=await s.upload([pdf('s4-'+i)],[extraction('S4-'+i,[line('bare bright copper','nonferrous','10',String(i+2),String(10*(i+2)))],String(10*(i+2)),names[i])],contributor);
+    assert.equal((await invoke(reviewBody('ticket_confirm_settlement',r.ticket_id))).statusCode,200);
+  }
+  const publicApi=createCommodityIndexHandler({rpc:s.rpc,enabled:()=>true});
+  async function overview(){const res=response();await publicApi({method:'GET',headers:{}},res);assert.equal(res.statusCode,200,JSON.stringify(res.body));return res.body;}
+  const before=await overview();
+  assert.equal(before.benchmarks.length,1);assert.equal(Number(before.benchmarks[0].median),3);
+  assert.equal(before.benchmarks[0].independent_sources,3);assert.equal(before.benchmarks[0].independent_contributors,3);
+  assert.equal(before.facilities.length,3);assert.ok(before.facilities.every(f=>ids.includes(f.yard_id)));
+  assert.ok(!JSON.stringify(before).includes(first.ticket_id));
+  const deactivate={action:'ticket_review_facility',operation:'deactivate',yard_id:ids[2],evidence_reference:'TEST ONLY facility deactivation',independent_confirmation:true};
+  assert.equal((await invoke(deactivate)).statusCode,200);
+  const after=await overview();assert.equal(after.benchmarks.length,0);assert.equal(after.facilities.length,2);
+  assert.equal((await s.rpc('ticket_region_benchmark',{p_county:'Marion, FL',p_material:'bare_copper_wire',p_grade:'copper_bare_bright',p_unit:'lb',p_through:date})).status,'building_baseline');
+  const deactivateBound={...bound,operation:'deactivate'};assert.equal((await invoke(deactivateBound)).statusCode,200);
+  assert.equal((await s.adminQuery('select count(*)::int n from public.ticket_operator_config_audit'))[0].n,6);
+  await assert.rejects(s.db.query('select * from public.ticket_operator_config_audit'),/permission denied/);
+  await s.db.exec('set role anon');await assert.rejects(s.db.query('select public.ticket_public_index()'),/permission denied/);
+});
+
+test('Sprint 4: private range bookkeeping includes backfill, exact decimal totals and held records; no cross-owner data',async t=>{
+  const s=await setup(t);
+  const historical=extraction('S4-OLD',[line('steel','ferrous','1','0.1','0.10')],'0.10');
+  historical.ticket_meta.ticket_date=new Date(Date.now()-100*86400000).toISOString().slice(0,10);
+  const [old]=await s.upload([pdf('s4-old')],[historical]);assert.equal(old.reward_status,'backfill_bookkeeping_only');
+  await s.upload([pdf('s4-current')],[extraction('S4-CURRENT',[line('steel','ferrous','2','0.1','0.20')],'0.20')]);
+  await s.upload([pdf('s4-held')],[extraction('S4-HELD',[line('steel','ferrous','1','0.1','0.30')],'0.30')]);
+  await s.upload([pdf('s4-other')],[extraction('S4-OTHER',[line('steel','ferrous','3','1','3.00')],'3.00')],other,false);
+  const range={from:historical.ticket_meta.ticket_date,to:date};
+  const result=await s.invoke({action:'bookkeeping',...range});assert.equal(result.statusCode,200);
+  assert.equal(result.body.receipt_count,3);assert.equal(result.body.printed_receipt_total,'0.60000000');assert.equal(result.body.review_receipt_count,1);
+  assert.equal(result.body.by_month.length,2);
+  assert.equal(result.body.by_material_month.at(-1).review_line_total,'0.30000000');
+  assert.equal((await s.invoke({action:'bookkeeping',...range},other)).body.printed_receipt_total,'3.00000000');
+  assert.equal((await s.invoke({action:'bookkeeping',...range},null)).statusCode,401);
+  const csv=await s.invoke({action:'export',...range});assert.match(csv.body,new RegExp(historical.ticket_meta.ticket_date));assert.doesNotMatch(csv.body,/3\.00/);
 });

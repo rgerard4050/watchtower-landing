@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Commodity evidence review | Watchtower</title>
+<link rel="stylesheet" href="/ticket-scanner.css">
+<link rel="stylesheet" href="/commodity-index.css">
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script defer src="/api/resident?resource=config&amp;format=script"></script>
+<script defer src="/operator-auth.js"></script>
+<script defer src="/commodity-review.js"></script>
+</head>
+<body>
+<header class="mast"><a class="brand" href="/terminal"><img src="/icon-192.png" width="34" height="34" alt=""> Watchtower Operations</a><span>Staging only</span></header>
+<main class="index-main">
+<section class="intro"><h1>Commodity evidence review</h1><p>Corroborate opted-in receipts and approve independent facility and price-bound evidence. No payments or live credits.</p></section>
+<p id="review-status" role="status" aria-live="polite">Verifying operator access…</p>
+<div id="review-content" hidden>
+<section class="panel"><div class="section-head"><h2>Ticket review queue</h2><button type="button" id="refresh" class="button secondary">Refresh</button></div><p class="small">Only opted-in records appear here. Arithmetic errors remain held; clearing a false near match does not independently corroborate the settlement. Use evidence references, never seller PII.</p><div id="tickets"></div><div class="actions"><button id="previous" type="button" class="button secondary" disabled>Previous</button><button id="next" type="button" class="button secondary" disabled>Next</button></div></section>
+<section class="panel"><h2>Canonical facility approvals</h2><p>Paste the selected Sentinel export record and its independently verified approval. Directory publication alone does not establish a buyer relationship or grade.</p>
+<form id="facility-form" class="review-form">
+<label>Canonical export record JSON<textarea id="facility-record" class="field" required placeholder="One canonical Sentinel place record from the export"></textarea></label>
+<label>Independent approval JSON<textarea id="facility-approval" class="field" required placeholder="yard_id, confirmed_name, confirmed_city, confirmed_zip, source_group, aliases, grade_mappings"></textarea></label>
+<label>Export source reference<input id="facility-source" class="field" maxlength="500" required></label>
+<label>Independent evidence reference<input id="facility-evidence" class="field" maxlength="500" required></label>
+<label class="consent"><input id="facility-confirm" type="checkbox" required> I independently verified identity, operating group and grade mappings.</label>
+<button class="button primary" type="submit">Approve facility</button>
+</form><h3>Existing links</h3><div id="facilities"></div></section>
+<section class="panel"><h2>Material price sanity bounds</h2><p>Enter documented screening limits only. They are not recommended market prices or acquisition quotes. No proposed values activate automatically.</p>
+<form id="bounds-form" class="review-form">
+<label>Catalog material ID<input id="material-id" class="field" required maxlength="100" placeholder="Catalog material ID"></label>
+<label>Normalized unit<select id="bound-unit" class="field"><option value="lb">USD/lb</option><option value="ea">USD/each</option></select></label>
+<div class="date-grid"><label>Minimum<input id="bound-min" class="field" inputmode="decimal" required></label><label>Maximum<input id="bound-max" class="field" inputmode="decimal" required></label></div>
+<label>Independent evidence reference<input id="bound-evidence" class="field" maxlength="500" required></label>
+<label class="consent"><input id="bound-confirm" type="checkbox" required> I independently reviewed these evidence-supported limits.</label>
+<button class="button primary" type="submit">Approve bounds</button></form>
+<h3>Existing bounds</h3><div id="bounds"></div></section>
+</div>
+</main><footer>Private operator review · evidence references only · no live payments</footer>
+</body></html>

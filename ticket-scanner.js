@@ -14,6 +14,7 @@ async function api(body,asBlob=false){
   return json;
 }
 function update(){
+  document.dispatchEvent(new CustomEvent('watchtower-ticket-session',{detail:{active:session,busy}}));
   $('selection-count').textContent=queue.length+' / '+MAX;
   $('queue').replaceChildren();
   queue.forEach((f,i)=>{const li=text('li','');li.append(text('span','Receipt '+(i+1)+' · '+Math.ceil(f.size/1024)+' KB'));const remove=text('button','Remove');remove.type='button';remove.disabled=busy;remove.addEventListener('click',()=>{queue.splice(i,1);update();});li.append(remove);$('queue').append(li);});
@@ -62,7 +63,7 @@ async function fileData(file){
   let blob=file,type=file.type;
   if(type==='application/pdf'){
     if(file.size>MAX_BYTES)throw new Error('PDF is too large. Save one receipt per PDF under 2.75 MB.');
-  }else if(!['image/jpeg','image/png'].includes(type)||file.size>MAX_BYTES){
+  }else{ // Re-encode every raster to remove EXIF/GPS before upload and bound dimensions.
     let img;
     try{img=await createImageBitmap(file);}catch(_){throw new Error('This photo format cannot be opened. Save it as a JPEG and try again.');}
     try{
@@ -125,5 +126,8 @@ $('export').addEventListener('click',async()=>{
   try{const csv=await api({action:'export',ticket_ids:[...ids]},true);const url=URL.createObjectURL(csv),a=document.createElement('a');a.href=url;a.download='watchtower-ticket-bookkeeping.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   catch(e){errorMessage(e.message);}
 });
-initialize();
+if(document.body.dataset.commodityIndex==='true'){
+  document.addEventListener('watchtower-commodity-index-ready',initialize,{once:true});
+}else initialize();
+window.WatchtowerTicketScanner=Object.freeze({request:(body,asBlob=false)=>{if(!['bookkeeping','export'].includes(body?.action)||!session||busy)return Promise.reject(new Error('Complete the scanner session and wait for uploads to finish.'));return api(body,asBlob);}});
 })();

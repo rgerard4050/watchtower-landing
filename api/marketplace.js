@@ -515,6 +515,15 @@ async function valuationRpc(name, args) {
 }
 
 async function handleValuation(body, user) {
+  const commodity = require('../server/commodity-index-service');
+  if (commodity.reviewActions.has(body.action)) {
+    if (!commodity.stagingFlag('WATCHTOWER_COMMODITY_REVIEW_ENABLED')) throw new HttpError(403,'COMMODITY_REVIEW_DISABLED','Commodity review is disabled.');
+    let request;
+    try { request=commodity.reviewRequest(body,user.id); }
+    catch (error) { if(error.status===422) throw new HttpError(422,error.code,error.message); throw error; }
+    return {review:await valuationRpc(request.rpc,request.args)};
+  }
+
   if (["check_classification","record_classification"].includes(body.action)) { if(typeof body.itemId!=="string" || !uuid.test(body.itemId)) throw new HttpError(422,"INVALID_ASSET","Choose a saved asset."); const params={p_operator_id:user.id,p_item_id:body.itemId}; if(body.action==="check_classification") return {eligible:await valuationRpc("operator_check_classification_eligibility",params)}; const limits={objectName:200,reason:1000,evidenceReference:1000}; if(typeof body.requestId!=="string" || !uuid.test(body.requestId) || !Number.isSafeInteger(body.expectedVersion) || body.expectedVersion<0 || !["circuit_board","processor","computer_memory","connector_scrap","electronics_device","hard_drive","electronics_parts"].includes(body.materialId) || Object.entries(limits).some(([key,max])=>typeof body[key]!=="string" || !body[key].trim() || body[key].trim().length>max)) throw new HttpError(422,"INVALID_CLASSIFICATION","Provide verified classification, reason and evidence."); return {correction:await valuationRpc("operator_record_classification_correction",{...params,p_request_id:body.requestId,p_expected_version:body.expectedVersion,p_object_name:body.objectName.trim(),p_material_id:body.materialId,p_reason:body.reason.trim(),p_evidence_reference:body.evidenceReference.trim()})}; }
   if (['read_recovery_plans','record_recovery_plan'].includes(body.action)) {
     if (typeof body.itemId !== 'string' || !uuid.test(body.itemId)) {

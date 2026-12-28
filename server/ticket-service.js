@@ -148,6 +148,41 @@ function buildCsv(tickets) {
   return rows.join('\r\n') + '\r\n';
 }
 
+// Printed receipt amounts, not appraised value or tax advice. Use exact fixed-point
+// arithmetic and retain a separate held-for-review subtotal, even for backfill.
+function summarizeTickets(tickets) {
+  const groups=new Map(), months=new Map();
+  const zero=()=>({printed:0n,held:0n,missing:0,lines:0});
+  const amount=value=>{
+    if(typeof value!=='string'||!/^\d{1,16}(?:\.\d{1,8})?$/.test(value))return null;
+    const [w,f='']=value.split('.');return BigInt(w)*100000000n+BigInt(f.padEnd(8,'0'));
+  };
+  const format=n=>String(n/100000000n)+'.'+String(n%100000000n).padStart(8,'0');
+  const add=(group,value,held)=>{
+    group.lines++;if(value===null){group.missing++;return;}
+    group.printed+=value;if(held)group.held+=value;
+  };
+  let receiptCount=0,heldReceipts=0,receiptTotal=0n,missingReceiptTotal=0;
+  for(const ticket of tickets){
+    const r=ticket.receipt;
+    if(!r||!datePattern.test(r.ticket_date||'')||!Array.isArray(r.lines))continue;
+    const month=r.ticket_date.slice(0,7),held=ticket.status!=='verified_math_and_yard';
+    receiptCount++;if(held)heldReceipts++;
+    const total=amount(r.ticket_total);if(total===null)missingReceiptTotal++;else receiptTotal+=total;
+    if(!months.has(month))months.set(month,zero());
+    for(const line of r.lines){
+      const id=getMaterial(line.material_id)?.id||'unmapped',key=month+'|'+id;
+      if(!groups.has(key))groups.set(key,{month,material_id:id,...zero()});
+      const value=amount(line.line_total),lineHeld=held||!Array.isArray(line.issues)||line.issues.length>0;
+      add(groups.get(key),value,lineHeld);add(months.get(month),value,lineHeld);
+    }
+  }
+  const project=({printed,held,missing,lines,...group})=>({...group,printed_line_total:format(printed),review_line_total:format(held),missing_line_totals:missing,line_count:lines});
+  return {currency:'USD',receipt_count:receiptCount,review_receipt_count:heldReceipts,printed_receipt_total:format(receiptTotal),missing_receipt_totals:missingReceiptTotal,
+    by_month:[...months].sort(([a],[b])=>a.localeCompare(b)).map(([month,value])=>project({month,...value})),
+    by_material_month:[...groups].sort(([a],[b])=>a.localeCompare(b)).map(([,value])=>project({...value,material_name:getMaterial(value.material_id)?.name||'Unmapped material'}))};
+}
+
 function validExport(body) {
   if (Array.isArray(body.ticket_ids) && body.ticket_ids.length >= 1 && body.ticket_ids.length <= 30
     && body.ticket_ids.every(id=>typeof id==='string' && uuid.test(id))) {
@@ -188,10 +223,11 @@ function createTicketHandler(deps = {}) {
         const result=await services.rpc('ticket_acknowledge_review',{p_owner:owner,p_ticket:body.ticket_id});
         return res.status(200).json(result);
       }
-      if (body.action === 'export') {
+      if (body.action === 'export' || body.action === 'bookkeeping') {
         const args = validExport(body);
         const tickets = await services.rpc('ticket_export_owner', { p_owner: owner, ...args });
         if (!Array.isArray(tickets)) throw httpError(502, 'ticket_export_unavailable', 'Ticket export unavailable.');
+        if(body.action==='bookkeeping') return res.status(200).json(summarizeTickets(tickets));
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', 'attachment; filename="watchtower-ticket-bookkeeping.csv"');
         return res.status(200).end(buildCsv(tickets));
@@ -217,4 +253,4 @@ function createTicketHandler(deps = {}) {
     }
   };
 }
-module.exports = { createTicketHandler, handleTickets: createTicketHandler(), buildCsv, compare, enabled };
+module.exports = { createTicketHandler, handleTickets: createTicketHandler(), buildCsv, summarizeTickets, compare, enabled };

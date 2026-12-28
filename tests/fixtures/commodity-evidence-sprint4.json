@@ -1,0 +1,22 @@
+{
+  "classification": "TEST ONLY - fabricated fixture amounts for adapter validation; not market evidence or an assertion that a sale occurred",
+  "county_source_file": "docs/recovery/evidence/county-contract-formulas.json",
+  "auction_inputs": [
+    {
+      "source_type": "closed_surplus_auction",
+      "source_reference": "TEST ONLY GovDeals closed-lot fixture",
+      "authorization_reference": "TEST ONLY isolated adapter fixture; not actual source authorization",
+      "rows": [
+        {"platform":"govdeals","lot_id":"TEST-MARION-LOT","state":"FL","county":"Marion, FL","material_label":"Retired computer equipment mixed lot","closed_at":"2025-01-15T00:00:00Z","sale_status":"sold","sale_price_usd":"125.00","price_basis":"hammer_price","document_locator":"TEST ONLY closed listing"}
+      ]
+    },
+    {
+      "source_type": "closed_surplus_auction",
+      "source_reference": "TEST ONLY GSA closed-lot fixture",
+      "authorization_reference": "TEST ONLY isolated adapter fixture; not actual source authorization",
+      "rows": [
+        {"platform":"gsa","lot_id":"TEST-LAKE-LOT","state":"FL","county":"Lake, FL","material_label":"Retired commercial equipment pallet","closed_at":"2025-01-16T00:00:00Z","sale_status":"sold","sale_price_usd":"235.00","price_basis":"documented_total","document_locator":"TEST ONLY award result"}
+      ]
+    }
+  ]
+}

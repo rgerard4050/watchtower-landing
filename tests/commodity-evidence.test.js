@@ -112,22 +112,36 @@ test('actual migration extends private ledger, enforces lanes and facility cross
   await db.exec('alter table public.buyer_rate_import_batches enable row level security;revoke all on public.buyer_rate_import_batches from public,anon,authenticated,service_role;revoke all on function public.operator_record_buyer_rate_import(uuid,text,text,text,text,jsonb) from public;grant execute on function public.operator_record_buyer_rate_import(uuid,text,text,text,text,jsonb) to service_role;');
   await db.exec(sql('20261228090000_private_ticket_intelligence.sql'));
   await db.exec(sql('20261228100000_commodity_evidence_import.sql'));
+  await db.exec(sql('20261228110000_ticket_guest_review.sql'));
   await db.query('insert into public.ticket_facility_links(yard_id,display_name,aliases,city,state,zip,region_county,source_group,approval_reference,grade_mappings,active) values($1,$2,$3::text[],$4,$5,$6,$7,$8,$9,$10::jsonb,true)',[facility.yard_id,facility.display_name,'{"TEST ALIAS"}',facility.city,facility.state,facility.zip,facility.region_county,facility.source_group,facility.approval_reference,JSON.stringify(facility.grade_mappings)]);
   await db.exec("set role service_role;set request.jwt.claims='{\"role\":\"service_role\"}';");
   const record=(b,name='operator_record_commodity_evidence_import')=>db.query('select public.'+name+'($1::uuid,$2,$3,$4,$5,$6::jsonb) as result',[id,b.fingerprint,b.sourceKind,b.sourceReference,b.authorizationReference,JSON.stringify(b.candidates)]);
-  const batches=[await prepare(countyInputs[0]),await prepare(batch('closed_surplus_auction',[auction])),await prepare(batch('voluntary_buyer_quote',[quote]))];
+  const fixtures=require('./fixtures/commodity-evidence-sprint4.json');
+  const inputs=[...countyInputs,...fixtures.auction_inputs,batch('voluntary_buyer_quote',[quote])];
+  const batches=await Promise.all(inputs.map(prepare));
+  assert.ok(batches.every(b=>b.fingerprint&&b.candidates.every(c=>!c.active&&!c.benchmark_eligible&&!c.acquisition_authorized)));
+  assert.deepEqual(batches.slice(2,4).map(b=>b.candidates[0].platform),['govdeals','gsa']);
+  assert.ok(batches[1].candidates.some(c=>c.contract_id==='24-913'&&c.term_status==='conflicting_bid_terms'));
   for(const b of batches) {const first=await record(b);const retry=await record(b);assert.deepEqual(first.rows,retry.rows);}
   await assert.rejects(record({...batches[0],candidates:[{...batches[0].candidates[0],active:true}]}),/Invalid or cross-lane/);
   await assert.rejects(record({...batches[0],sourceKind:'closed_surplus_auction'}),/Invalid or cross-lane/);
   await assert.rejects(record(batches[0],'operator_record_buyer_rate_import'),/inactive candidates/);
-  await assert.rejects(record({...batches[2],candidates:[{...batches[2].candidates[0],yard_id:'place-forged'}]}),/mapping changed/);
-  await assert.rejects(record({...batches[2],candidates:[{...batches[2].candidates[0],sourceType:'confirmed_buyer_quote'}]}),/Invalid or cross-lane/);
+  await assert.rejects(record({...batches[4],candidates:[{...batches[4].candidates[0],yard_id:'place-forged'}]}),/mapping changed/);
+  await assert.rejects(record({...batches[4],candidates:[{...batches[4].candidates[0],sourceType:'confirmed_buyer_quote'}]}),/Invalid or cross-lane/);
   await assert.rejects(db.query('select * from public.buyer_rate_import_batches'),/permission denied/);
   await db.exec('reset role');
-  assert.equal((await db.query('select count(*)::int as n from public.buyer_rate_import_batches')).rows[0].n,3);
+  assert.equal((await db.query('select count(*)::int as n from public.buyer_rate_import_batches')).rows[0].n,5);
   assert.equal((await db.query('select count(*)::int as n from public.ticket_price_observations')).rows[0].n,0);
   await db.exec('set role anon');
   await assert.rejects(record(batches[0]),/permission denied/);
+  await db.exec('reset role');
+  for(const file of ['20261228110000_ticket_guest_review','20261228100000_commodity_evidence_import','20261228090000_private_ticket_intelligence']){
+    await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/rollbacks/'+file+'.rollback.sql'),'utf8'));
+  }
+  assert.equal((await db.query('select count(*)::int as n from public.buyer_rate_import_batches')).rows[0].n,5);
+  await db.exec('set role service_role');
+  await assert.rejects(record(batches[0]),/permission denied/);
+  await assert.rejects(db.query('select public.ticket_public_index()'),/permission denied/);
 });
 
 test('operator valuation route requires staging enablement, authentication and matching preview fingerprint',async t=>{

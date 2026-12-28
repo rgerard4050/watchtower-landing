@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Regional Commodity Index | Watchtower</title>
+<link rel="stylesheet" href="/ticket-scanner.css">
+<link rel="stylesheet" href="/commodity-index.css">
+<script defer src="/ticket-scanner.js"></script>
+<script defer src="/commodity-index.js"></script>
+</head>
+<body data-commodity-index="true">
+<header class="mast"><a href="/commodity-index" class="brand"><img src="/icon-192.png" alt="" width="34" height="34"> Watchtower</a><span>Central Florida</span></header>
+<main class="index-main">
+  <section class="intro"><p class="kicker">COMMODITY INDEX</p><h1>Know the value of what you recover.</h1><p>Independent local evidence, practical preparation guidance, and private receipt bookkeeping.</p><nav class="index-nav" aria-label="On this page" hidden id="index-nav"><a href="#regional">Regional prices</a><a href="#upload-heading">Check a payout</a><a href="#bookkeeping">Bookkeeping</a></nav></section>
+  <p id="index-status" role="status" aria-live="polite">Checking regional index availability…</p>
+  <div id="index-content" hidden>
+  <section id="regional" class="panel" aria-labelledby="regional-title">
+    <div class="section-head"><h2 id="regional-title">Regional commodity benchmark</h2><span id="as-of" class="counter"></span></div>
+    <label for="region">County</label><select id="region" class="field"></select>
+    <p id="baseline" class="status" aria-live="polite">Building Central Florida baseline.</p>
+    <div class="table-scroll" tabindex="0" aria-label="Published benchmark table"><table id="benchmark-table" hidden><thead><tr><th scope="col">Material / grade</th><th scope="col">Median payout</th><th scope="col">Verified sample</th></tr></thead><tbody id="benchmark-rows"></tbody></table></div>
+    <p class="small">Only published with at least three independent active yard groups and three contributors, after corroboration and quality screening. Historical payouts, not guaranteed offers or allegations of misconduct.</p>
+    <p id="index-period" class="small"></p>
+    <details><summary>Operator-approved local facilities</summary><ul id="facility-links" class="facility-list"></ul><p class="small">Directory links identify approved facilities, not endorsements or current price quotes.</p></details>
+  </section>
+  <p class="small">OCR speed varies with connection and receipt legibility. Complete the security check first.</p>
+  <section class="panel" aria-labelledby="upload-heading">
+    <div class="section-head"><h2 id="upload-heading">10-Second Payout Check</h2><span class="counter" id="selection-count">0 / 30</span></div>
+    <p id="session-message" role="status" aria-live="polite">Checking scanner availability…</p>
+    <div id="challenge" hidden></div>
+    <div id="drop-zone" class="drop">
+      <svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+      <strong>Photograph a ticket, or add your shoebox</strong>
+      <span>One receipt per JPEG, PNG or PDF · up to 30</span>
+      <div class="actions">
+        <label class="button secondary" for="camera-input">Take photo</label>
+        <label class="button secondary" for="file-input">Choose files</label>
+      </div>
+      <input class="visually-hidden" id="camera-input" type="file" accept="image/*" capture="environment">
+      <input class="visually-hidden" id="file-input" type="file" multiple accept="image/jpeg,image/png,application/pdf,image/*">
+    </div>
+    <p class="small">Keep the whole receipt visible. Cover seller ID, address and any payment details before taking the photo. Photos are processed by an approved OCR service; Watchtower does not retain raw documents.</p>
+    <ul id="queue" class="queue" aria-label="Selected receipts"></ul>
+    <label class="consent"><input id="process-consent" type="checkbox"> <span>I consent to processing these receipts and storing redacted private bookkeeping for this guest session.</span></label>
+    <label class="consent"><input id="publish-consent" type="checkbox"> <span>Optional: contribute eligible, independently confirmed prices to the regional benchmark. Seller identity is not published.</span></label>
+    <button id="scan" class="button primary" disabled>Scan receipts</button>
+    <div id="progress-region" hidden><div class="section-head"><span id="progress-label" role="status" aria-live="polite"></span><span id="progress-count"></span></div><progress id="progress" max="1" value="0"></progress></div>
+    <p class="small">Guest access expires after 24 hours. Export before leaving. Historical tickets are kept for bookkeeping, not current benchmarks or credit eligibility.</p>
+  </section>
+  <section id="results-section" hidden aria-labelledby="results-heading">
+    <div class="section-head"><h2 id="results-heading">Your ticket review</h2><button id="export" class="button secondary" disabled>Export Tax CSV</button></div>
+    <p id="reward-summary" class="reward">WTWR · dry-run only · no credits issued</p>
+    <div id="results" aria-live="polite"></div>
+    <p class="small">Historical comparisons are not guaranteed offers or allegations of wrongdoing. CSV is for your records; review flagged receipts before using it for tax reporting.</p>
+  </section>
+
+  <section id="bookkeeping" class="panel" aria-labelledby="books-title">
+    <h2 id="books-title">Free CPA-ready bookkeeping</h2>
+    <p>Export private receipt records, including historical backfill. Printed totals are not tax advice; review held receipts before reporting income.</p>
+    <p id="book-status" role="status" aria-live="polite">Start your scanner guest session to view private records.</p>
+    <div class="date-grid"><label>From<input class="field" type="date" id="book-from"></label><label>Through<input class="field" type="date" id="book-to"></label></div>
+    <div class="actions"><button type="button" class="button secondary" id="book-summary" disabled>View totals</button><button type="button" class="button secondary" id="book-export" disabled>Export Tax CSV</button></div>
+    <div id="book-results" hidden><h3 id="book-total"></h3><p id="book-review" class="small"></p>
+    <h3>Monthly totals</h3><div class="table-scroll" tabindex="0" aria-label="Monthly totals"><table><thead><tr><th scope="col">Month</th><th scope="col">Printed lines</th><th scope="col">Held for review</th></tr></thead><tbody id="month-rows"></tbody></table></div>
+    <h3>Material by month</h3><div class="table-scroll" tabindex="0" aria-label="Material totals"><table><thead><tr><th scope="col">Month / material</th><th scope="col">Printed lines</th><th scope="col">Held for review</th></tr></thead><tbody id="material-rows"></tbody></table></div>
+    <p class="small">Line totals can differ from receipt totals due to deductions or extraction mismatches. We do not mix units or silently correct printed values.</p></div>
+  </section>
+  </div>
+</main>
+<footer>Watchtower Commodity Intelligence · historical evidence only · no live payments</footer>
+</body>
+</html>
