@@ -265,6 +265,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "feature/watchtower-scale-ticket-ingestion": false,
       "pilot/consolidated-scanner-cutover": false,
       "cutover/watchtower-slice-1-clean": true
     }

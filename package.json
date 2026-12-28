@@ -22,7 +22,9 @@
         "test:driver-map": "playwright test tests/driver-map.spec.js",
         "test:scanner-checkpoint:headed": "playwright test tests/canonical-scanner.spec.js --headed",
         "test:agent-hub": "node --test --test-isolation=none tests/agent-hub.test.js",
-        "test:business-billing": "node --test tests/business-billing-api.test.js"
+        "test:business-billing": "node --test tests/business-billing-api.test.js",
+        "test:ticket-ingestion": "node --test tests/ticket-ingestion.test.js",
+        "test:commodity-evidence": "node --test tests/commodity-evidence.test.js"
     },
     "repository": {
         "type": "git",
@@ -55,6 +57,7 @@
         "stripe": "^22.3.2"
     },
     "devDependencies": {
+        "@electric-sql/pglite": "0.6.4",
         "@playwright/test": "1.62.1",
         "@tailwindcss/postcss": "^4.3.3",
         "@vitejs/plugin-react": "^6.0.5",

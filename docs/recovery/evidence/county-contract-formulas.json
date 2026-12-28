@@ -1,0 +1,21 @@
+[
+  {
+    "source_type": "county_contract_formula",
+    "source_reference": "https://marionfl.legistar.com/View.ashx?M=F&ID=15423914&GUID=DFC99B61-F1F0-4D89-9191-BEE5B314C51E",
+    "authorization_reference": "Public county procurement agreement; documented formula research only, no redistribution of underlying licensed index values.",
+    "rows": [
+      {"contract_id":"25B-048","county":"Marion, FL","material_label":"Scrap Material","index_name":"Fast Markets Shredded Auto Scrap Alabama Index","index_basis":"unit_not_explicit","percentage":"50.15","transport_arrangement":"County hauls material","term_status":"documented_formula","document_locator":"Agreement pricing table, Item 1, percentage paid to Marion County"},
+      {"contract_id":"25B-048","county":"Marion, FL","material_label":"Scrap Material","index_name":"Fast Markets Shredded Auto Scrap Alabama Index","index_basis":"unit_not_explicit","percentage":"40.15","transport_arrangement":"Vendor hauls material","term_status":"documented_formula","document_locator":"Agreement pricing table, TOTAL (Percentage Paid Minus Percentage Reduction)"}
+    ]
+  },
+  {
+    "source_type": "county_contract_formula",
+    "source_reference": "https://c.lakecountyfl.gov/ProcurementDocuments/term-supply_contracts/24-913.pdf",
+    "authorization_reference": "Public county procurement agreement; documented formula research only, no redistribution of underlying licensed index values.",
+    "rows": [
+      {"contract_id":"24-913","county":"Lake, FL","material_label":"#1 heavy scrap","index_name":"Alabama #1 heavy scrap","index_basis":"gross_ton","percentage":"58.1429","transport_arrangement":"Option A - vendor haul","term_status":"conflicting_bid_terms","document_locator":"PDF page 5, Option A; percentage and displayed bid dollars disagree"},
+      {"contract_id":"24-913","county":"Lake, FL","material_label":"#1 heavy scrap","index_name":"Alabama #1 heavy scrap","index_basis":"gross_ton","percentage":"68.1429","transport_arrangement":"Option B - county haul","term_status":"conflicting_bid_terms","document_locator":"PDF page 5, Option B; percentage and displayed bid dollars disagree"},
+      {"contract_id":"24-913","county":"Lake, FL","material_label":"#1 heavy scrap","index_name":"Alabama #1 heavy scrap","index_basis":"gross_ton","percentage":"48.1429","transport_arrangement":"Option C - vendor mobile crane","term_status":"documented_formula","document_locator":"PDF page 5, Option C"}
+    ]
+  }
+]

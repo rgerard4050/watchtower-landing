@@ -422,6 +422,7 @@ async function progression(req, res) {
 
 module.exports = async function handler(req, res) {
   const resource = String(req.query?.resource || '').toLowerCase();
+  if (resource === 'tickets') return require('../server/ticket-service').handleTickets(req, res);
   if (resource === 'config') return config(req, res);
   if (resource === 'collection') return collection(req, res);
   if (resource === 'requests') return residentRequests(req, res);

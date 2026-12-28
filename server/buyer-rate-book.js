@@ -74,6 +74,10 @@ function validateBuyerRate(rate, now = Date.now()) {
   if (!rate || typeof rate !== 'object') return { valid: false, reason: 'MISSING_RATE' };
   if (rate.sourceType === 'published_reference') return { valid: false, reason: 'REFERENCE_RATE_ONLY' };
   if (rate.sourceType === 'import_candidate') return { valid: false, reason: 'IMPORT_REVIEW_REQUIRED' };
+  // Explicit evidence discriminators cannot be promoted by overlaying live-rate fields.
+  if (Object.hasOwn(rate, 'source_type') || (rate.sourceType !== undefined && rate.sourceType !== 'confirmed_buyer_quote')) {
+    return { valid: false, reason: 'HISTORICAL_OR_UNAPPROVED_EVIDENCE' };
+  }
   if (typeof rate.verifiedBy !== 'string' || !rate.verifiedBy.trim()) {
     return { valid: false, reason: 'INCOMPLETE_RATE' };
   }

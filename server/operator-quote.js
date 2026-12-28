@@ -3,6 +3,8 @@
 const { parseQuoteTimestamp } = require('./buyer-rate-book');
 
 function reviewedQuote(input, operatorId, requestId) {
+  // Do not erase explicit historical/import provenance while constructing a live quote.
+  if (!input || Object.hasOwn(input,'source_type') || (input.sourceType !== undefined && input.sourceType !== 'confirmed_buyer_quote')) return null;
   const text = (value) => typeof value === 'string' && value.trim().length <= 300 ? value.trim() : '';
   const rate = {
     rateId: requestId, buyerId: text(input.buyerName), buyerName: text(input.buyerName), facility: text(input.facility),

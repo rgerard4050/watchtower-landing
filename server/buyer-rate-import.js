@@ -56,7 +56,7 @@ function prepareBuyerRateImport(input, now = Date.now()) {
   const sourceKind = input?.sourceKind;
   const sourceReference = text(input?.sourceReference);
   const authorizationReference = text(input?.authorizationReference);
-  if (!sources.has(sourceKind) || !sourceReference || !authorizationReference) {
+  if (Object.hasOwn(input || {}, 'source_type') || !sources.has(sourceKind) || !sourceReference || !authorizationReference) {
     return { error: 'Select an intake channel and include references to the supplier document and authorization.' };
   }
   let rows = input.rows;
@@ -74,7 +74,7 @@ function prepareBuyerRateImport(input, now = Date.now()) {
   const candidates = [];
   const rateKeys = new Set();
   for (const [index, row] of rows.entries()) {
-    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+    if (!row || typeof row !== 'object' || Array.isArray(row) || Object.hasOwn(row,'source_type')) {
       errors.push({ row: index + 1, reason: 'INVALID_ROW' });
       continue;
     }
@@ -93,4 +93,49 @@ function prepareBuyerRateImport(input, now = Date.now()) {
   return { fingerprint, sourceKind, sourceReference, authorizationReference, candidates };
 }
 
-module.exports = { prepareBuyerRateImport };
+// Historical evidence is intentionally NOT a buyer rate: no verified/active/rateId,
+// validity window or purchasing authorization is emitted. Existing quote intake is unchanged.
+function prepareTicketObservations(receipt) {
+  if (receipt?.status !== 'verified_math_and_yard' || !receipt.yard_id || !receipt.region_county || !receipt.source_group) return [];
+  return receipt.lines.filter(line => line.grade_id && line.material_id && line.issues.length === 0
+    && ['lb', 'ea'].includes(line.normalized_unit) && typeof line.realized_unit_price === 'string')
+    .map(line => ({
+      source_type: 'user_scale_ticket',
+      line_index: line.line_index,
+      material_id: line.material_id,
+      grade_id: line.grade_id,
+      quantity: line.normalized_quantity,
+      unit: line.normalized_unit,
+      realized_unit_price: line.realized_unit_price,
+      verification_tier: 'verified_math_and_yard',
+    }));
+}
+
+// Single canonical import boundary. Distinct evidence lanes use the existing private
+// import ledger; no evidence adapter emits a live rate or a realized settlement.
+async function prepareCommodityEvidenceImport(input, { rpc, now = Date.now() } = {}) {
+  const { kinds, safeText, exactKeys, adaptEvidenceRow } = require('./commodity-evidence-adapters');
+  if (!exactKeys(input,['source_type','source_reference','authorization_reference','rows'])
+    || !kinds.has(input.source_type) || !safeText(input.source_reference) || !safeText(input.authorization_reference)
+    || !Array.isArray(input.rows) || input.rows.length < 1 || input.rows.length > 200
+    || !Number.isFinite(now) || (input.source_type === 'voluntary_buyer_quote' && typeof rpc !== 'function')) {
+    return { error:'Provide one evidence source type, source and authorization references, and 1–200 normalized rows.' };
+  }
+  const candidates = [], errors = [], keys = new Set();
+  for (const [index,row] of input.rows.entries()) {
+    const candidate = await adaptEvidenceRow(input.source_type,row,{rpc,now,prepareBuyerRateImport});
+    if (!candidate) { errors.push({row:index+1,reason:'INVALID_EVIDENCE_ROW'}); continue; }
+    const key = digest(candidate.source_type === 'county_contract_formula'
+      ? [candidate.contract_id,candidate.document_locator,candidate.transport_arrangement]
+      : candidate.source_type === 'closed_surplus_auction' ? [candidate.platform,candidate.lot_id]
+        : [candidate.facility_identity,candidate.quote_id,candidate.raw_label]);
+    if (keys.has(key)) { errors.push({row:index+1,reason:'DUPLICATE_EVIDENCE'}); continue; }
+    keys.add(key); candidates.push(candidate);
+  }
+  if (errors.length) return {errors};
+  candidates.sort((a,b)=>digest(a).localeCompare(digest(b)));
+  const sourceKind = input.source_type, sourceReference = safeText(input.source_reference), authorizationReference = safeText(input.authorization_reference);
+  return {sourceKind,sourceReference,authorizationReference,candidates,
+    fingerprint:digest([sourceKind,sourceReference,authorizationReference,candidates.map(digest)])};
+}
+module.exports = { prepareBuyerRateImport, prepareTicketObservations, prepareCommodityEvidenceImport };

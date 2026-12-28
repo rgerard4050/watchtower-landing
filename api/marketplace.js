@@ -5,7 +5,7 @@
 const { getSupabaseConfig } = require('../server/supabase-config');
 const { signedPreview } = require('../server/resident');
 const { evidencePath, collectionForScan, loadCollectionEvidence, presentCollectionEvidence } = require('../server/custody-evidence');
-const { prepareBuyerRateImport } = require('../server/buyer-rate-import');
+const { prepareBuyerRateImport, prepareCommodityEvidenceImport } = require('../server/buyer-rate-import');
 const { approvedValuation, matchingMaterials, correctedIdentification } = require('../server/resident-valuation');
 const { reviewedQuote } = require('../server/operator-quote');
 const { catalogFresh, sourceApproval, sources } = require('../server/buyer-public-catalog');
@@ -572,6 +572,20 @@ async function handleValuation(body, user) {
     const filter = 'status=eq.accepted&evidence_status=eq.attached&estimated_value_high=is.null&scan_collections.status=in.(DRAFT,READY_TO_STAGE)';
     const items = await readRecoveryRows(`scan_collection_items?${filter}&select=id,summary,scan_collections!inner(status)&order=created_at.desc,id&limit=50`);
     return { items };
+  }
+  if (['preview_commodity_evidence_import','record_commodity_evidence_import'].includes(body.action)) {
+    if (process.env.WATCHTOWER_COMMODITY_EVIDENCE_ENABLED !== 'true' || process.env.VERCEL_ENV === 'production'
+      || process.env.SUPABASE_EXPECTED_PROJECT_REF !== require('../server/pilot-isolation').STAGING_REF) {
+      throw new HttpError(403,'COMMODITY_EVIDENCE_DISABLED','Commodity evidence import is disabled.');
+    }
+    const batch = await prepareCommodityEvidenceImport(body.batch,{rpc:valuationRpc});
+    if (!batch.fingerprint) throw new HttpError(422,'INVALID_COMMODITY_EVIDENCE',batch.error || 'Review rejected evidence rows.',batch.errors);
+    if (body.action === 'preview_commodity_evidence_import') return {batch};
+    if (body.fingerprint !== batch.fingerprint) throw new HttpError(409,'IMPORT_PREVIEW_REQUIRED','Review the current evidence batch before recording.');
+    return {recorded:await valuationRpc('operator_record_commodity_evidence_import',{
+      p_operator_id:user.id,p_fingerprint:batch.fingerprint,p_source_kind:batch.sourceKind,
+      p_source_reference:batch.sourceReference,p_authorization_reference:batch.authorizationReference,p_candidates:batch.candidates,
+    })};
   }
   if (body.action === 'preview_quote_import' || body.action === 'record_quote_import') {
     const batch = prepareBuyerRateImport(body.batch);
