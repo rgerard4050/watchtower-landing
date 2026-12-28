@@ -1,0 +1,3362 @@
+{
+  "generatedFrom": {
+    "dbprMatches": "D:/sentinel-data-audit/out/dbpr-verified-matches.json",
+    "hygiene": "D:/sentinel-data-audit/out/flagged-hygiene.json",
+    "release": "sentinel-output-marion-20261226-101104"
+  },
+  "audit": {
+    "date": "2026-12-28",
+    "label": "Dec 28, 2026",
+    "dbprRecordsChecked": 3394
+  },
+  "dbprVerified": [
+    {
+      "id": "place-00041a32-b596-4ec6-8762-4aa53c5a7cf8",
+      "name": "ASAP Garage Doors & Services",
+      "license_number": "CRC1332721",
+      "licenses": [
+        {
+          "license_number": "CRC1332721",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-008a7733-6119-4d6a-b31c-57c402b8cb0b",
+      "name": "Ocala Roofing Inc.",
+      "license_number": "CCC1331588",
+      "licenses": [
+        {
+          "license_number": "CCC1331588",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-00fcfe98-ca44-478c-b239-505fff1d0332",
+      "name": "Max-air Heating & Air Conditioning",
+      "license_number": "CAC1815843",
+      "licenses": [
+        {
+          "license_number": "CAC1815843",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-040c5a95-7f54-43ea-a57c-be92f53b6f54",
+      "name": "Ocala Kitchen And Bath, Inc.",
+      "license_number": "CRC053771",
+      "licenses": [
+        {
+          "license_number": "CRC053771",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-04764c91-3ce3-4ac8-85ca-312424b50a4e",
+      "name": "Art Of Structure, Llc",
+      "license_number": "CGC1520283",
+      "licenses": [
+        {
+          "license_number": "CGC1520283",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-0492ffc2-47d2-47ad-9f59-82b4fdb7b2d8",
+      "name": "Nadeau-Stout Custom Homes",
+      "license_number": "CBC1258647",
+      "licenses": [
+        {
+          "license_number": "CBC1258647",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-052f392e-7f19-498f-aa70-bebb3715cce2",
+      "name": "Ocala Heating & Air Conditioning, Llc",
+      "license_number": "CAC056996",
+      "licenses": [
+        {
+          "license_number": "CAC056996",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-05cabf3c-4c06-46dc-9439-64483e4f007d",
+      "name": "Jason Boutwell Construction",
+      "license_number": "CGC1534218",
+      "licenses": [
+        {
+          "license_number": "CGC1534218",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CPC1460254",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-0836b7ce-c703-457f-a027-41d3a6de42d6",
+      "name": "Smoothscape Tractor Service",
+      "license_number": "CFC1426374",
+      "licenses": [
+        {
+          "license_number": "CFC1426374",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-0a0f264d-55eb-4a64-a8b8-774ca65bfdf5",
+      "name": "A L Milton Construction Inc",
+      "license_number": "CBC1257138",
+      "licenses": [
+        {
+          "license_number": "CBC1257138",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC017001",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-0cc4901b-d3f8-475e-8b9e-0a7fcfed1aec",
+      "name": "Custom Roofing And Coatings Inc",
+      "license_number": "CCC057848",
+      "licenses": [
+        {
+          "license_number": "CCC057848",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-0d5622d2-a826-4430-a477-9b4c06374501",
+      "name": "Counts Construction Co., Inc.",
+      "license_number": "CGC055211",
+      "licenses": [
+        {
+          "license_number": "CGC055211",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC1515940",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-0e3d9267-b461-4864-a08d-e5b67f176c14",
+      "name": "Dinkins Construction",
+      "license_number": "CGC1519358",
+      "licenses": [
+        {
+          "license_number": "CGC1519358",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC1532215",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-0ea75552-11ec-45a5-877e-d639e8972848",
+      "name": "SERVPRO of Ocala",
+      "license_number": "CGC027767",
+      "licenses": [
+        {
+          "license_number": "CGC027767",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-0fd8da4b-fc12-4fc4-952c-68c99d82e63f",
+      "name": "Castlerock Sitework, Inc.",
+      "license_number": "CUC1225648",
+      "licenses": [
+        {
+          "license_number": "CUC1225648",
+          "license_type": "CUC",
+          "license_type_label": "Certified Underground Utility Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "RBA041972",
+          "license_type": "RB",
+          "license_type_label": "Registered Building Contractor",
+          "expiration_date": "08/31/2027"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-103551c1-240f-46e5-b64f-31beeca1d50c",
+      "name": "Redemption Heat & Air",
+      "license_number": "CAC1820424",
+      "licenses": [
+        {
+          "license_number": "CAC1820424",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-1a10d8df-26e1-46e4-ba26-95fd941379dd",
+      "name": "Steven B Hering Corporation",
+      "license_number": "CBC009857",
+      "licenses": [
+        {
+          "license_number": "CBC009857",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-1b176d1b-f37e-442b-880e-558f804e0f15",
+      "name": "Bentley Pinder Construction",
+      "license_number": "CBC1261982",
+      "licenses": [
+        {
+          "license_number": "CBC1261982",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-1c44289e-e6c2-47c1-a282-2dcfda409be9",
+      "name": "BWC Construction",
+      "license_number": "CGC1522862",
+      "licenses": [
+        {
+          "license_number": "CGC1522862",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-1fc18af2-6a79-4b33-acb2-60055285f22b",
+      "name": "Hefner Plumbing Company Inc.",
+      "license_number": "CFC1430148",
+      "licenses": [
+        {
+          "license_number": "CFC1430148",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CFC1430542",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-1fd590d0-4078-4633-9e5f-cbbd8175fb8a",
+      "name": "Floyd's Plumbing",
+      "license_number": "CFC1428184",
+      "licenses": [
+        {
+          "license_number": "CFC1428184",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-2144009d-5931-4806-8eee-6529bdcc32d8",
+      "name": "Ocala Landscape Management",
+      "license_number": "CFC057421",
+      "licenses": [
+        {
+          "license_number": "CFC057421",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "SCC131152709",
+          "license_type": "SCC",
+          "license_type_label": "Certified Specialty Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-2155d3db-6634-42e2-b98b-05ce2bd1a724",
+      "name": "Quality Services Roofing llc",
+      "license_number": "CCC1330592",
+      "licenses": [
+        {
+          "license_number": "CCC1330592",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-216a1957-4f88-407f-98b6-61e90828bbc7",
+      "name": "Grove Plumbing",
+      "license_number": "CFC1425707",
+      "licenses": [
+        {
+          "license_number": "CFC1425707",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-21f0d67f-8229-498e-8c5b-03052986a059",
+      "name": "Wilmek Construction Llc",
+      "license_number": "CGC1526285",
+      "licenses": [
+        {
+          "license_number": "CGC1526285",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CRC1328921",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-2928ff40-2988-40d2-bc48-c73c45882d14",
+      "name": "Quality Services Roofing",
+      "license_number": "CCC1330592",
+      "licenses": [
+        {
+          "license_number": "CCC1330592",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-293ceea9-2925-4eaa-bc82-13c9097cb8f0",
+      "name": "Armstrong Homes",
+      "license_number": "CBC052226",
+      "licenses": [
+        {
+          "license_number": "CBC052226",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-2a65dcb9-822c-424e-b519-1ff58e5d924f",
+      "name": "Stalnaker Construction, Inc.",
+      "license_number": "CBC059683",
+      "licenses": [
+        {
+          "license_number": "CBC059683",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-2b7b6904-e386-40b9-bb6b-32d6bca8446f",
+      "name": "Triple Crown Homes",
+      "license_number": "CGC1504710",
+      "licenses": [
+        {
+          "license_number": "CGC1504710",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CRC053151",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-2b88fc2e-4ae9-481b-98d0-19b969f4c6d3",
+      "name": "Service Plumbing Inc",
+      "license_number": "CFC1426919",
+      "licenses": [
+        {
+          "license_number": "CFC1426919",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-2c718576-a86b-4862-a823-86651a38359f",
+      "name": "Jim Thompson Plumbing",
+      "license_number": "CFC1426348",
+      "licenses": [
+        {
+          "license_number": "CFC1426348",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-2cd6effe-c76c-460b-b201-9b8f50a3dfb1",
+      "name": "Sentinel Roofing, LLC",
+      "license_number": "CCC1334736",
+      "licenses": [
+        {
+          "license_number": "CCC1334736",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-2eaeaec4-42b5-43b5-bfec-fda41580f8c2",
+      "name": "Cbs Underground Inc",
+      "license_number": "CUC1225138",
+      "licenses": [
+        {
+          "license_number": "CUC1225138",
+          "license_type": "CUC",
+          "license_type_label": "Certified Underground Utility Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-34e8fc7a-81f2-4bdc-a38e-9fcc4f316194",
+      "name": "Glyn Dale Builders Inc",
+      "license_number": "CRC1330720",
+      "licenses": [
+        {
+          "license_number": "CRC1330720",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-35c7e67f-eca1-47e1-a2d2-fd668740f8ec",
+      "name": "Ever Built Of Ocala",
+      "license_number": "CGC1512156",
+      "licenses": [
+        {
+          "license_number": "CGC1512156",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CPC1459026",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-35f8f52b-ae4c-4ae1-9992-ed988538737d",
+      "name": "A Action Ac",
+      "license_number": "CAC1818317",
+      "licenses": [
+        {
+          "license_number": "CAC1818317",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CAC1825273",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-38d9533f-0abc-408a-b5ef-29e42b671764",
+      "name": "Mr Greg Enterprises Inc",
+      "license_number": "CRC1330036",
+      "licenses": [
+        {
+          "license_number": "CRC1330036",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-3dac64bd-f2e3-4ebd-8a14-157b015c072d",
+      "name": "Center State Construction",
+      "license_number": "CGC1511237",
+      "licenses": [
+        {
+          "license_number": "CGC1511237",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-401d6a76-be42-4bfc-b578-0eb43554fba4",
+      "name": "Jason Rector Construction, Inc.",
+      "license_number": "CRC1329012",
+      "licenses": [
+        {
+          "license_number": "CRC1329012",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-4220e4bb-5a40-48e6-9b84-548235ae8bc5",
+      "name": "William Bil Plumbing",
+      "license_number": "CFC1426585",
+      "licenses": [
+        {
+          "license_number": "CFC1426585",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-42892bd1-8a68-4e96-a0e9-63496aad1a5c",
+      "name": "Professional Choice Plumbing",
+      "license_number": "CFC1431784",
+      "licenses": [
+        {
+          "license_number": "CFC1431784",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-428ce8e8-7e84-4429-8929-b0445352807c",
+      "name": "Scott Smith Roofing",
+      "license_number": "CCC057871",
+      "licenses": [
+        {
+          "license_number": "CCC057871",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-437b2324-afbe-4ff5-8a0d-1d75480ef26a",
+      "name": "Irvin Homes",
+      "license_number": "CBC1257257",
+      "licenses": [
+        {
+          "license_number": "CBC1257257",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-45f952b7-a7ac-4f88-9640-5fba22c64af2",
+      "name": "Strait Plumbing",
+      "license_number": "CFC1428775",
+      "licenses": [
+        {
+          "license_number": "CFC1428775",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-46ac399d-c6d7-4976-9411-98c27e551050",
+      "name": "Solar Trek, Inc.",
+      "license_number": "CPC1460945",
+      "licenses": [
+        {
+          "license_number": "CPC1460945",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CVC56899",
+          "license_type": "CVC",
+          "license_type_label": "Certified Solar Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-47126e2b-bb6c-4f0f-9a4b-8d561f2c0736",
+      "name": "Asap Garage Doors & Services, Inc.",
+      "license_number": "CRC1332721",
+      "licenses": [
+        {
+          "license_number": "CRC1332721",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-479ecb53-4d20-477c-9e44-d5c539b0ab65",
+      "name": "Herbert Counts Paving Inc",
+      "license_number": "CGC1519553",
+      "licenses": [
+        {
+          "license_number": "CGC1519553",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-493c5224-9bae-4a57-a399-074315edb44a",
+      "name": "Allen Curry Plumbing",
+      "license_number": "CFC1425901",
+      "licenses": [
+        {
+          "license_number": "CFC1425901",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-4b1738d8-f429-48c4-8a07-6217f9f284c4",
+      "name": "Empire Construction",
+      "license_number": "CBC1266693",
+      "licenses": [
+        {
+          "license_number": "CBC1266693",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-50b15648-cf2b-4edf-86fa-9f89e3ed8af5",
+      "name": "Fabian Construction Llc",
+      "license_number": "CBC1260272",
+      "licenses": [
+        {
+          "license_number": "CBC1260272",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-51535379-e1fb-4739-9639-7cc90ccae068",
+      "name": "Fabian Construction",
+      "license_number": "CBC1260272",
+      "licenses": [
+        {
+          "license_number": "CBC1260272",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-52e9ba19-d973-4928-b116-6843f81022c4",
+      "name": "Advanced Electric & Air Llc",
+      "license_number": "CAC1820846",
+      "licenses": [
+        {
+          "license_number": "CAC1820846",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-5503125b-620a-410b-abeb-130f700f46eb",
+      "name": "Aire Masters Heating And Air Conditioning Llc",
+      "license_number": "CAC1815401",
+      "licenses": [
+        {
+          "license_number": "CAC1815401",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-569c42dc-0752-41c7-bd20-ac040dc1e969",
+      "name": "Gunslinger's Roofing",
+      "license_number": "CCC1330722",
+      "licenses": [
+        {
+          "license_number": "CCC1330722",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-5783f27d-e41d-44a4-a1d4-ef377faeec11",
+      "name": "Perfect Deed Homes",
+      "license_number": "CFC1430324",
+      "licenses": [
+        {
+          "license_number": "CFC1430324",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC1542053",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CRC1331804",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-587d74e9-44bd-4409-80a3-7a3805b9e946",
+      "name": "Robinson Glazing Solutions",
+      "license_number": "SCC131152174",
+      "licenses": [
+        {
+          "license_number": "SCC131152174",
+          "license_type": "SCC",
+          "license_type_label": "Certified Specialty Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-58b85710-050a-4f62-b058-776a495d007f",
+      "name": "Keystone Construction & Development, Inc.",
+      "license_number": "CBC1261477",
+      "licenses": [
+        {
+          "license_number": "CBC1261477",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-5906aadf-1c03-432c-9bf3-51c47dc5b740",
+      "name": "Bowles Roofing",
+      "license_number": "CCC058119",
+      "licenses": [
+        {
+          "license_number": "CCC058119",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CRC058139",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-5cedd54b-7df7-4b54-aba1-9d5e9a39f78f",
+      "name": "Native Construction Group",
+      "license_number": "CUC1225663",
+      "licenses": [
+        {
+          "license_number": "CUC1225663",
+          "license_type": "CUC",
+          "license_type_label": "Certified Underground Utility Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-63b984f9-e79d-47fe-b253-53a09ab64925",
+      "name": "Coast to Coast Heating & Air",
+      "license_number": "CAC1815208",
+      "licenses": [
+        {
+          "license_number": "CAC1815208",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CAC1820208",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-63c85d2c-250a-4888-b283-2eb76b0ad043",
+      "name": "All American Air & Electric",
+      "license_number": "CAC057965",
+      "licenses": [
+        {
+          "license_number": "CAC057965",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-65dd2503-1da6-4648-8969-af4e7ddea6a4",
+      "name": "All Weather Heating and Cooling",
+      "license_number": "CAC1821051",
+      "licenses": [
+        {
+          "license_number": "CAC1821051",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-67e7a432-c269-487f-aa78-67948922aa88",
+      "name": "Feasterco Construction, Inc",
+      "license_number": "CGC1539259",
+      "licenses": [
+        {
+          "license_number": "CGC1539259",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGCA09767",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CUC057253",
+          "license_type": "CUC",
+          "license_type_label": "Certified Underground Utility Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-69f7a6ee-142f-4d3d-9423-eb3c6d333504",
+      "name": "Luetgert Development Corp",
+      "license_number": "CGC1508026",
+      "licenses": [
+        {
+          "license_number": "CGC1508026",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-6a4c2b9f-1ecf-4ae8-b6b7-370596047134",
+      "name": "Central Florida Electric Of Ocala, Inc.",
+      "license_number": "CGC1512585",
+      "licenses": [
+        {
+          "license_number": "CGC1512585",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-6b5d7db8-4511-407b-8437-22ee057b2ea4",
+      "name": "Restoration Specialists",
+      "license_number": "CCC056803",
+      "licenses": [
+        {
+          "license_number": "CCC056803",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC042165",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-6d0aa400-8802-42c5-a1db-29974dfbb26c",
+      "name": "National Homecraft",
+      "license_number": "CCC1332469",
+      "licenses": [
+        {
+          "license_number": "CCC1332469",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC1528777",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-6d384a37-dfaa-4a48-9224-02a175387680",
+      "name": "Family Traditions Construction Group, Llc.",
+      "license_number": "CGC1534672",
+      "licenses": [
+        {
+          "license_number": "CGC1534672",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-6ea25176-8ea5-4a18-8aa2-d92dc428a054",
+      "name": "Alpha Heating & Air Conditioning",
+      "license_number": "CAC1821152",
+      "licenses": [
+        {
+          "license_number": "CAC1821152",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-70205269-7d78-4a6e-801d-d034d07d93fc",
+      "name": "Overhead Door Company Of Ocala™",
+      "license_number": "SCC131153772",
+      "licenses": [
+        {
+          "license_number": "SCC131153772",
+          "license_type": "SCC",
+          "license_type_label": "Certified Specialty Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-70e7a338-30cb-49ca-8fc1-a0fe61b78a11",
+      "name": "Balanced Mechanical & Plumbing Services, Llc",
+      "license_number": "CFC1426507",
+      "licenses": [
+        {
+          "license_number": "CFC1426507",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CMC1250649",
+          "license_type": "CMC",
+          "license_type_label": "Certified Mechanical Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-765a98f0-7551-4cc1-b97a-42285193b741",
+      "name": "Mclauchlin & Company",
+      "license_number": "CGC019761",
+      "licenses": [
+        {
+          "license_number": "CGC019761",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-7e996e53-4f0e-4199-bde5-c9e404a55c90",
+      "name": "Nadeau-stout Custom Homes, Llc",
+      "license_number": "CBC1258647",
+      "licenses": [
+        {
+          "license_number": "CBC1258647",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-7ec4a397-c121-458c-9009-33001062aba3",
+      "name": "Tallen Builders Llc",
+      "license_number": "CGC1517539",
+      "licenses": [
+        {
+          "license_number": "CGC1517539",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-80e5c869-77b9-48dc-a80d-f84f47ab5d01",
+      "name": "Iron Shield Heating & Air",
+      "license_number": "CAC1821882",
+      "licenses": [
+        {
+          "license_number": "CAC1821882",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-81e4ca46-42ff-4b67-8068-71ede0b7dcec",
+      "name": "Ausley Construction Co LLC",
+      "license_number": "CGC1509878",
+      "licenses": [
+        {
+          "license_number": "CGC1509878",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-83f19846-1116-449c-a317-5005e77a15ac",
+      "name": "Independent Network Services",
+      "license_number": "CGC062974",
+      "licenses": [
+        {
+          "license_number": "CGC062974",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-8498bf21-99d3-460d-a4c1-0a67b6778ff0",
+      "name": "Beeline Development Inc",
+      "license_number": "CFC041723",
+      "licenses": [
+        {
+          "license_number": "CFC041723",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC036079",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CMC039578",
+          "license_type": "CMC",
+          "license_type_label": "Certified Mechanical Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "PCC051690",
+          "license_type": "PCC",
+          "license_type_label": "Pool/Spa servicing (PCC)",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-84ced166-42e7-4146-84d2-6466cfffe0bc",
+      "name": "United Roofing",
+      "license_number": "CCC1325971",
+      "licenses": [
+        {
+          "license_number": "CCC1325971",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "RC0059913",
+          "license_type": "RC",
+          "license_type_label": "Registered Roofing Contractor",
+          "expiration_date": "08/31/2027"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-85d61f03-db89-422c-9d57-a1e2eb847f6e",
+      "name": "Maximum Air Solutions of FL",
+      "license_number": "CAC1819867",
+      "licenses": [
+        {
+          "license_number": "CAC1819867",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-895d34b4-327f-44ae-bfbd-99efacea1757",
+      "name": "Hilliard's Air Conditioning & Heating Inc",
+      "license_number": "CAC057508",
+      "licenses": [
+        {
+          "license_number": "CAC057508",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CAC1813467",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-8b545547-8b7f-4f87-b316-75b034622125",
+      "name": "Sun Kool Air Conditioning, Inc.",
+      "license_number": "CAC035590",
+      "licenses": [
+        {
+          "license_number": "CAC035590",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-8cadd2ef-69f7-4c0c-8f1c-5e52e21b1c5d",
+      "name": "Grandview Landscaping Services",
+      "license_number": "SCC131154297",
+      "licenses": [
+        {
+          "license_number": "SCC131154297",
+          "license_type": "SCC",
+          "license_type_label": "Certified Specialty Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-8f31e4a7-2504-4011-bccf-b4ad78037305",
+      "name": "Belac Homes",
+      "license_number": "CBC1251305",
+      "licenses": [
+        {
+          "license_number": "CBC1251305",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CRC1328989",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-90347b76-2a92-43dc-af75-d67699a15887",
+      "name": "Chet Craig Plumbing, Inc.",
+      "license_number": "CFC1426577",
+      "licenses": [
+        {
+          "license_number": "CFC1426577",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-95a11382-e4a4-454e-93e8-19464250d844",
+      "name": "Adolf Construction",
+      "license_number": "CBC002109",
+      "licenses": [
+        {
+          "license_number": "CBC002109",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-9a6e4790-0a9e-4ac2-9e20-58ec9adbfdd5",
+      "name": "Poorboy's Pole Barns",
+      "license_number": "CBC1269636",
+      "licenses": [
+        {
+          "license_number": "CBC1269636",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-9cd320d5-e37c-45f4-9807-f31fef9847c1",
+      "name": "Marcum Enterprises, LLC",
+      "license_number": "CUC1225602",
+      "licenses": [
+        {
+          "license_number": "CUC1225602",
+          "license_type": "CUC",
+          "license_type_label": "Certified Underground Utility Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-9da9bc81-908a-4f3d-b75f-d06cfb92333b",
+      "name": "Central Florida Civil Llc",
+      "license_number": "CUC1226124",
+      "licenses": [
+        {
+          "license_number": "CUC1226124",
+          "license_type": "CUC",
+          "license_type_label": "Certified Underground Utility Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-9e4b80fa-d31b-44c2-abfe-9482da4f30dc",
+      "name": "United Refrigeration",
+      "license_number": "CAC1818824",
+      "licenses": [
+        {
+          "license_number": "CAC1818824",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-9eaf5aa5-e4ff-4545-a665-cf6b74d4642b",
+      "name": "Miller And Sons Plumbing Inc",
+      "license_number": "CFC1429711",
+      "licenses": [
+        {
+          "license_number": "CFC1429711",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-a0d5dd8c-de8d-4904-94d6-8e2bd0333f6b",
+      "name": "Benmar Construction Llc.",
+      "license_number": "CGC1523581",
+      "licenses": [
+        {
+          "license_number": "CGC1523581",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC1532702",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-a3efb6f7-954a-4c97-af46-412db4889f9d",
+      "name": "Atlas Air Conditioning & Heating",
+      "license_number": "CAC058535",
+      "licenses": [
+        {
+          "license_number": "CAC058535",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-a45bf89f-0e50-4356-b433-46c9981799fb",
+      "name": "Brian Ehlers Construction Company",
+      "license_number": "CGC052066",
+      "licenses": [
+        {
+          "license_number": "CGC052066",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-a50bee3f-8b5b-413c-9f87-a3c73b88fed3",
+      "name": "Southern Plumbing of Ocala Inc",
+      "license_number": "CFC057587",
+      "licenses": [
+        {
+          "license_number": "CFC057587",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-a68a520e-c64d-4d3f-a2ae-53e9db4c407b",
+      "name": "Nce Enterprises, Inc.",
+      "license_number": "CRC1335699",
+      "licenses": [
+        {
+          "license_number": "CRC1335699",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-b09f6192-0054-40ac-aa88-6aaf1e4dcd8c",
+      "name": "Thomas Garr's Pool & Spa",
+      "license_number": "CPC1458781",
+      "licenses": [
+        {
+          "license_number": "CPC1458781",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-b1468612-eecd-4a38-b193-4c2f56b683cf",
+      "name": "Marion Precision Lawn & Landscape",
+      "license_number": "CFC1433617",
+      "licenses": [
+        {
+          "license_number": "CFC1433617",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-b4368703-ba82-4d66-82a5-abf57076fc7c",
+      "name": "Cool Pool of Florida",
+      "license_number": "CPC1461644",
+      "licenses": [
+        {
+          "license_number": "CPC1461644",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-b6c7387f-ada7-4d29-8e29-a88c8ca2b145",
+      "name": "Dunnrite Roofing",
+      "license_number": "CCC1335277",
+      "licenses": [
+        {
+          "license_number": "CCC1335277",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-b729ded6-653f-45c3-846f-bdbd6f579298",
+      "name": "Spartan Heating & Air",
+      "license_number": "CAC1814883",
+      "licenses": [
+        {
+          "license_number": "CAC1814883",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-ba12e544-2fba-4157-ba12-69fb1be87bcf",
+      "name": "Emc Roofing Llc",
+      "license_number": "CCC1333593",
+      "licenses": [
+        {
+          "license_number": "CCC1333593",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-bb63148c-d0f7-4436-b0c4-ba33d8d52eb3",
+      "name": "Allen Curry Plumbing",
+      "license_number": "CFC1425901",
+      "licenses": [
+        {
+          "license_number": "CFC1425901",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-bce44ff3-c8b6-437c-8e9b-6c8e8fbadfdf",
+      "name": "Bowden Construction Services Llc",
+      "license_number": "CBC1266409",
+      "licenses": [
+        {
+          "license_number": "CBC1266409",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-bdc05d72-fd5c-4947-9e00-52726ed58d05",
+      "name": "Brady Construction Of Ocala Inc",
+      "license_number": "CUC1225509",
+      "licenses": [
+        {
+          "license_number": "CUC1225509",
+          "license_type": "CUC",
+          "license_type_label": "Certified Underground Utility Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-bf10b99c-79b3-4b9e-be25-44873256aaf8",
+      "name": "IDR HVAC Solutions LLC",
+      "license_number": "CAC1821793",
+      "licenses": [
+        {
+          "license_number": "CAC1821793",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-bf51964b-bef0-4721-a006-b5c18250226c",
+      "name": "Bailey Building and Construction, Inc.",
+      "license_number": "CBC025220",
+      "licenses": [
+        {
+          "license_number": "CBC025220",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CBC1269493",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-c430ddd1-eeca-42e1-8a37-375766137976",
+      "name": "West Shore Home",
+      "license_number": "CFC1434511",
+      "licenses": [
+        {
+          "license_number": "CFC1434511",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-c559c661-34d4-4754-9d64-105c8b1a42c9",
+      "name": "Southway Building & Roofing",
+      "license_number": "CCC1327683",
+      "licenses": [
+        {
+          "license_number": "CCC1327683",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC032731",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-c614c9a4-8330-4370-8f33-02eccb4fc440",
+      "name": "Lorick Pool Service, Llc",
+      "license_number": "CPC1457595",
+      "licenses": [
+        {
+          "license_number": "CPC1457595",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-c63bfc52-038b-4492-adae-47188f7a4e5b",
+      "name": "United Builders",
+      "license_number": "CBC1251707",
+      "licenses": [
+        {
+          "license_number": "CBC1251707",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-c8a0ef5d-519f-44b7-8500-cee3e252a77d",
+      "name": "West Shore Home",
+      "license_number": "CFC1434511",
+      "licenses": [
+        {
+          "license_number": "CFC1434511",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-cf33a560-5873-475c-a844-3675eee12ff1",
+      "name": "Service Plumbing Inc",
+      "license_number": "CFC1426919",
+      "licenses": [
+        {
+          "license_number": "CFC1426919",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-d0a4ae7f-0c36-4f5f-bf4f-3d1c3df32dde",
+      "name": "Elite Construction of Ocala",
+      "license_number": "CBC003229",
+      "licenses": [
+        {
+          "license_number": "CBC003229",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CUC1223796",
+          "license_type": "CUC",
+          "license_type_label": "Certified Underground Utility Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-d48090ee-b0cf-465a-86a4-427df71720bb",
+      "name": "Ccs Mechanical Inc",
+      "license_number": "CAC016166",
+      "licenses": [
+        {
+          "license_number": "CAC016166",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-d64a528a-fda9-4bf9-8be9-e82e58cbf5c8",
+      "name": "B & T Metal Works Inc",
+      "license_number": "CAC1815308",
+      "licenses": [
+        {
+          "license_number": "CAC1815308",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CCC057974",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-d7503457-b244-4810-969f-98109d806977",
+      "name": "Ocala Baths, Llc",
+      "license_number": "CFC1430988",
+      "licenses": [
+        {
+          "license_number": "CFC1430988",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-d7f5805d-30dc-4a14-a044-a3e2c3ebf4a0",
+      "name": "Bold City Roofing And Solar",
+      "license_number": "CCC1331454",
+      "licenses": [
+        {
+          "license_number": "CCC1331454",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-d9f6cd09-934b-48a7-8dff-52f0a4311253",
+      "name": "Climate Control Mechanical Services",
+      "license_number": "CMC056921",
+      "licenses": [
+        {
+          "license_number": "CMC056921",
+          "license_type": "CMC",
+          "license_type_label": "Certified Mechanical Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-dbf6851d-7127-4218-ac45-a9cbfcce62ec",
+      "name": "Drake Construction Services",
+      "license_number": "CBC053671",
+      "licenses": [
+        {
+          "license_number": "CBC053671",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC1527347",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CPC1461651",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-dde34530-a812-48f4-8186-f8f46b02ff1f",
+      "name": "Obenour Development Services Llc",
+      "license_number": "CGC1519809",
+      "licenses": [
+        {
+          "license_number": "CGC1519809",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-e0396cf8-3ae8-4790-8abc-5e3a5738bb51",
+      "name": "Luetgert Development Corporation",
+      "license_number": "CGC1508026",
+      "licenses": [
+        {
+          "license_number": "CGC1508026",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-e0a6b900-5583-4d47-9ec7-638b378dea38",
+      "name": "Robinson Glazing Solutions, Llc",
+      "license_number": "SCC131152174",
+      "licenses": [
+        {
+          "license_number": "SCC131152174",
+          "license_type": "SCC",
+          "license_type_label": "Certified Specialty Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-e116b754-499f-418a-9898-b0f7b2c3134e",
+      "name": "OneRestore",
+      "license_number": "CRC1326353",
+      "licenses": [
+        {
+          "license_number": "CRC1326353",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-e177bb1c-b4ab-44f6-be6a-a3404eecd635",
+      "name": "Mark's Miracle Plumbing",
+      "license_number": "CFC1429719",
+      "licenses": [
+        {
+          "license_number": "CFC1429719",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-e4d2555e-0980-40dd-b6cd-a40fa913db5b",
+      "name": "Marion Service Roofing And Sheet Metal Company",
+      "license_number": "CCC1328582",
+      "licenses": [
+        {
+          "license_number": "CCC1328582",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CCC1335843",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-e4f05d07-04f7-48f7-a630-481f82cd3965",
+      "name": "Alan Lindsey Roofing Inc.",
+      "license_number": "CCC1325854",
+      "licenses": [
+        {
+          "license_number": "CCC1325854",
+          "license_type": "CCC",
+          "license_type_label": "Certified Roofing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-e50b3a95-8a93-4a6a-ab37-7b780c07e0d3",
+      "name": "Curington Homes",
+      "license_number": "CBC1269661",
+      "licenses": [
+        {
+          "license_number": "CBC1269661",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC1531120",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-e5b1bea9-6ac5-409e-8b54-03c5c344d9ac",
+      "name": "Hott Sun Air Conditioning & Heating, Inc.",
+      "license_number": "CAC1815811",
+      "licenses": [
+        {
+          "license_number": "CAC1815811",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-e6c831e7-7074-4a72-965a-3bf9970de956",
+      "name": "Earthmovers Inc",
+      "license_number": "CGC1514337",
+      "licenses": [
+        {
+          "license_number": "CGC1514337",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC1516396",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CUC1223859",
+          "license_type": "CUC",
+          "license_type_label": "Certified Underground Utility Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CUC1223951",
+          "license_type": "CUC",
+          "license_type_label": "Certified Underground Utility Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-eb91a1cb-28be-4b68-b058-d874b5b8c93e",
+      "name": "Jody Wilson Construction",
+      "license_number": "CRC029272",
+      "licenses": [
+        {
+          "license_number": "CRC029272",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-edad33b8-6083-4b13-9b2a-34353a7fdd92",
+      "name": "Slack Construction Inc",
+      "license_number": "CBC1264344",
+      "licenses": [
+        {
+          "license_number": "CBC1264344",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-f07c495e-b0a3-4aa3-beee-1735a77fff72",
+      "name": "Drake Construction Services",
+      "license_number": "CBC053671",
+      "licenses": [
+        {
+          "license_number": "CBC053671",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC1527347",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CPC1461651",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-f0b63596-b1a8-490b-88f3-f14a67eb3fbd",
+      "name": "Am-pm Plumbing Inc",
+      "license_number": "CFC041791",
+      "licenses": [
+        {
+          "license_number": "CFC041791",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-f33908f7-611f-4780-9e83-cd9c9b321f17",
+      "name": "Yandle's Splash Time Pools",
+      "license_number": "CPC1456732",
+      "licenses": [
+        {
+          "license_number": "CPC1456732",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CPC1457613",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CPC1460817",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-f53abcc5-4c70-4d6a-86e4-b6520635d9cb",
+      "name": "Chad's Water Works Plumbing",
+      "license_number": "CFC1427646",
+      "licenses": [
+        {
+          "license_number": "CFC1427646",
+          "license_type": "CFC",
+          "license_type_label": "Certified Plumbing Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-f5bb7edb-cbee-4318-aa6c-9de0def62896",
+      "name": "Caruthers Concrete Service",
+      "license_number": "SCC131154608",
+      "licenses": [
+        {
+          "license_number": "SCC131154608",
+          "license_type": "SCC",
+          "license_type_label": "Certified Specialty Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-f66a5c94-cd67-4d19-a17e-252534d99937",
+      "name": "Comstruct Services Inc",
+      "license_number": "CGC061642",
+      "licenses": [
+        {
+          "license_number": "CGC061642",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CGC1537227",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-fb3f6e9d-6232-4ee1-834f-7b7659ec9cfd",
+      "name": "Jen Homes",
+      "license_number": "CRC1331652",
+      "licenses": [
+        {
+          "license_number": "CRC1331652",
+          "license_type": "CRC",
+          "license_type_label": "Certified Residential Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-fc2d7235-93fd-488f-b8a6-a0ec22f902ea",
+      "name": "Salser Construction, Llc",
+      "license_number": "CUC057009",
+      "licenses": [
+        {
+          "license_number": "CUC057009",
+          "license_type": "CUC",
+          "license_type_label": "Certified Underground Utility Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-fc7235cf-00dd-4bb5-a14d-5c8d31f6199c",
+      "name": "Thermal Logic",
+      "license_number": "CAC1815877",
+      "licenses": [
+        {
+          "license_number": "CAC1815877",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-fde6b9f3-f388-4bb6-8644-a5be779ed81f",
+      "name": "Ward Construction & Roofing",
+      "license_number": "CGC040578",
+      "licenses": [
+        {
+          "license_number": "CGC040578",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "RC0043831",
+          "license_type": "RC",
+          "license_type_label": "Registered Roofing Contractor",
+          "expiration_date": "08/31/2027"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-fdfc4601-5a46-4ce3-a6e5-615441250d7d",
+      "name": "Bennett Custom Homes",
+      "license_number": "CBC060122",
+      "licenses": [
+        {
+          "license_number": "CBC060122",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    }
+  ],
+  "categoryFixes": [
+    {
+      "id": "place-dec70aa6-bb07-4a30-b1aa-d12c1e3b3ee2",
+      "name": "Affordable Child-safe Fence",
+      "from": "Contractor",
+      "to": "Fence And Gate Sales Service",
+      "reason": "Real Ocala fence business filed outside Fence And Gate"
+    },
+    {
+      "id": "place-0e0161ff-34c3-4773-83db-ce06e53ccc7a",
+      "name": "Allan Quality Fence",
+      "from": "Building Supply Store",
+      "to": "Fence And Gate Sales Service",
+      "reason": "Real Ocala fence business filed outside Fence And Gate"
+    },
+    {
+      "id": "place-a15d8ad7-0f31-40a2-b180-58f827fe9c51",
+      "name": "Big Sun Fencing",
+      "from": "Contractor",
+      "to": "Fence And Gate Sales Service",
+      "reason": "Real Ocala fence business filed outside Fence And Gate"
+    },
+    {
+      "id": "place-4dedf763-9449-48f8-bdb7-eb2a5f8a0055",
+      "name": "Fence And Decks Of Ocala",
+      "from": "Contractor",
+      "to": "Fence And Gate Sales Service",
+      "reason": "Real Ocala fence business filed outside Fence And Gate"
+    },
+    {
+      "id": "place-1e490c50-4dff-43d9-af54-97e0a42c431e",
+      "name": "Hercules Fence Company Inc",
+      "from": "Contractor",
+      "to": "Fence And Gate Sales Service",
+      "reason": "Real Ocala fence business filed outside Fence And Gate"
+    },
+    {
+      "id": "place-9336ae00-35f4-46e2-927f-f8d5b7a0a54b",
+      "name": "Ocala Fence Llc",
+      "from": "Contractor",
+      "to": "Fence And Gate Sales Service",
+      "reason": "Real Ocala fence business filed outside Fence And Gate"
+    },
+    {
+      "id": "place-002d1319-fe84-424f-b0cf-2a2b3c62dd74",
+      "name": "Penrod Lumber & Fence Co",
+      "from": "Contractor",
+      "to": "Fence And Gate Sales Service",
+      "reason": "Real Ocala fence business filed outside Fence And Gate"
+    },
+    {
+      "id": "place-045997ae-e78d-4562-aa51-6cd395c6baf3",
+      "name": "Seminole Fence Co",
+      "from": "Contractor",
+      "to": "Fence And Gate Sales Service",
+      "reason": "Real Ocala fence business filed outside Fence And Gate"
+    },
+    {
+      "id": "place-e4f05d07-04f7-48f7-a630-481f82cd3965",
+      "name": "Alan Lindsey Roofing Inc.",
+      "from": "Youth Organization",
+      "to": "Roofing",
+      "reason": "Roofing company filed as Youth Organization"
+    },
+    {
+      "id": "place-0d185590-2ad8-45ae-8b32-b6b4248f0827",
+      "name": "Cook's Air Conditioning & Heating Specialists",
+      "from": "Real Estate Service",
+      "to": "Hvac Service",
+      "reason": "HVAC company filed as Real Estate Service"
+    },
+    {
+      "id": "place-11f998ae-fdd4-464a-8b70-cec499ac9a80",
+      "name": "LCI Plumbing, LLC",
+      "from": "Hydraulic Equipment Supplier",
+      "to": "Plumbing",
+      "reason": "Plumbing company filed as Hydraulic Equipment Supplier"
+    },
+    {
+      "id": "place-e4d2555e-0980-40dd-b6cd-a40fa913db5b",
+      "name": "Marion Service Roofing And Sheet Metal Company",
+      "from": "Metal Fabricator",
+      "to": "Roofing",
+      "reason": "Roofing company filed as Metal Fabricator"
+    },
+    {
+      "id": "place-4220e4bb-5a40-48e6-9b84-548235ae8bc5",
+      "name": "William Bil Plumbing",
+      "from": "Home Service",
+      "to": "Plumbing",
+      "reason": "Plumbing company filed as Home Service"
+    }
+  ],
+  "categoryFixesSkipped": [
+    {
+      "id": "place-52881b5b-54ed-4140-ae8e-8a1c649aca19",
+      "name": "3MG Roofing & Solar",
+      "category": "Building Supply Store",
+      "suggestedCategory": "Roofing"
+    },
+    {
+      "id": "place-52e9ba19-d973-4928-b116-6843f81022c4",
+      "name": "Advanced Electric & Air Llc",
+      "category": "Hvac Service",
+      "suggestedCategory": "Electrician"
+    },
+    {
+      "id": "place-70e7a338-30cb-49ca-8fc1-a0fe61b78a11",
+      "name": "Balanced Mechanical & Plumbing Services, Llc",
+      "category": "Contractor",
+      "suggestedCategory": "Plumbing"
+    },
+    {
+      "id": "place-4ff6b9d3-fbdc-4110-9566-40023ae90524",
+      "name": "Bowen Plumbing Supply",
+      "category": "Building Supply Store",
+      "suggestedCategory": "Plumbing"
+    },
+    {
+      "id": "place-f177a252-09de-4dc2-a127-1af4676fc03e",
+      "name": "Cemex Ocala Concrete Plant",
+      "category": "Cement Supplier",
+      "suggestedCategory": "Masonry Concrete"
+    },
+    {
+      "id": "place-6a4c2b9f-1ecf-4ae8-b6b7-370596047134",
+      "name": "Central Florida Electric Of Ocala, Inc.",
+      "category": "Contractor",
+      "suggestedCategory": "Electrician"
+    },
+    {
+      "id": "place-5bc7a325-7db3-4318-b485-b9123fa9060e",
+      "name": "Concrete Clean Systems",
+      "category": "Pressure Washing",
+      "suggestedCategory": "Masonry Concrete"
+    },
+    {
+      "id": "place-a452c7e6-0ee9-458e-862b-df2c05f3ffc1",
+      "name": "Del Zotto Concrete, LLC",
+      "category": "Cement Supplier",
+      "suggestedCategory": "Masonry Concrete"
+    },
+    {
+      "id": "place-93f25054-7631-4670-8678-ca127a2f2635",
+      "name": "Electric Avenue Tattoo",
+      "category": "Tattoo",
+      "suggestedCategory": "Electrician"
+    },
+    {
+      "id": "place-39985d78-0ee4-4bd1-bfd5-0e5140ae2194",
+      "name": "Electric Moon Salon",
+      "category": "Hair Salon",
+      "suggestedCategory": "Electrician"
+    },
+    {
+      "id": "place-5cd20b0b-d404-42af-b8b1-808107b48eb7",
+      "name": "Gibson Electric",
+      "category": "Solar Installation",
+      "suggestedCategory": "Electrician"
+    },
+    {
+      "id": "place-2d98b614-3b6f-4c24-b778-9630e4431670",
+      "name": "Kennedy Concrete Ocala",
+      "category": "Cement Supplier",
+      "suggestedCategory": "Masonry Concrete"
+    },
+    {
+      "id": "place-ed2ff51a-2586-49a4-8281-df7b7bb0014f",
+      "name": "Ocala Electric Utilities",
+      "category": "Public Utility",
+      "suggestedCategory": "Electrician"
+    },
+    {
+      "id": "place-09dff5c1-e7fe-43f9-8fab-3b53e3869581",
+      "name": "Ocala West Ready-Mix Concrete Plant",
+      "category": "Cement Supplier",
+      "suggestedCategory": "Masonry Concrete"
+    },
+    {
+      "id": "place-9d6fc33a-2268-49ea-b382-a6cee7a1cd6c",
+      "name": "Renaissance Patio Products | Patio Covers, Patio Roofing, Pergolas, Screen Rooms & Sunrooms",
+      "category": "Patio Covers",
+      "suggestedCategory": "Roofing"
+    }
+  ],
+  "duplicates": [
+    {
+      "keep": {
+        "id": "place-00c8189f-b4b5-4081-9346-2aaac338dbdc",
+        "name": "Shell",
+        "address": "3928 East Silver Springs Boulevard, Ocala, FL, 34470",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-d6d6856b-a4b0-4f24-983c-911b8ddb5528",
+        "name": "Shell",
+        "address": "3928 E Silver Springs Blvd, Ocala, FL, 34470-5006",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-133ce307-a07f-482a-b14b-acfc8abb112a",
+        "name": "Gator Horse Trailers",
+        "address": "4305 NW 35th St, Ocala, FL, 34482-7862",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-4b2d6bc2-becb-4556-a949-f88526b680fe",
+        "name": "Gator Horse Trailers",
+        "address": "4305 NW 35th St, Ocala, FL, 34475",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-1478784f-4154-4673-86b7-35de5a0c9f66",
+        "name": "The Briggs Law Firm",
+        "address": "310 SE 8th St, Ocala, FL, 34471",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-9fdb3019-f499-4fc1-8433-657bae05be6c",
+        "name": "The Briggs Law Firm",
+        "address": "310 SE 8th St, Ocala, FL, 34471-3762",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-1dd08e4c-61a1-43e5-88d0-791c24e0f2c4",
+        "name": "The School Board Of Marion County",
+        "address": "1614 E Fort King St, Ocala, FL, 34471-2535",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-a5425501-aa98-4e32-a546-189fa565ec33",
+        "name": "The School Board of Marion County",
+        "address": "1614 E Fort King St, Ocala, FL, 34471",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-2ba60644-5252-478f-80d3-b13735165644",
+        "name": "Publix",
+        "address": "2765 NW 49th Ave Unit 301, Ocala, FL, 34482",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": false
+        }
+      },
+      "remove": {
+        "id": "place-a12b2196-d7a6-4eff-bdcb-7ed1587c7cb1",
+        "name": "Publix",
+        "address": "2765 NW 49th Ave Ste 301, Ocala, FL 34482",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-403ad3cc-e3ce-4255-9f29-c72c11690ce3",
+        "name": "Ocala Power United Volleyball Club",
+        "address": "1433 SW 15th Ave, Ocala, FL, 34471",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-05db0458-30cb-4aef-8f82-1980d03248ee",
+        "name": "Ocala Power United Volleyball Club",
+        "address": "1433 SW 15th Ave, Ocala, FL 34471",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-42bb897d-8c6e-44c1-9cde-f19a859ea910",
+        "name": "Black Sheep On Broadway",
+        "address": "128 SW Broadway St, Ocala, FL, 34471",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-355a0991-9395-44fb-aac6-a9ccf0c8b2bc",
+        "name": "The Black Sheep On Broadway",
+        "address": "128 SW Broadway St, Ocala, FL 34471",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-4a95c034-43a5-4b91-9b30-2488ae91c7bf",
+        "name": "Shipping Post Plus",
+        "address": "6160 SW Highway 200, Ocala, FL, 34476-5519",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": false
+        }
+      },
+      "remove": {
+        "id": "place-522f7815-0d0e-4814-8bf3-9c7861616404",
+        "name": "Shipping Post Plus",
+        "address": "6160 Sw State Road 200  Ste 110, Ocala, FL 34476-5519",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-4b4a3166-912d-450b-90f5-a15f1e5b5248",
+        "name": "Boost Mobile",
+        "address": "4901 E Silver Springs Blvd Ocala, FL 34470, Ocala, FL, 34470",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-a3b9a5df-7ee9-46d9-aec7-07e0694ddd40",
+        "name": "Boost Mobile",
+        "address": "4901 E Silver Springs Blvd #605, Ocala, FL 34470",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-52c24b7f-54a6-4f18-b302-630887adfb5f",
+        "name": "Circle B of Ocala",
+        "address": "2410 S Pine Ave, Ocala, FL, 34471",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-9117c9c8-04c2-4190-9a74-62bbb152e512",
+        "name": "Circle B Of Ocala",
+        "address": "2410 S Pine Ave, Ocala, FL, 34471-5173",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-55d62e7e-8344-4696-85c3-20d086e2eb64",
+        "name": "BP",
+        "address": "938 SE 17th St, Ocala, FL, 34471-3914",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-78dff8da-00c6-47d8-b23b-6d929d22c14d",
+        "name": "BP",
+        "address": "938 Se 17th St, Ocala, FL 34471",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-61a9d074-cf8d-49fc-8955-57c1f61cd656",
+        "name": "Florida Cancer Specialists & Research Institute",
+        "address": "1630 SE 18TH St Ste 602, Ocala, FL, 34471",
+        "richness": 3,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": false
+        }
+      },
+      "remove": {
+        "id": "place-9122bd5b-1d85-4d79-92e8-e3ec40d1c47f",
+        "name": "Florida Cancer Specialists & Research Institute",
+        "address": "1630 SE 18th St Ste 602, Ocala, FL 34471",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-694001e9-3874-453d-aaa3-a35419809ab8",
+        "name": "FRESENIUS KIDNEY CARE OCALA",
+        "address": "2701 SW COLLEGE RD STE 404, Ocala, FL, 34474",
+        "richness": 4,
+        "facts": {
+          "phone": false,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-1e5b638c-b1dd-4b55-8aca-7ebb3d88ac44",
+        "name": "FRESENIUS KIDNEY CARE OCALA",
+        "address": "2701 SW COLLEGE Rd Ste 404, Ocala, FL 34474",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-81745364-7fa7-4640-b466-49d8d6f326fa",
+        "name": "Ocala International Airport",
+        "address": "1770 SW 60th Ave Ste 600, Ocala, FL, 34474",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-30a473f4-0e14-4d7e-a04e-cd5142831b2d",
+        "name": "Ocala International Airport",
+        "address": "1770 Sw 60th Ave  Ste 600, Ocala, FL 34474-1830",
+        "richness": 1,
+        "facts": {
+          "phone": true,
+          "website": false,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-86c3c015-89f3-45ff-8bd9-ae24ba59a9d9",
+        "name": "Ice Cream King",
+        "address": "4901 E Silver Springs Blvd  Ste 107, Ocala, FL, 34470-3200",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-0da0992d-810d-4b71-932e-838b67fdb23f",
+        "name": "Ice Cream King",
+        "address": "4901 E Silver Springs Blvd, Ocala, FL, 34470",
+        "richness": 3,
+        "facts": {
+          "phone": true,
+          "website": false,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-9308186a-9f95-4752-bd2c-906d17dcea03",
+        "name": "Budget Truck Rental",
+        "address": "1770 SW 60th Ave, Ocala, FL, 34474-9376",
+        "richness": 3,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": false
+        }
+      },
+      "remove": {
+        "id": "place-a4ae6ae1-ae11-4922-99a4-c5059dfe7ae5",
+        "name": "Budget Truck Rental",
+        "address": "1770 SW 60th Ave, Ocala, FL 34474",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-97ee1d40-2320-4a6c-ab52-e10dfde90170",
+        "name": "Barnes & Noble",
+        "address": "4414 SW College Road Ste 500, Ocala, FL, 34474",
+        "richness": 4,
+        "facts": {
+          "phone": false,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-7964a5f6-044c-48aa-9b73-34d338e2e501",
+        "name": "Barnes & Noble",
+        "address": "4414 SW College Rd Suite 500, Ocala, FL 34474",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-9c177e79-2c6e-4c45-b8e6-bc3805405bac",
+        "name": "Check `n Go",
+        "address": "4901 E Silver Springs Blvd Ste 103, Ocala, FL, 34470",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-cc186538-1653-451e-ba22-b194d06d59fb",
+        "name": "Check 'n Go",
+        "address": "4901 E Silver Springs Blvd Ste 103, Ocala, FL, 34470-3200",
+        "richness": 3,
+        "facts": {
+          "phone": true,
+          "website": false,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-a0cf752e-1637-454c-8b40-e743e0089460",
+        "name": "Florida Cremation Society",
+        "address": "708 SW 2nd Ave, Ocala, FL, 34471",
+        "richness": 3,
+        "facts": {
+          "phone": true,
+          "website": false,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": false
+        }
+      },
+      "remove": {
+        "id": "place-a88895ba-7bf0-4be6-b798-9480bd198b3a",
+        "name": "Florida Cremation Society",
+        "address": "708 SW 2nd Ave, Ocala, FL 34471-0917",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-a1755e51-b526-4981-a5c1-83d75062d813",
+        "name": "Robb Harrison Realty Inc",
+        "address": "2102 SW 20th Pl Unit #202, Ocala, FL, 34471",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-7c827419-c65b-4c23-b634-4511ebbc9cdf",
+        "name": "Robb Harrison Realty Inc",
+        "address": "2102 Sw 20th Pl  Ste 202, Ocala, FL, 34471-0857",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": false,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-bb6aa362-e12e-47b7-9263-e47205fe60c8",
+        "name": "Advance Auto Parts",
+        "address": "1700 SW 38th Ave, Ocala, FL, 34474",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": false
+        }
+      },
+      "remove": {
+        "id": "place-284de342-1c39-4c71-936c-b21e7f196330",
+        "name": "Advance Auto Parts",
+        "address": "1700 SW 38th Ave, Ocala, FL 34474-1879",
+        "richness": 2,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": false,
+          "mappedAddress": false
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-c2c3d915-208e-4cfc-bb10-afce4d1ef955",
+        "name": "Key Food Supermarket",
+        "address": "1929 SW College Rd, Ocala, FL, 34471",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": false
+        }
+      },
+      "remove": {
+        "id": "place-65458d21-4449-4e03-bec7-d05431690572",
+        "name": "KEY FOOD SUPERMARKET",
+        "address": "1929 Sw College Rd, Ocala, FL, 34471-1619",
+        "richness": 3,
+        "facts": {
+          "phone": false,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-c3c48b01-e467-440b-8871-59ddd8a73817",
+        "name": "Southern Pig & Cattle",
+        "address": "6105 SW Highway 200, Ocala, FL, 34476-5557",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-d0343463-9f6e-45f6-bc5f-8f8e117e6df2",
+        "name": "Southern Pig & Cattle Co.",
+        "address": "6105 SW Highway 200, Ocala, FL, 34476",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-e167eb47-cd1f-45df-90cc-c6aa43924b0d",
+        "name": "Beyond Bronze Sun Studio & Spa",
+        "address": "3405 SW College Rd #101, Ocala, FL, 34474",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-fbd49383-2fe7-4b15-b8a0-a840d8a68554",
+        "name": "Beyond Bronze Sun Studio & Spa",
+        "address": "3405 Sw College Rd  Ste 101, Ocala, FL, 34474-4475",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-e52432e3-a061-40e8-a3d0-29b0a6f03f1a",
+        "name": "Aki Sushi",
+        "address": "303 SE 17 St Ste 306, Ocala, FL, 34471",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-913a89f6-9ccb-4a12-882f-4000018d317c",
+        "name": "Aki Sushi",
+        "address": "303 Se 17th St  Ste 306, Ocala, FL, 34471-4423",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      }
+    },
+    {
+      "keep": {
+        "id": "place-fee43131-8151-4833-ae78-122e0703f279",
+        "name": "The Ocala Escape",
+        "address": "4901 E Silver Springs Blvd #302, Ocala, FL, 34470",
+        "richness": 5,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": true,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      },
+      "remove": {
+        "id": "place-546ca883-d149-496a-8b15-509c4401b823",
+        "name": "The Ocala Escape",
+        "address": "4901 E Silver Springs Blvd  Ste 302, Ocala, FL, 34470-3200",
+        "richness": 4,
+        "facts": {
+          "phone": true,
+          "website": true,
+          "social": false,
+          "coordinates": true,
+          "mappedAddress": true
+        }
+      }
+    }
+  ],
+  "duplicateCandidatesNotRemoved": [
+    {
+      "group": "closetmaid|ocala",
+      "reason": "Identical address text, not \"written differently\"; left for review",
+      "ids": [
+        "place-0bebb290-ca94-4a2a-b54b-f05e091cf6db",
+        "place-07a8bf2c-db75-4f92-a7c9-3825438d1726"
+      ]
+    },
+    {
+      "group": "skye moving|ocala",
+      "reason": "Different street (505 SW 17 LOOP vs 505 SW 17 ST) and different phone; not a clear duplicate",
+      "ids": [
+        "place-3640699b-e749-4007-a35f-0450a085a942",
+        "place-d66a027c-f679-4a13-af4c-9b78416dcc3c"
+      ]
+    }
+  ]
+}

@@ -31,14 +31,20 @@ write('_routes.json',JSON.stringify({version:1,include:['/api/directory-admin','
 write('admin/listings.html',ui('search-ui/admin.html'));
 for(const file of ['listing-admin.js','featured.js'])put('assets/'+file,ui('search-ui/'+file));
 const rows=JSON.parse(read('assets/search-fl.json')).filter(r=>r[3]==='Marion County');
-const ids=new Set(rows.map(r=>r[1]));
-assert.equal(rows.length,8340);
-assert.equal(ids.size,rows.length);
+const releaseIds=new Set(rows.map(r=>r[1]));
+assert.equal(rows.length,RELEASE_COUNT);
+assert.equal(releaseIds.size,rows.length);
 import {presentation} from '../ingestion/intelligence/presentation.mjs';
 import {equineListings,equineSections,correctCategories,correctProfileCategory} from './equine-directory.mjs';
+import {RELEASE_COUNT,removedIds,applyHygiene,dbprStamps,stampProfile,listBadge,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter} from './marion-hygiene.mjs';
 const enhance=presentation(rows,put,process.argv[4]);
 // Correct clearly miscategorized equine records before cities, industries and profiles are generated.
 const categoryFixes=correctCategories(rows);
+// Audited Dec 28, 2026 hygiene: remove the 26 exact duplicate copies, then apply the audited category fixes.
+for(const [id,fix] of applyHygiene(rows))categoryFixes.set(id,fix);
+const dbpr=dbprStamps(rows);
+const carriedContacts=[];
+const ids=new Set(rows.map(r=>r[1]));
 const county='locations/fl/12083';
 const fmt=n=>n.toLocaleString('en-US');
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -57,7 +63,7 @@ const paths=new Set();
 function page(path,body){
   assert(!paths.has(path),path);
   paths.add(path);
-  put((path||'index')+'.html',body);
+  put((path||'index')+'.html',auditFooter(body));
 }
 const link=(path,label)=>'<a href="'+base+'/'+path+'">'+label+'</a>';
 const links=items=>'<ul class="directory-links">'+items.map(g=>
@@ -115,7 +121,7 @@ for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...i
   const route=i=>g.path+(i?'/page/'+(i+1):'');
   for(let i=0;i<pages;i++){
     const list=g.members.slice(i*size,(i+1)*size).map(([name,id,city,,industry])=>
-      '<li>'+link('profiles/'+id,escape(name)+'<span>'+escape(city+' · '+industry)+'</span>')+'</li>').join('\n');
+      '<li>'+link('profiles/'+id,escape(name)+(dbpr.has(id)?listBadge(dbpr.get(id)):'')+'<span>'+escape(city+' · '+industry)+'</span>')+'</li>').join('\n');
     const pager=pages===1?'':'<nav aria-label="Pages">'+(i?link(route(i-1),'Previous'):'')+
       ' Page '+(i+1)+' of '+pages+' '+(i+1<pages?link(route(i+1),'Next'):'')+'</nav>';
     browse(route(i),g.name+(i?' · Page '+(i+1):''),g.members.length,
@@ -136,11 +142,29 @@ put('assets/directory.css',read('assets/directory.css')+'\r\n/* Ocala Heritage &
   ':root{--ink:#1e2a24;--muted:#55625b;--paper:#f6f1e7;--card:#fffcf6;--line:#cfc4b0;--accent:#1f4d3a;--accent-dark:#1f4d3a}'+
   'body{font-family:"Source Sans 3","Segoe UI",system-ui,sans-serif}h1,h2,.brand{font-family:"Source Serif 4",Georgia,"Times New Roman",serif}'+
   '.hero{background:#1f4d3a}.hero .eyebrow,.hero .lede{color:#e3ede4}.hero .cta{background:#f3e3c3;color:#6b4409}'+
-  '.notice{border-left-color:#8a5a12;background:#f6ead3}input,select{border-color:#857a68}:focus-visible{outline:3px solid #1f4d3a;outline-offset:3px}\r\n');
+  '.notice{border-left-color:#8a5a12;background:#f6ead3}input,select{border-color:#857a68}:focus-visible{outline:3px solid #1f4d3a;outline-offset:3px}\r\n'+stampCss);
 put('assets/sentinel-logo.png',ui('sentinel-logo.png'));
 for(const name of ['modern-search.js','modern-search.css'])put('assets/'+name,ui('search-ui/'+name));
+// Search cards read the DBPR stamps from a generated asset and show the same badge as the profile pages.
+put('assets/dbpr-verified.json',JSON.stringify(Object.fromEntries([...dbpr].map(([id,s])=>[id,s.licenses.map(l=>l.license_number)]))));
+put('assets/modern-search.css',ui('search-ui/modern-search.css').toString()+searchStampCss);
+{
+  const js=ui('search-ui/modern-search.js').toString();
+  const badgeAnchor=" for(const [key,label] of localLabels)if(r.local?.[key])out+='<span class=\"badge local-badge'";
+  const loadAnchor="load('equine').catch(()=>[])]);";
+  const rowAnchor="city,type,order,n,words:n.split(' '),";
+  const destructure="const [data,points,icons,featured,state,equineIds]=";
+  for(const a of [badgeAnchor,loadAnchor,rowAnchor,destructure])assert.equal(js.split(a).length-1,1,'modern-search.js anchor: '+a);
+  put('assets/modern-search.js',js
+    .replace(badgeAnchor,()=>"  if(r.dbpr?.length)out+='<span class=\"badge dbpr-badge\">Sentinel Verified · FL DBPR '+r.dbpr.map(n=>'#'+escape(n)).join(', ')+'</span>';\n"+badgeAnchor)
+    .replace(loadAnchor,()=>"load('equine').catch(()=>[]),\n   // Build-generated FL DBPR Current/Active license stamps (id -> license numbers).\n   load('dbpr-verified').catch(()=>({}))]);")
+    .replace(destructure,()=>"const [data,points,icons,featured,state,equineIds,dbprStamps]=")
+    .replace(rowAnchor,()=>"dbpr:dbprStamps[id]||null,"+rowAnchor));
+}
 put('assets/search-fl.json',JSON.stringify(rows));
-const coords=JSON.parse(read('assets/marion-coordinates.json'));
+// Coordinates of removed duplicate copies leave with them; every kept listing keeps its own point.
+const coords=Object.fromEntries(Object.entries(JSON.parse(read('assets/marion-coordinates.json'))).filter(([id])=>!removedIds.has(id)));
+for(const id of Object.keys(coords))assert(releaseIds.has(id),id);
 put('assets/marion-coordinates.json',JSON.stringify(validate(rows,coords)));
 put('llms.txt',read('llms.txt').replace('Watchtower','Sentinel').replace('Free U.S.','Marion County, Florida').replaceAll('https://www.ocalaassetsecurity.com/business-index',origin+base));
 function branded(html){
@@ -193,7 +217,15 @@ for(const [name,id,city,,industry] of rows){
   }
   const fix=categoryFixes.get(id);
   const corrected=fix?correctProfileCategory(html,...fix):html;
-  profiles.push({id,path,html:profileDetails(corrected,name,city,path)});
+  let merged=corrected;
+  if(duplicateSource.has(id)){
+    // Carry phone, website or social links the kept record lacks over from its removed duplicate copy.
+    const result=coalesceContacts(corrected,branded(read('profiles/'+duplicateSource.get(id)+'.html')),id);
+    merged=result.html;
+    if(result.carried.length)carriedContacts.push({id,name,carried:result.carried});
+  }
+  const stamped=dbpr.has(id)?stampProfile(merged,dbpr.get(id)):merged;
+  profiles.push({id,path,html:profileDetails(stamped,name,city,path)});
 }
 // Profiles that share an identical <title> (chain kiosks, branches) get the street address added,
 // plus a short ID when the street is missing or shared, so every profile title is unique.
@@ -230,7 +262,8 @@ put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>i
 // Equine hub and Equine filter: existing Marion records only, grouped into the hub sections.
 {
   const byId=new Map(rows.map(r=>[r[1],r]));
-  const equine=equineListings.map(([id,name,section])=>{
+  // An equine record removed as an exact duplicate copy leaves the hub with it.
+  const equine=equineListings.filter(([id])=>!removedIds.has(id)).map(([id,name,section])=>{
     const row=byId.get(id);
     assert(row&&row[0]===name,'Equine listing missing or renamed: '+id);
     assert(equineSections.includes(section),section);
@@ -269,5 +302,5 @@ const xml='<?xml version="1.0" encoding="UTF-8"?>\n';
 const ns=' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
 put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(paths,p=>'<url><loc>'+origin+base+(p?'/'+p:'/')+'</loc></url>').join('\n')+'</urlset>');
 put('sitemap.xml',xml+'<sitemapindex'+ns+'><sitemap><loc>'+origin+base+'/sitemaps/marion.xml</loc></sitemap></sitemapindex>');
-console.log({profiles:ids.size,cities:cities.length,industries:industries.length,pages:paths.size,equine:equineListings.length,categoryFixes:categoryFixes.size});
+console.log({profiles:ids.size,removedDuplicates:removedIds.size,cities:cities.length,industries:industries.length,pages:paths.size,equine:equineListings.filter(([id])=>!removedIds.has(id)).length,categoryFixes:categoryFixes.size,dbprStamps:dbpr.size,carriedContacts});
 

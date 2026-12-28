@@ -1,0 +1,132 @@
+﻿// Marion County hygiene overrides from the read-only Dec 28, 2026 DBPR and data-hygiene audit.
+// The decisions live in marion-hygiene-overrides.json; this module only applies and renders them.
+// It never edits the release input. Every entry is checked against the release row before it is applied.
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+
+export const overrides=JSON.parse(readFileSync(new URL('./marion-hygiene-overrides.json',import.meta.url),'utf8'));
+export const RELEASE_COUNT=8340;
+export const removedIds=new Set(overrides.duplicates.map(d=>d.remove.id));
+export const expectedCount=RELEASE_COUNT-removedIds.size;
+export const auditLogLine='Last audited '+overrides.audit.label+' · '+overrides.audit.dbprRecordsChecked.toLocaleString('en-US')+' Marion FL DBPR records checked · Unpaid verification';
+
+const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+
+// Drop the 26 exact duplicate copies and apply the audited category fixes, in place.
+// Returns id -> [source category, corrected category] for the category fixes.
+export function applyHygiene(rows){
+  assert.equal(rows.length,RELEASE_COUNT,'Release row count');
+  assert.equal(removedIds.size,overrides.duplicates.length,'Duplicate removals must be unique');
+  const present=new Set(rows.map(r=>r[1]));
+  for(const d of overrides.duplicates){
+    assert(present.has(d.remove.id)&&present.has(d.keep.id),'Duplicate pair missing from release: '+d.remove.id);
+    assert(!removedIds.has(d.keep.id),'A kept duplicate is also marked for removal: '+d.keep.id);
+  }
+  for(let i=rows.length-1;i>=0;i--)if(removedIds.has(rows[i][1]))rows.splice(i,1);
+  assert.equal(rows.length,expectedCount);
+  const byId=new Map(rows.map(r=>[r[1],r])),changed=new Map();
+  for(const fix of overrides.categoryFixes){
+    const row=byId.get(fix.id);
+    if(!row||row[0]!==fix.name||row[4]!==fix.from)throw Error('Unexpected category fix target '+fix.id);
+    row[4]=fix.to;changed.set(fix.id,[fix.from,fix.to]);
+  }
+  return changed;
+}
+
+// id -> DBPR stamp, only for listings that remain after duplicate removal.
+export function dbprStamps(rows){
+  const byId=new Map(rows.map(r=>[r[1],r])),stamps=new Map();
+  for(const s of overrides.dbprVerified){
+    const row=byId.get(s.id);
+    assert(row&&row[0]===s.name,'DBPR stamp target missing or renamed: '+s.id);
+    assert.equal(s.status,'Current/Active',s.id);
+    assert(s.licenses.length&&s.licenses.every(l=>l.license_number),'DBPR stamp without a license number: '+s.id);
+    assert(!stamps.has(s.id),'Duplicate DBPR stamp '+s.id);
+    stamps.set(s.id,s);
+  }
+  return stamps;
+}
+
+export const stampLabel=s=>'Sentinel Verified · FL DBPR '+s.licenses.map(l=>'#'+l.license_number).join(', ');
+
+// Profile badge placed under the business name, with the license type and audit date as plain facts.
+export function stampProfile(html,s){
+  const types=[...new Set(s.licenses.map(l=>l.license_type_label).filter(Boolean))].join('; ');
+  const badge='<p class="dbpr-stamp"><span class="dbpr-badge">'+escape(stampLabel(s))+'</span>'+
+    '<span class="dbpr-detail">Florida DBPR construction license, Current/Active'+
+    (types?' · '+escape(types):'')+' · Checked '+escape(overrides.audit.label)+' · Unpaid verification</span></p>';
+  const h1=html.match(/<h1>[\s\S]*?<\/h1>/);
+  assert(h1,'Profile heading missing for DBPR stamp '+s.id);
+  return html.replace(h1[0],()=>h1[0]+badge);
+}
+
+// Small badge on static browse-list cards.
+export const listBadge=s=>' <span class="dbpr-badge dbpr-badge-list">'+escape(stampLabel(s))+'</span>';
+
+export const stampCss='\r\n/* Sentinel Verified · FL DBPR stamp (Ocala Heritage green, brass accent) */\r\n'+
+  '.dbpr-stamp{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:.25rem 0 1rem}'+
+  '.dbpr-badge{display:inline-block;padding:.15rem .6rem;border-radius:999px;background:#1f4d3a;color:#f6f1e7;border:1px solid #b08d3e;font-size:.85rem;font-weight:600;line-height:1.5}'+
+  '.dbpr-badge-list{margin-left:.35rem;font-size:.75rem;vertical-align:middle}'+
+  '.dbpr-detail{color:#55625b;font-size:.9rem}'+
+  '.audit-log{color:#55625b;font-size:.9rem}\r\n';
+
+export const searchStampCss='\n/* Sentinel Verified · FL DBPR stamp on search cards */\n'+
+  '.badge.dbpr-badge{background:#1f4d3a;color:#f6f1e7;border:1px solid #b08d3e}\n';
+
+// Public audit line in the page footer.
+export function auditFooter(html){
+  const line='<p class="audit-log">'+escape(auditLogLine)+'</p>';
+  if(html.includes(line))return html;
+  if(html.includes('</footer>'))return html.replace('</footer>',()=>line+'</footer>');
+  return html.replace('</body>',()=>'<footer>'+line+'</footer></body>');
+}
+
+
+// keep id -> removed duplicate id, for carrying contact details over from the removed copy.
+export const duplicateSource=new Map(overrides.duplicates.map(d=>[d.keep.id,d.remove.id]));
+
+const phoneOf=html=>html.match(/<a class="cta" href="tel:([^"]+)">[^<]*<\/a>/);
+const websiteOf=html=>html.match(/<a class="cta"(?: data-business-website)? href="(https?:[^"]+)"[^>]*>Visit business website<\/a>/);
+const socialOf=html=>[...html.matchAll(/<a href="(https?:[^"]+)"[^>]*>Social profile<\/a>/g)].map(x=>x[1]);
+
+// Fill contact fields the kept record lacks (phone, website, social profiles) from its removed duplicate copy.
+// Existing values on the kept record are never replaced. Returns the updated HTML and the fields carried over.
+export function coalesceContacts(html,removedHtml,id){
+  const carried=[];
+  const actions=html.match(/<div class="profile-actions">([\s\S]*?)<\/div>/);
+  assert(actions,'Profile actions missing for '+id);
+  let inner=actions[1];
+  const phone=phoneOf(removedHtml);
+  if(!phoneOf(html)&&phone){
+    assert(/^\+?[0-9]+$/.test(phone[1]),'Unexpected phone on '+id);
+    const link='<a class="cta" href="tel:'+phone[1]+'">Call '+phone[1]+'</a>';
+    const web=websiteOf(html);
+    inner=web?inner.replace(web[0],()=>web[0]+' '+link):link+' '+inner;
+    carried.push('phone');
+  }
+  const website=websiteOf(removedHtml);
+  if(!websiteOf(html)&&website){
+    inner='<a class="cta" href="'+website[1]+'" rel="noopener noreferrer">Visit business website</a> '+inner;
+    carried.push('website');
+  }
+  if(!socialOf(html).length){
+    const social=[...new Set(socialOf(removedHtml))];
+    if(social.length){
+      inner=inner.trimEnd()+' '+social.map(u=>'<a href="'+u+'" rel="noopener noreferrer">Social profile</a>').join(' ');
+      carried.push('social');
+    }
+  }
+  if(!carried.length)return {html,carried};
+  html=html.replace(actions[0],()=>'<div class="profile-actions">'+inner.replace(/\s+/g,' ').trim()+'</div>');
+  if(carried.includes('website')){
+    html=html.replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/,(tag,json)=>{
+      const data=JSON.parse(json);
+      const business=[data].flat().find(item=>['Place','LocalBusiness'].includes(item['@type']));
+      if(!business)return tag;
+      const same=business.sameAs||[];
+      if(!same.includes(website[1]))business.sameAs=[...same,website[1]];
+      return '<script type="application/ld+json">'+JSON.stringify(data)+'</script>';
+    });
+  }
+  return {html,carried};
+}

@@ -16,8 +16,10 @@ export function inside(pair){
 export function validate(rows,coords){
  const ids=new Set(rows.map(r=>r[1]));
  const entries=Object.entries(coords);
- assert.equal(ids.size,8340);
- assert.equal(entries.length,7475);
+ // 8,340 release records, or 8,314 after the 26 audited exact-duplicate copies are removed.
+ assert([8340,8314].includes(ids.size),'Unexpected Marion listing count '+ids.size);
+ if(ids.size===8340)assert.equal(entries.length,7475);
+ else assert(entries.length<=7475,'More coordinates than the release');
  const points={};
  for(const [id,p] of entries){
   assert(ids.has(id)&&inside(p),'Unmatched or invalid coordinate '+id);
