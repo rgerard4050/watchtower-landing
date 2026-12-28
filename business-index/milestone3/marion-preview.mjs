@@ -1,4 +1,4 @@
-﻿// Derive a new public tree from the verified, read-only December release.
+// Derive a new public tree from the verified, read-only December release.
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 import {join,dirname} from 'node:path';
@@ -37,6 +37,7 @@ assert.equal(releaseIds.size,rows.length);
 import {presentation} from '../ingestion/intelligence/presentation.mjs';
 import {equineListings,equineSections,correctCategories,correctProfileCategory} from './equine-directory.mjs';
 import {RELEASE_COUNT,removedIds,applyHygiene,dbprStamps,stampProfile,listBadge,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter} from './marion-hygiene.mjs';
+import {categoryGuides,categoryGuide,categoryGuideCss} from './marion-category-guides.mjs';
 const enhance=presentation(rows,put,process.argv[4]);
 // Correct clearly miscategorized equine records before cities, industries and profiles are generated.
 const categoryFixes=correctCategories(rows);
@@ -98,6 +99,8 @@ const industryCopy=new Map([
     intro:'Planning a repair or renovation in Marion County? Browse contractors in Ocala and nearby communities, then contact them to confirm service areas and request estimates.'
   }]
 ]);
+// Hiring guides also supply cleaner titles and meta descriptions for the top category pages.
+for(const [path,guide] of categoryGuides)if(guide.title&&!industryCopy.has(path))industryCopy.set(path,{title:guide.title,description:guide.description});
 function browse(path,title,total,body){
   const canonical=origin+base+'/'+path;
   const copy=industryCopy.get(path.replace(/\/page\/\d+$/,''));
@@ -108,9 +111,9 @@ function browse(path,title,total,body){
     '<title>'+heading+' | Sentinel Business Index</title><meta name="description" content="'+(copy?escape(copy.description):heading+' | '+count)+'">'+
     '<link rel="canonical" href="'+canonical+'"><meta property="og:url" content="'+canonical+'">'+
     '<meta property="og:title" content="'+heading+' | Sentinel Business Index">'+
-    '<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:copy?.title??title,url:canonical})+'</script>'+
+    '<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:copy?.title??title,url:canonical,...(copy?.description?{description:copy.description}:{})})+'</script>'+
     '<link rel="stylesheet" href="'+base+'/assets/modern-search.css"></head><body>'+header+
-    '<main><section class="hero"><p class="eyebrow">Marion County, Florida</p><h1>'+heading+'</h1><p class="lede">'+count+'</p>'+(copy?'<p class="lede">'+escape(copy.intro)+'</p>':'')+'</section>'+
+    '<main><section class="hero"><p class="eyebrow">Marion County, Florida</p><h1>'+heading+'</h1><p class="lede">'+count+'</p>'+(copy?.intro?'<p class="lede">'+escape(copy.intro)+'</p>':'')+'</section>'+
     body+'</main><footer>'+link('sources','Sources and verification')+'</footer></body></html>');
 }
 browse('locations','Browse cities',rows.length,links(cities)+'<p>'+link(county,'All Marion County businesses')+'</p>');
@@ -125,6 +128,7 @@ for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...i
     const pager=pages===1?'':'<nav aria-label="Pages">'+(i?link(route(i-1),'Previous'):'')+
       ' Page '+(i+1)+' of '+pages+' '+(i+1<pages?link(route(i+1),'Next'):'')+'</nav>';
     browse(route(i),g.name+(i?' · Page '+(i+1):''),g.members.length,
+      (i?'':categoryGuide(g.path))+
       '<ul class="directory-links listings" data-start="'+(i*size)+'" data-field="'+
        (g.path===county?'':cities.includes(g)?'2':'4')+'" data-value="'+escape(g.name)+'">'+list+'</ul>'+pager+
        '<script type="module" src="/business-index/assets/featured.js"></script>');
@@ -147,7 +151,7 @@ put('assets/sentinel-logo.png',ui('sentinel-logo.png'));
 for(const name of ['modern-search.js','modern-search.css'])put('assets/'+name,ui('search-ui/'+name));
 // Search cards read the DBPR stamps from a generated asset and show the same badge as the profile pages.
 put('assets/dbpr-verified.json',JSON.stringify(Object.fromEntries([...dbpr].map(([id,s])=>[id,s.licenses.map(l=>l.license_number)]))));
-put('assets/modern-search.css',ui('search-ui/modern-search.css').toString()+searchStampCss);
+put('assets/modern-search.css',ui('search-ui/modern-search.css').toString()+searchStampCss+categoryGuideCss);
 {
   const js=ui('search-ui/modern-search.js').toString();
   const badgeAnchor=" for(const [key,label] of localLabels)if(r.local?.[key])out+='<span class=\"badge local-badge'";
@@ -292,6 +296,7 @@ put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>i
     '<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:title,url:canonical,description})+'</script>'+
     '<link rel="stylesheet" href="'+base+'/assets/modern-search.css"></head><body>'+header+
     '<main><section class="hero"><p class="eyebrow">Marion County, Florida</p><h1>'+title+'</h1><p class="lede">'+escape(description)+'</p></section>'+
+    categoryGuide('equine')+
     '<p><a href="'+base+'/?local=equine">Open the Equine filter in directory search</a> · '+link(county,'All Marion County businesses')+'</p>'+
     '<nav aria-label="Equine sections"><ul class="directory-links">'+equineSections.map(section=>'<li><a href="#'+sectionSlug(section)+'">'+escape(section)+'<span>'+
       fmt(equine.filter(e=>e.section===section).length)+'</span></a></li>').join('')+'</ul></nav>'+
