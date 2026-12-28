@@ -64,7 +64,7 @@ function shell(id,name,city,industry,eyebrow,body){
     '<script type="application/ld+json">'+JSON.stringify(data).replaceAll('<','\\u003c')+'<\/script>'+
     '<link rel="stylesheet" href="/business-index/assets/directory.css"></head><body>'+
     '<header><a class="brand" href="/business-index/"><img width="44" height="44" src="/business-index/assets/sentinel-logo.png" alt="" style="vertical-align:middle"> Sentinel Business Index</a><nav><a href="/business-index/">Directory</a> <a href="/business-index/locations/fl/12083">Marion County</a></nav></header>'+
-    '<main><article class="profile"><p class="eyebrow">'+eyebrow+'</p><h1>'+escape(name)+'</h1>'+body+
+    '<main><article class="profile" data-service-area-only="true"><p class="eyebrow">'+eyebrow+'</p><h1>'+escape(name)+'</h1>'+body+
     '</article></main><footer><a href="/business-index/">Business Index</a></footer><script type="module" src="/business-index/assets/marion-actions.js"><\/script></body></html>';
 }
 
@@ -80,7 +80,7 @@ export function contractorProfile(p){
   const body='<p class="dbpr-stamp"><span class="dbpr-badge">'+escape(dbprLicenseLabel(p))+'</span>'+
     '<span class="dbpr-detail">Florida DBPR construction license, Current/Active'+(types?' · '+escape(types):'')+' · Checked Dec 28, 2026 · Unpaid verification</span></p>'+
     '<p class="lede">'+escape(p.name)+' holds a Current/Active Florida DBPR construction license and is listed by service area for '+escape(p.serviceArea)+', under '+escape(p.category)+'.</p>'+
-    facts([['Service area',escape(p.serviceArea)],['County','Marion County'],['Industry','<a href="/business-index/industries/'+p.category.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'">'+escape(p.category)+'</a>']])+
+    facts([['Service area',escape(p.serviceArea)],['License',p.licenses.length>1?p.licenses.length+' Active FL DBPR licenses':'FL DBPR #'+escape(p.licenses[0].number)],['Industry','<a href="/business-index/industries/'+p.category.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'">'+escape(p.category)+'</a>']])+
     '<h2>'+(p.licenses.length>1?'Florida DBPR licenses':'Florida DBPR license')+'</h2><ul class="license-list">'+licenses+'</ul>'+
     '<div class="profile-actions"></div>'+
     playbookCallout(p.name)+
@@ -99,7 +99,7 @@ export function nonprofitProfile(n){
   const body='<p class="dbpr-stamp"><span class="nonprofit-badge">'+nonprofitBadge+'</span>'+
     '<span class="dbpr-detail">IRS Exempt Organizations Business Master File · EIN '+einText(n.ein)+' · '+escape(n.foundation)+' · Checked Dec 28, 2026</span></p>'+
     '<p class="lede">'+escape(n.name)+' is an active IRS 501(c)(3) nonprofit listed by service area for '+escape(n.serviceArea)+'.</p>'+
-    facts([['Service area',escape(n.serviceArea)],['County','Marion County'],['Category','<a href="/business-index/nonprofits">Marion County nonprofits</a>']])+
+    facts([['Service area',escape(n.serviceArea)],['Tax status','IRS 501(c)(3) Active'],['Category','<a href="/business-index/nonprofits">Marion County nonprofits</a>']])+
     '<div class="profile-actions"></div>'+
     '<h2>Source and verification</h2><p>Source: <a href="https://www.irs.gov/charities-non-profits/exempt-organizations-business-master-file-extract-eo-bmf" rel="noopener noreferrer">IRS Exempt Organizations Business Master File</a>, EIN '+einText(n.ein)+'. '+
     'The IRS lists this organization as an active 501(c)(3). Listed free of charge by service area only; no street address is published.</p>';

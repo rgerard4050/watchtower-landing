@@ -152,9 +152,9 @@ export function sunbizProfile(a){
     '<script type="application/ld+json">'+JSON.stringify(data).replaceAll('<','\\u003c')+'</script>'+
     '<link rel="stylesheet" href="/business-index/assets/directory.css"></head><body>'+
     '<header><a class="brand" href="/business-index"><img width="44" height="44" src="/business-index/assets/sentinel-logo.png" alt="" style="vertical-align:middle"> Sentinel Business Index</a><nav><a href="/business-index">Directory</a> <a href="/business-index/locations/fl/12083">Marion County</a></nav></header>'+
-    '<main><article class="profile"><p class="eyebrow">'+industry+' · FL Sunbiz Active</p><h1>'+name+'</h1>'+
+    '<main><article class="profile" data-service-area-only="true"><p class="eyebrow">'+industry+' · FL Sunbiz Active</p><h1>'+name+'</h1>'+
     '<p class="lede">'+description+'</p>'+
-    '<dl class="facts"><div><dt>Service area</dt><dd>'+area+'</dd></div><div><dt>County</dt><dd>Marion County</dd></div><div><dt>Industry</dt><dd>'+industry+'</dd></div></dl>'+
+    '<dl class="facts"><div><dt>Service area</dt><dd>'+area+'</dd></div><div><dt>Entity status</dt><dd>FL Sunbiz Active</dd></div><div><dt>Industry</dt><dd><a href="/business-index/industries/'+a.industry.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'">'+industry+'</a></dd></div></dl>'+
     '<div class="profile-actions"></div>'+
     sunbizRecognition(a)+'<h2>Source and verification</h2><p>Source: <a href="'+escape(a.source)+'" rel="noopener noreferrer">Florida Division of Corporations (Sunbiz)</a>, document '+escape(a.documentNumber)+'. '+status+' Listed by service area only; no street address is published.</p>'+
     '</article></main><footer><a href="/business-index">Business Index</a></footer><script type="module" src="/business-index/assets/marion-actions.js"></script></body></html>';

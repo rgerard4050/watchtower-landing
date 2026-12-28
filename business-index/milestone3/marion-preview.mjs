@@ -38,7 +38,7 @@ import {presentation} from '../ingestion/intelligence/presentation.mjs';
 import {equineListings,equineSections,correctCategories,correctProfileCategory} from './equine-directory.mjs';
 import {RELEASE_COUNT,removedIds,applyHygiene,dbprStamps,stampProfile,listBadge,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter,addSunbizListings,sunbizProfile,stampSunbizProfile,sunbizListBadge} from './marion-hygiene.mjs';
 import {categoryGuides,categoryGuide,categoryGuideCss} from './marion-category-guides.mjs';
-import {addCoverageListings,contractorProfile,contractorListBadge,nonprofitProfile,nonprofitListBadge,badgeExistingNonprofit,coverageCss,isListingCity} from './marion-coverage.mjs';
+import {addCoverageListings,contractorProfile,contractorListBadge,nonprofitProfile,nonprofitListBadge,badgeExistingNonprofit,coverageCss,isListingCity,streetLike} from './marion-coverage.mjs';
 const enhance=presentation(rows,put,process.argv[4]);
 // Correct clearly miscategorized equine records before cities, industries and profiles are generated.
 const categoryFixes=correctCategories(rows);
@@ -191,23 +191,26 @@ for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...i
 for(const file of ['404.html','_headers','_redirects'])write(file,readFileSync(join(source,file)));
 // Root robots.txt for the directory host: crawl the public directory, keep the admin UI out, advertise the sitemap.
 write('robots.txt','User-agent: *\nAllow: /business-index/\nDisallow: /admin/\n\nSitemap: '+origin+base+'/sitemap.xml\n');
-for(const file of ['assets/directory.css','assets/directory.js','assets/marion-actions.js','assets/icons/map-pin.svg','assets/icons/mic.svg',
+for(const file of ['assets/directory.css','assets/directory.js','assets/icons/map-pin.svg','assets/icons/mic.svg',
   'licenses/apache-2.0.txt','licenses/cc0-1.0.txt','licenses/cdla-permissive-2.0.txt','licenses/foursquare-notice.txt','openapi.json']){
   put(file,read(file));
 }
 // Ocala Heritage & Civic Slate palette for profile, sources and developer pages (directory.css comes from the release).
+put('assets/marion-actions.js',ui('../assets/marion-actions.js'));
+const repoDirCss=ui('../assets/directory.css').toString();
+const profilePolishCss=repoDirCss.slice(repoDirCss.indexOf('/* Sentinel profile polish & interactive highlights */'));
 put('assets/directory.css',read('assets/directory.css')+'\r\n/* Ocala Heritage & Civic Slate */\r\n'+
   ':root{--ink:#1e2a24;--muted:#55625b;--paper:#f6f1e7;--card:#fffcf6;--line:#cfc4b0;--accent:#1f4d3a;--accent-dark:#1f4d3a}'+
   'body{font-family:"Source Sans 3","Segoe UI",system-ui,sans-serif}h1,h2,.brand{font-family:"Source Serif 4",Georgia,"Times New Roman",serif}'+
   '.hero{background:#1f4d3a}.hero .eyebrow,.hero .lede{color:#e3ede4}.hero .cta{background:#f3e3c3;color:#6b4409}'+
-  '.notice{border-left-color:#8a5a12;background:#f6ead3}input,select{border-color:#857a68}:focus-visible{outline:3px solid #1f4d3a;outline-offset:3px}\r\n'+stampCss+coverageCss);
+  '.notice{border-left-color:#8a5a12;background:#f6ead3}input,select{border-color:#857a68}:focus-visible{outline:3px solid #1f4d3a;outline-offset:3px}\r\n'+stampCss+coverageCss+'\r\n'+profilePolishCss);
 put('assets/sentinel-logo.png',ui('sentinel-logo.png'));
 for(const name of ['modern-search.js','modern-search.css'])put('assets/'+name,ui('search-ui/'+name));
 // Search cards read the DBPR stamps from a generated asset and show the same badge as the profile pages.
 put('assets/dbpr-verified.json',JSON.stringify(Object.fromEntries([
   ...[...dbpr].map(([id,s])=>[id,s.licenses.map(l=>l.license_number)]),
   ...[...contractors].map(([id,p])=>[id,p.licenses.map(l=>l.number)])])));
-put('assets/modern-search.css',ui('search-ui/modern-search.css').toString()+searchStampCss+categoryGuideCss);
+put('assets/modern-search.css',ui('search-ui/modern-search.css').toString()+searchStampCss+categoryGuideCss+'\r\na:hover,a:focus-visible{color:#8a5a12;text-decoration:underline;text-underline-offset:.2em}.directory-links li a:hover,.directory-links li a:focus-visible{border-color:#b08d3e;background:#f7efe0;color:#143528;text-decoration:none}');
 {
   const js=ui('search-ui/modern-search.js').toString();
   const badgeAnchor=" for(const [key,label] of localLabels)if(r.local?.[key])out+='<span class=\"badge local-badge'";
@@ -238,12 +241,43 @@ function branded(html){
 for(const name of ['sources','developers'])page(name,branded(read(name+'.html')).replace('How Watchtower attributes','How Sentinel attributes'));
 const streets=new Map();
 const profiles=[];
-function profileDetails(html,name,city,path){
+const relatedRank=id=>sunbiz.has(id)?0:dbpr.has(id)?1:contractors.has(id)?2:nonprofitBadges.has(id)?3:nonprofits.has(id)?4:5;
+const relatedPool=new Map(industries.map(g=>[g.name,[...g.members].sort((a,b)=>relatedRank(a[1])-relatedRank(b[1])||a[0].localeCompare(b[0],'en')||a[1].localeCompare(b[1]))]));
+function relatedBusinessesHtml(id,industry,isServiceArea){
+  const pool=relatedPool.get(industry)||[];
+  const picks=[];
+  for(const row of pool){
+    if(row[1]===id)continue;
+    if(isServiceArea&&streetLike.test(row[0]))continue;
+    picks.push(row);
+    if(picks.length===4)break;
+  }
+  if(!picks.length)return '';
+  const items=picks.map(([n,pid,c])=>'<li>'+link('profiles/'+pid,escape(n)+'<span>'+escape(c)+'</span>')+'</li>').join('');
+  return '<section class="related-businesses" aria-label="More in '+escape(industry)+' in Marion County"><h2>More in '+escape(industry)+' in Marion County</h2><ul class="directory-links">'+items+'</ul><p>'+link('industries/'+slug(industry),'View all '+fmt(pool.length)+' '+escape(industry)+' listings in Marion County')+'</p></section>';
+}
+const freeWebsiteOfferHtml='<section class="free-website-offer"><h2>No website listed yet?</h2><p>Sentinel builds a free basic one-page website for verified Marion County businesses — built for fast mobile calls, with zero monthly hosting trap.</p><p><a href="/business-index/free-website">See a live example &amp; why local competitors win calls with one</a></p></section>';
+function profileDetails(html,name,city,path,industry,id){
   const url=publicUrl(path);
   const claim='https://www.ocalaassetsecurity.com/business?business='+encodeURIComponent(name);
+  const correction=claim+'&amp;type=correction';
+  const isServiceArea=html.includes('data-service-area-only="true"')||html.includes('<dt>Service area</dt>');
+  if(isServiceArea&&!html.includes('data-service-area-only="true"')){
+    html=html.replace('<article class="profile">','<article class="profile" data-service-area-only="true">');
+  }
+  const crumbNav='<nav class="breadcrumb" aria-label="Breadcrumb"><a href="'+base+'/">Directory</a> <span aria-hidden="true">&#8250;</span> <a href="'+base+'/industries">Industries</a> <span aria-hidden="true">&#8250;</span> <a href="'+base+'/industries/'+slug(industry)+'">'+escape(industry)+'</a> <span aria-hidden="true">&#8250;</span> <span aria-current="page">'+escape(name)+'</span></nav>';
+  html=html.replace(/<article class="profile"[^>]*>/,m=>m+crumbNav);
+  html=html.replace(/<dt>Industry<\/dt><dd>([^<]+)<\/dd>/,(_,label)=>'<dt>Industry</dt><dd><a href="'+base+'/industries/'+slug(industry)+'">'+label+'</a></dd>');
   const actions='<div class="profile-actions">';
   assert(html.includes(actions),path);
-  html=html.replace(actions,()=>actions+'<a class="cta" href="'+claim+'">Claim or verify this listing</a>');
+  html=html.replace(actions,()=>actions+'<a class="cta" href="'+claim+'">Claim or verify this listing</a> <a class="cta-secondary" href="'+correction+'">Suggest a correction</a>');
+  if(!html.includes('Visit business website</a>')){
+    html=html.replace(/<div class="profile-actions">[\s\S]*?<\/div>/,m=>m+freeWebsiteOfferHtml);
+  }
+  const relatedStrip=relatedBusinessesHtml(id,industry,isServiceArea);
+  if(relatedStrip&&html.includes('<h2>Source and verification</h2>')){
+    html=html.replace('<h2>Source and verification</h2>',()=>relatedStrip+'<h2>Source and verification</h2>');
+  }
   // Keep the release's public postal address and contact data.
   let updated=false;
   html=html.replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,(tag,json)=>{
@@ -290,7 +324,7 @@ for(const [name,id,city,,industry] of rows){
   let stamped=dbpr.has(id)?stampProfile(merged,dbpr.get(id)):sunbiz.has(id)?stampSunbizProfile(merged,sunbiz.get(id)):merged;
   if(nonprofitBadges.has(id))stamped=badgeExistingNonprofit(stamped,nonprofitBadges.get(id),id);
   trails.set(path,breadcrumbs(directory,[['industries','Industries'],['industries/'+slug(industry),industry],[path,name]]));
-  const details=profileDetails(stamped,name,city,path)
+  const details=profileDetails(stamped,name,city,path,industry,id)
     .replace(/<title>[^<]*<\/title>/,()=>'<title>'+escape(name+' in '+city+', FL')+' | Sentinel</title>');
   profiles.push({id,path,html:details,industry});
 }
@@ -403,9 +437,47 @@ put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>i
     '</main><footer>'+link('sources','Sources and verification')+'</footer></body></html>');
   put('assets/nonprofits.json',JSON.stringify({existing:existing.map(e=>e.id),added:added.map(e=>e.id).sort()}));
 }
+// Free Basic Website landing page for Marion County businesses without a website.
+{
+  const title='Free Basic Website for Verified Marion County Businesses';
+  const description='Why local Marion County businesses with a fast mobile website win more calls than Facebook-only competitors, plus a live preview of Sentinel\'s free basic one-page site.';
+  const canonical=publicUrl('free-website');
+  trails.set('free-website',breadcrumbs(directory,[['free-website','Free Basic Website']]));
+  page('free-website','<!doctype html><html lang="en"><head><meta charset="utf-8">'+
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow">'+
+    '<title>'+escape(title)+' | Sentinel Business Index</title><meta name="description" content="'+escape(description)+'">'+
+    '<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'WebPage',name:title,url:canonical,description}).replaceAll('<','\\u003c')+'</script>'+
+    '<link rel="stylesheet" href="'+base+'/assets/directory.css"></head><body>'+
+    '<header><a class="brand" href="'+base+'/"><img width="44" height="44" src="'+base+'/assets/sentinel-logo.png" alt="" style="vertical-align:middle"> Sentinel Business Index</a><nav><a href="'+base+'/">Directory</a> <a href="'+base+'/locations/fl/12083">Marion County</a> <a href="'+base+'/industries">Industries</a></nav></header>'+
+    '<main><article class="profile">'+
+    '<nav class="breadcrumb" aria-label="Breadcrumb"><a href="'+base+'/">Directory</a> <span aria-hidden="true">&#8250;</span> <span aria-current="page">Free Basic Website</span></nav>'+
+    '<section class="hero"><p class="eyebrow">Free for Verified Marion County Businesses</p><h1>A Clean One-Page Website That Wins Mobile Calls</h1><p class="lede">No monthly hosting trap, no agency fluff. Just a fast, honest page that shows your license, your service area, and a one-tap call button.</p><p><a class="cta" href="https://www.ocalaassetsecurity.com/business?service=free-website">Claim your listing &amp; request your free site</a></p></section>'+
+    '<h2>Why local competitors with a website win more jobs</h2>'+
+    '<p>Word of mouth and Facebook referrals are great, but when a homeowner or property manager in Ocala, Belleview, or Silver Springs needs work done today, they search Google on their phone. Here is what happens when your competitor has a basic website and you do not:</p>'+
+    '<div class="benefit-grid">'+
+    '<div class="benefit-card"><h3>1. Google Search &amp; Maps visibility</h3><p>Google ranks businesses with a real, fast webpage ahead of Facebook-only pages when locals search for trades, repairs, and services near them.</p></div>'+
+    '<div class="benefit-card"><h3>2. Instant tap-to-call on phones</h3><p>Customers on mobile do not want to log into social media or dig through old posts. A clean one-page site puts your phone number and service area right at the top.</p></div>'+
+    '<div class="benefit-card"><h3>3. Verified license &amp; Sunbiz trust</h3><p>Displaying your active FL DBPR license or Florida Sunbiz registration separates you from unlicensed fly-by-night operators before the customer even dials.</p></div>'+
+    '<div class="benefit-card"><h3>4. You own a clean link</h3><p>Get a dependable URL you can text to customers, print on estimates, and attach to your Google Business Profile without competing ads or algorithm changes.</p></div>'+
+    '</div>'+
+    '<h2>What your free basic one-page site includes</h2>'+
+    '<div class="website-preview-card" aria-label="Example free basic one-page website">'+
+    '<div class="website-preview-bar"><span>Live Layout Preview · One-Page Mobile Site</span><span>Sentinel Verified</span></div>'+
+    '<div class="website-preview-body">'+
+    '<p class="eyebrow">Fence &amp; Gate Service · Ocala / Marion County, FL</p>'+
+    '<h3>Example: Marion County Trade &amp; Service LLC</h3>'+
+    '<p class="dbpr-stamp"><span class="sunbiz-badge">FL Sunbiz Active · Sentinel Verified</span><span class="dbpr-detail">Service-area business · No home address exposed</span></p>'+
+    '<p class="website-preview-meta">Serving Ocala, Belleview, Silver Springs, and Summerfield · Mon–Fri 7:30 AM – 5:30 PM</p>'+
+    '<div class="profile-actions"><a class="cta" href="https://www.ocalaassetsecurity.com/business?service=free-website">Call (352) 555-0199</a> <a class="cta-secondary" href="https://www.ocalaassetsecurity.com/business?service=free-website">Request an estimate</a></div>'+
+    '<ul class="website-preview-services"><li>Wood &amp; Vinyl Fencing</li><li>Farm &amp; Pasture Gates</li><li>Storm &amp; Gate Repair</li><li>Free On-Site Estimates</li></ul>'+
+    '<p class="meta">Built free for verified Marion County businesses. Zero monthly trap — just claim and verify your Sentinel listing.</p>'+
+    '</div></div>'+
+    '<div class="profile-actions"><a class="cta" href="https://www.ocalaassetsecurity.com/business?service=free-website">Claim your listing &amp; request your free basic site</a> <a class="cta-secondary" href="'+base+'/">Back to Business Index</a></div>'+
+    '</article></main><footer><a href="'+base+'/">Business Index</a> · '+link('sources','Sources and verification')+'</footer></body></html>');
+}
 const xml='<?xml version="1.0" encoding="UTF-8"?>\n';
 const ns=' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
-const priority=new Set(['','equine','nonprofits',...categoryGuides.keys(),dunnellon,...cities.map(g=>g.path),
+const priority=new Set(['','equine','nonprofits','free-website',...categoryGuides.keys(),dunnellon,...cities.map(g=>g.path),
   ...[...dbpr.keys(),...sunbiz.keys(),...contractors.keys()].map(id=>'profiles/'+id),...paths]);
 assert.equal(priority.size,paths.size,'Unknown priority URL');
 put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(priority,p=>'<url><loc>'+publicUrl(p)+'</loc></url>').join('\n')+'</urlset>');

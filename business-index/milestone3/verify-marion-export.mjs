@@ -50,7 +50,7 @@ assert.deepEqual(locations(read('sitemap.xml')),[base+'/sitemaps/marion.xml']);
 const sitemapUrls=locations(read('sitemaps/marion.xml'));
 assert.equal(categoryGuides.size,11,'Ten industry guides plus equine');
 let offset=0;
-for(const tier of [[''],['equine'],['nonprofits'],[...categoryGuides.keys()].filter(p=>p!=='equine'),
+for(const tier of [[''],['equine'],['nonprofits'],['free-website'],[...categoryGuides.keys()].filter(p=>p!=='equine'),
   ['dunnellon','ocala','silver-springs','belleview','summerfield'].map(city=>'locations/fl/12083/'+city),
   [...dbpr.keys(),...sunbiz.keys(),...contractors.keys()].map(id=>'profiles/'+id)]){
   assert.deepEqual(sitemapUrls.slice(offset,offset+tier.length).sort(),tier.map(p=>base+'/'+p).sort());
@@ -110,7 +110,7 @@ function checkSeo(p,h){
   }
   if(!p)assert(data.some(d=>d.url===url),'Root structured URL missing');
   const type=t=>data.filter(d=>d['@type']===t);
-  if(/^(profiles\/|industries\/|locations\/fl\/12083\/|equine$|nonprofits$)/.test(p)){
+  if(/^(profiles\/|industries\/|locations\/fl\/12083\/|equine$|nonprofits$|free-website$)/.test(p)){
     const crumbs=type('BreadcrumbList');
     assert.equal(crumbs.length,1,p);
     const steps=crumbs[0].itemListElement;
@@ -160,6 +160,14 @@ for(const p of pages){
     assert(business.address && business.areaServed,p);
     if(h.includes('href="tel:'))assert(business.telephone,p);
     assert(h.includes('class="profile-actions"')&&h.includes('marion-actions.js')&&h.includes('Marion County'),p);
+    assert(h.includes('<nav class="breadcrumb" aria-label="Breadcrumb">'),p+' missing visible breadcrumb');
+    assert(h.includes('type=correction">Suggest a correction</a>'),p+' missing Suggest a correction');
+    if(h.includes('<dt>Service area</dt>')){
+      assert(h.includes('data-service-area-only="true"'),p+' missing data-service-area-only');
+      assert(!h.includes('<dt>County</dt>'),p+' doubled County on service-area profile');
+    }
+    if(h.includes('<dt>Industry</dt>'))assert(h.includes('<dt>Industry</dt><dd><a href="/business-index/industries/'),p+' industry not clickable');
+    if(!h.includes('Visit business website</a>'))assert(h.includes('class="free-website-offer"')&&h.includes('/business-index/free-website'),p+' missing free website offer');
     continue;
   }
   if(!p){
@@ -353,5 +361,18 @@ function pagedIndustryHas(p,id){
   assert.equal(rl.length,1,'R & L Carriers must appear exactly once');
   assert(pages.has('profiles/'+rl[0][1]),'R & L Carriers profile missing');
   console.log('Coverage: service-area DBPR contractors',contractors.size,'· net-new IRS nonprofits',nonprofits.size,'· existing listings badged 501(c)(3)',nonprofitBadges.size,'· R & L Carriers',rl[0][1]);
+}
+// Free Basic Website page, hover styles, and Share profile / service-area actions.
+{
+  assert(pages.has('free-website'),'free-website page missing');
+  const fw=read('free-website.html');
+  assert(fw.includes('<link rel="canonical" href="'+base+'/free-website">'),'free-website canonical');
+  assert(fw.includes('https://www.ocalaassetsecurity.com/business?service=free-website'),'free-website CTA');
+  assert(fw.includes('class="website-preview-card"'),'free-website preview card');
+  assert(sitemapUrls.includes(base+'/free-website'),'free-website missing from sitemap');
+  const css=read('assets/directory.css');
+  assert(css.includes('a:hover')&&css.includes('.cta:hover'),'hover highlight styles missing from directory.css');
+  const js=read('assets/marion-actions.js');
+  assert(js.includes('Share profile')&&js.includes('isServiceAreaOnly'),'marion-actions.js missing Share profile or service-area guard');
 }
 console.log('PASS',pages.size,'reachable pages,',ids.size,'Marion profiles,',groups.size-5,'industries, 4 listing cities plus Dunnellon,',sitemapProfiles.size,'sitemap profiles,',JSON.parse(read('assets/equine.json')).length,'equine listings,',categoryFixes.size,'category corrections. Tampa, Orlando and Savannah excluded.');
