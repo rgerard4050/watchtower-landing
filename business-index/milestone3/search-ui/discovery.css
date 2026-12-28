@@ -258,3 +258,21 @@ body.discovery { background: var(--paper) }
   #sheet-toggle:hover { background: #d5e4d7; border-color: var(--gold) }
   .discovery.list-only #sheet-toggle { display: none }
 }
+
+/* Sentinel map polish: Ocala Heritage popup cards and selected ring */
+.focus-dot{background:#1f4d3a;border-color:#fffcf6;box-shadow:0 0 0 6px #c9a14a99,0 3px 14px #10202a77}
+.sentinel-popup .maplibregl-popup-content{background:#fffcf6;color:#1e2a24;border:1px solid #cfc4b0;border-radius:14px;padding:14px 34px 14px 16px;box-shadow:0 10px 28px #3b2f1a33;font:15px/1.45 "Source Sans 3","Segoe UI",system-ui,sans-serif}
+.sentinel-popup .maplibregl-popup-close-button{width:28px;height:28px;border-radius:50%;color:#1f4d3a;font-size:20px;line-height:26px;right:4px;top:4px}
+.sentinel-popup .maplibregl-popup-close-button:hover,.sentinel-popup .maplibregl-popup-close-button:focus-visible{background:#f7efe0;color:#8a5a12;outline:2px solid #c9a14a}
+.sentinel-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip{border-top-color:#fffcf6}
+.sentinel-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip{border-bottom-color:#fffcf6}
+.sentinel-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip{border-right-color:#fffcf6}
+.sentinel-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip{border-left-color:#fffcf6}
+.sentinel-popup-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:180px}
+.sentinel-popup-name{font-family:"Source Serif 4",Georgia,serif;font-size:1.05rem;color:#143528}
+.sentinel-popup-badge{display:inline-block;padding:.1rem .55rem;border-radius:999px;font-size:.75rem;font-weight:700;background:#1f4d3a;color:#f6f1e7;border:1px solid #c9a14a}
+.sentinel-popup-badge.verified{background:#f6ead3;color:#6b4409;border-color:#c9a14a}
+.sentinel-popup-badge.nonprofit{background:#e6f0ef;color:#1f4f4d;border-color:#2f6f6d}
+.sentinel-popup-meta{margin:0;color:#55625b;font-size:.9rem}
+.sentinel-popup-cta{display:inline-block;margin-top:2px;padding:.4rem .8rem;border-radius:8px;background:#1f4d3a;color:#fffcf6!important;font-weight:700;text-decoration:none!important}
+.sentinel-popup-cta:hover,.sentinel-popup-cta:focus-visible{background:#8a5a12;color:#fffcf6!important}

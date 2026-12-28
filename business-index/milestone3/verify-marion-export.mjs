@@ -375,4 +375,27 @@ function pagedIndustryHas(p,id){
   const js=read('assets/marion-actions.js');
   assert(js.includes('Share profile')&&js.includes('isServiceAreaOnly'),'marion-actions.js missing Share profile or service-area guard');
 }
+// Sentinel helmet-and-shield favicon, and Privacy Policy / Terms of Use footer links on every directory page.
+{
+  assert(existsSync(join(root,'favicon.ico')),'Root favicon.ico missing');
+  const ico=readFileSync(join(root,'favicon.ico'));
+  assert(ico.length>6&&ico[0]===0&&ico[1]===0&&ico[2]===1&&ico[3]===0,'Root favicon.ico is not a real ICO file');
+  assert(existsSync(join(root,'business-index','assets','sentinel-mark.svg')),'assets/sentinel-mark.svg missing');
+  assert(existsSync(join(root,'business-index','assets','sentinel-logo.png')),'assets/sentinel-logo.png missing');
+  const favicon='<link rel="icon" type="image/svg+xml" href="/business-index/assets/sentinel-mark.svg">';
+  let checked=0;
+  for(const f of files)if(f.endsWith('.html')){
+    const h=read(f);
+    assert(h.includes(favicon),'Sentinel favicon tag missing on '+f);
+    const footer=h.match(/<footer>[\s\S]*?<\/footer>/)?.[0]||'';
+    assert(footer.includes('<a href="https://www.ocalaassetsecurity.com/privacy">Privacy Policy</a>'),'Privacy Policy footer link missing on '+f);
+    assert(footer.includes('<a href="https://www.ocalaassetsecurity.com/terms">Terms of Use</a>'),'Terms of Use footer link missing on '+f);
+    assert(h.includes('class="audit-log"')&&h.includes('class="footer-nonprofits"'),'Existing footer markup lost on '+f);
+    checked++;
+  }
+  const pins=JSON.parse(read('assets/map-pins.json')),pinCoords=JSON.parse(read('assets/marion-coordinates.json'));
+  for(const id of [...pins.verified,...pins.nonprofit])assert(pinCoords[id],'Map pin style listed for an unmapped listing: '+id);
+  for(const id of [...contractors.keys(),...nonprofits.keys(),...sunbiz.keys()])assert(!pins.verified.includes(id)&&!pins.nonprofit.includes(id),'Service-area listing in map pin styles: '+id);
+  console.log('Sentinel favicon + Privacy/Terms footer on',checked,'directory pages · map pin styles: verified',pins.verified.length,'· nonprofit',pins.nonprofit.length);
+}
 console.log('PASS',pages.size,'reachable pages,',ids.size,'Marion profiles,',groups.size-5,'industries, 4 listing cities plus Dunnellon,',sitemapProfiles.size,'sitemap profiles,',JSON.parse(read('assets/equine.json')).length,'equine listings,',categoryFixes.size,'category corrections. Tampa, Orlando and Savannah excluded.');

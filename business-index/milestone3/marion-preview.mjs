@@ -74,6 +74,20 @@ const cities=groups(2,county),industries=groups(4,'industries');
 assert.deepEqual(cities.map(c=>c.name).sort(),['Belleview','Ocala','Silver Springs','Summerfield']);
 import {metadata,breadcrumbs,relatedTrades} from './marion-seo.mjs';
 const paths=new Set();
+// Sentinel helmet-and-shield favicons on every generated directory page.
+const faviconTags='<link rel="icon" type="image/svg+xml" href="/business-index/assets/sentinel-mark.svg"><link rel="icon" type="image/png" sizes="192x192" href="/business-index/assets/sentinel-logo.png"><link rel="apple-touch-icon" href="/business-index/assets/sentinel-logo.png">';
+const legalFooter='<p class="footer-legal"><a href="https://www.ocalaassetsecurity.com/privacy">Privacy Policy</a> · <a href="https://www.ocalaassetsecurity.com/terms">Terms of Use</a></p>';
+function brandChrome(html){
+  if(!html.includes('sentinel-mark.svg')){
+    assert(html.includes('</head>'),'Page without </head>');
+    html=html.replace('</head>',()=>faviconTags+'</head>');
+  }
+  if(!html.includes('class="footer-legal"')){
+    assert(html.includes('</footer>'),'Page without </footer>');
+    html=html.replace('</footer>',()=>legalFooter+'</footer>');
+  }
+  return html;
+}
 function nonprofitFooter(html){
   const linkText='<a href="'+base+'/nonprofits">Marion County nonprofits</a>';
   if(html.includes('class="footer-nonprofits"'))return html;
@@ -102,7 +116,7 @@ function localGuide(name){
 function page(path,body){
   assert(!paths.has(path),path);
   paths.add(path);
-  put((path||'index')+'.html',metadata(nonprofitFooter(auditFooter(body)),publicUrl(path),directory+'/assets/sentinel-logo.png',trails.get(path)||''));
+  put((path||'index')+'.html',metadata(brandChrome(nonprofitFooter(auditFooter(body))),publicUrl(path),directory+'/assets/sentinel-logo.png',trails.get(path)||''));
 }
 const link=(path,label)=>'<a href="'+base+'/'+path+'">'+label+'</a>';
 const related=relatedTrades(industries,link);
@@ -189,6 +203,7 @@ for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...i
   }
 }
 for(const file of ['404.html','_headers','_redirects'])write(file,readFileSync(join(source,file)));
+write('404.html',readFileSync(join(out,'404.html'),'utf8').replace('<meta charset="utf-8">',()=>'<meta charset="utf-8">'+faviconTags));
 // Root robots.txt for the directory host: crawl the public directory, keep the admin UI out, advertise the sitemap.
 write('robots.txt','User-agent: *\nAllow: /business-index/\nDisallow: /admin/\n\nSitemap: '+origin+base+'/sitemap.xml\n');
 for(const file of ['assets/directory.css','assets/directory.js','assets/icons/map-pin.svg','assets/icons/mic.svg',
@@ -203,14 +218,17 @@ put('assets/directory.css',read('assets/directory.css')+'\r\n/* Ocala Heritage &
   ':root{--ink:#1e2a24;--muted:#55625b;--paper:#f6f1e7;--card:#fffcf6;--line:#cfc4b0;--accent:#1f4d3a;--accent-dark:#1f4d3a}'+
   'body{font-family:"Source Sans 3","Segoe UI",system-ui,sans-serif}h1,h2,.brand{font-family:"Source Serif 4",Georgia,"Times New Roman",serif}'+
   '.hero{background:#1f4d3a}.hero .eyebrow,.hero .lede{color:#e3ede4}.hero .cta{background:#f3e3c3;color:#6b4409}'+
-  '.notice{border-left-color:#8a5a12;background:#f6ead3}input,select{border-color:#857a68}:focus-visible{outline:3px solid #1f4d3a;outline-offset:3px}\r\n'+stampCss+coverageCss+'\r\n'+profilePolishCss);
+  '.notice{border-left-color:#8a5a12;background:#f6ead3}input,select{border-color:#857a68}:focus-visible{outline:3px solid #1f4d3a;outline-offset:3px}\r\n'+stampCss+coverageCss+'\r\n'+profilePolishCss+'\r\n/* Privacy Policy and Terms of Use footer links */\r\n.footer-legal{margin:.6rem 0 0}.footer-legal a{color:#1f4d3a;font-weight:700;text-decoration:underline;text-decoration-color:#c9a14a;text-underline-offset:.2em;padding:.05rem .2rem;border-radius:.25rem}.footer-legal a:hover,.footer-legal a:focus-visible{color:#8a5a12;background:#f7efe0;text-decoration-color:#8a5a12}\r\n');
 put('assets/sentinel-logo.png',ui('sentinel-logo.png'));
+put('assets/sentinel-mark.svg',ui('../assets/sentinel-mark.svg'));
+// Browsers request /favicon.ico from the site root.
+write('favicon.ico',ui('favicon.ico'));
 for(const name of ['modern-search.js','modern-search.css'])put('assets/'+name,ui('search-ui/'+name));
 // Search cards read the DBPR stamps from a generated asset and show the same badge as the profile pages.
 put('assets/dbpr-verified.json',JSON.stringify(Object.fromEntries([
   ...[...dbpr].map(([id,s])=>[id,s.licenses.map(l=>l.license_number)]),
   ...[...contractors].map(([id,p])=>[id,p.licenses.map(l=>l.number)])])));
-put('assets/modern-search.css',ui('search-ui/modern-search.css').toString()+searchStampCss+categoryGuideCss+'\r\na:hover,a:focus-visible{color:#8a5a12;text-decoration:underline;text-underline-offset:.2em}.directory-links li a:hover,.directory-links li a:focus-visible{border-color:#b08d3e;background:#f7efe0;color:#143528;text-decoration:none}');
+put('assets/modern-search.css',ui('search-ui/modern-search.css').toString()+searchStampCss+categoryGuideCss+'\r\na:hover,a:focus-visible{color:#8a5a12;text-decoration:underline;text-underline-offset:.2em}.directory-links li a:hover,.directory-links li a:focus-visible{border-color:#b08d3e;background:#f7efe0;color:#143528;text-decoration:none}'+'\r\n/* Privacy Policy and Terms of Use footer links */\r\n.footer-legal{margin:.6rem 0 0}.footer-legal a{color:#1f4d3a;font-weight:700;text-decoration:underline;text-decoration-color:#c9a14a;text-underline-offset:.2em;padding:.05rem .2rem;border-radius:.25rem}.footer-legal a:hover,.footer-legal a:focus-visible{color:#8a5a12;background:#f7efe0;text-decoration-color:#8a5a12}\r\n');
 {
   const js=ui('search-ui/modern-search.js').toString();
   const badgeAnchor=" for(const [key,label] of localLabels)if(r.local?.[key])out+='<span class=\"badge local-badge'";
@@ -229,6 +247,14 @@ put('assets/search-fl.json',JSON.stringify(rows));
 const coords=Object.fromEntries(Object.entries(JSON.parse(read('assets/marion-coordinates.json'))).filter(([id])=>!removedIds.has(id)));
 for(const id of Object.keys(coords))assert(releaseIds.has(id),id);
 put('assets/marion-coordinates.json',JSON.stringify(validate(rows,coords)));
+// Map pin styling only: which mapped listings carry a Sentinel Verified (FL DBPR / FL Sunbiz) or IRS 501(c)(3) badge.
+// Service-area listings have no coordinates, so they never appear here and never get a pin.
+{
+  const mapped=validate(rows,coords);
+  const verifiedIds=[...new Set([...dbpr.keys(),...contractors.keys(),...sunbiz.keys()])].filter(id=>mapped[id]).sort();
+  const nonprofitIds=[...new Set([...nonprofitBadges.keys(),...nonprofits.keys()])].filter(id=>mapped[id]).sort();
+  put('assets/map-pins.json',JSON.stringify({verified:verifiedIds,nonprofit:nonprofitIds}));
+}
 put('llms.txt',read('llms.txt').replace('Watchtower','Sentinel').replace('Free U.S.','Marion County, Florida').replaceAll('https://www.ocalaassetsecurity.com/business-index',origin+base));
 function branded(html){
   // The static directory has no legacy record, coverage or intake handlers.
