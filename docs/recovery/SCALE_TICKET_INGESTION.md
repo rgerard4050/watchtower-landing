@@ -64,3 +64,5 @@ The live model, actual buyer tickets, verified facility mapping,
 operator evidence, actual staging RLS/platform integration and the
 mobile scanner UI are not exercised by these tests. They require real,
 authorized tickets and independent approval. Migration remains unapplied.
+
+**Sprint 3 supersedes this proposal:** see [scanner and audit hardening](COMMODITY_INTELLIGENCE_SPRINT3.md). SQL proposals were moved out of the default migration path to `supabase/staging-only/`; do not apply automatically.

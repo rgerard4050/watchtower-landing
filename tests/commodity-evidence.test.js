@@ -75,7 +75,8 @@ test('high-grade motherboard and mixed-metal settlement flow through verifier, c
   const board=verifyTicket(ticket([line('high-grade motherboard','ewaste_pcb','4','2.50','10.00')],'10.00'),{facility,now:NOW});
   const mixed=verifyTicket(ticket([line('bare bright copper','nonferrous','10','3.00','30.00'),line('steel','ferrous','20','0.10','2.00')],'32.00'),{facility,now:NOW});
   assert.equal(board.status,'verified_math_and_yard');assert.equal(mixed.status,'verified_math_and_yard');
-  const observations=[...prepareTicketObservations(board),...prepareTicketObservations(mixed)];
+  const bounds=['circuit_board','bare_copper_wire','ferrous_steel'].map(material_id=>({material_id,unit:'lb',min_price:'0.01',max_price:'100',approval_reference:'TEST ONLY'}));
+  const observations=[...prepareTicketObservations(board,{bounds,now:NOW}),...prepareTicketObservations(mixed,{bounds,now:NOW})];
   assert.deepEqual(observations.map(o=>o.material_id),['circuit_board','bare_copper_wire','ferrous_steel']);
   assert.ok(observations.every(o=>getMaterial(o.material_id)&&o.source_type==='user_scale_ticket'));
   const nonQuotes=[...(await prepare(countyInputs[0])).candidates,...(await prepare(batch('closed_surplus_auction',[auction]))).candidates,...(await prepare(batch('voluntary_buyer_quote',[quote]))).candidates];
@@ -100,7 +101,7 @@ test('high-grade motherboard and mixed-metal settlement flow through verifier, c
 });
 test('actual migration extends private ledger, enforces lanes and facility crosswalk, and records idempotently',async t=>{
   const db=new PGlite();t.after(()=>db.close());
-  const sql=name=>fs.readFileSync(path.join(__dirname,'../supabase/migrations',name),'utf8');
+  const sql=name=>fs.readFileSync(path.join(__dirname,name.startsWith('20261228')?'../supabase/staging-only':'../supabase/migrations',name),'utf8');
   const old=sql('20261127181026_operator_saved_asset_revaluation.sql');
   await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;
     create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
@@ -133,11 +134,11 @@ test('operator valuation route requires staging enablement, authentication and m
   const handler=require('../api/marketplace');
   const env={SUPABASE_URL:'https://mxfpeayghriqoctjzqlz.supabase.co',SUPABASE_EXPECTED_PROJECT_REF:'mxfpeayghriqoctjzqlz',
     SUPABASE_ANON_KEY:'test-anon-key',SUPABASE_SERVICE_ROLE_KEY:'test-service-role-key',SUPABASE_SECRET_KEY:undefined,SUPABASE_PUBLISHABLE_KEY:undefined,
-    VERCEL:undefined,VERCEL_ENV:undefined,WATCHTOWER_COMMODITY_EVIDENCE_ENABLED:undefined};
+    VERCEL:undefined,VERCEL_ENV:undefined,WATCHTOWER_COMMODITY_EVIDENCE_ENABLED:undefined,WATCHTOWER_SCALE_TICKETS_ENABLED:undefined};
   const old=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]])), originalFetch=global.fetch;
   const apply=values=>Object.entries(values).forEach(([k,v])=>{if(v===undefined)delete process.env[k];else process.env[k]=v;});
   apply(env);t.after(()=>{apply(old);global.fetch=originalFetch;});
-  let writes=0, operator=true;
+  let writes=0, operator=true, ticketReviews=0;
   const json=body=>new Response(JSON.stringify(body),{status:200,headers:{'content-type':'application/json'}});
   global.fetch=async(url,options)=>{
     if(String(url).endsWith('/auth/v1/user')) return json({id});
@@ -147,6 +148,7 @@ test('operator valuation route requires staging enablement, authentication and m
       assert.ok(args.p_candidates.every(c=>c.active===false&&c.benchmark_eligible===false));
       return json({fingerprint:args.p_fingerprint,candidateCount:args.p_candidates.length});
     }
+    if(String(url).endsWith('/rpc/ticket_clear_near_duplicate')||String(url).endsWith('/rpc/ticket_confirm_settlement')){ticketReviews++;const args=JSON.parse(options.body);assert.equal(args.p_operator,id);return json({status:'verified_math_and_yard'});}
     throw new Error('Unexpected fetch: '+url);
   };
   async function invoke(body,token=true) {
@@ -164,4 +166,12 @@ test('operator valuation route requires staging enablement, authentication and m
   const record={...preview,action:'record_commodity_evidence_import'};
   assert.equal((await invoke({...record,fingerprint:'wrong'})).statusCode,409);assert.equal(writes,0);
   assert.equal((await invoke({...record,fingerprint:p.body.batch.fingerprint})).statusCode,200);assert.equal(writes,1);
+  const review={action:'ticket_clear_near_duplicate',ticket_id:'22222222-2222-4222-8222-222222222222',evidence_reference:'TEST ONLY evidence',independent_confirmation:true};
+  assert.equal((await invoke(review)).statusCode,403);
+  process.env.WATCHTOWER_SCALE_TICKETS_ENABLED='true';
+  assert.equal((await invoke({...review,independent_confirmation:false})).statusCode,422);
+  operator=false;assert.equal((await invoke(review)).statusCode,403);operator=true;
+  assert.equal((await invoke(review)).statusCode,200);
+  assert.equal((await invoke({...review,action:'ticket_confirm_settlement'})).statusCode,200);
+  assert.equal(ticketReviews,2);
 });

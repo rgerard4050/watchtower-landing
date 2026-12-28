@@ -11,14 +11,14 @@ const { PGlite } = require('@electric-sql/pglite');
 const { encode } = require('jpeg-js');
 const { createTicketHandler, buildCsv, compare } = require('../server/ticket-service');
 const { prepareBuyerRateImport } = require('../server/buyer-rate-import');
-const migration = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261228090000_private_ticket_intelligence.sql'), 'utf8');
+const migration = fs.readFileSync(path.join(__dirname, '../supabase/staging-only/20261228090000_private_ticket_intelligence.sql'), 'utf8');
 
 const owner = '10000000-0000-4000-8000-000000000001';
 const other = '10000000-0000-4000-8000-000000000002';
 const third = '10000000-0000-4000-8000-000000000003';
 const operator = '10000000-0000-4000-8000-000000000004';
 const facilityName = 'TEST ONLY YARD A';
-const date = '2025-01-15';
+const date = new Date().toISOString().slice(0,10);
 const gradeMappings = [
   { raw_label: 'bare bright copper', material_id: 'bare_copper_wire', grade_id: 'copper_bare_bright', approval_reference: 'test-only-grade-proof' },
   { raw_label: 'steel', material_id: 'ferrous_steel', grade_id: 'steel_mixed', approval_reference: 'test-only-grade-proof' },
@@ -54,10 +54,14 @@ function response() {
     status(code){this.statusCode=code;return this;},json(body){this.body=body;return this;},end(body){this.body=body;return this;} };
 }
 const rpcSpecs = {
-  ticket_document_seen: ['text'],
+  ticket_document_seen: ['uuid','text'],
+  ticket_reserve_upload: ['uuid','integer','boolean'],
+  ticket_read_price_bounds: [],
+  ticket_acknowledge_review: ['uuid','uuid'],
+  ticket_clear_near_duplicate: ['uuid','uuid','text'],
   ticket_resolve_facility: ['text','text','text','text'],
   ticket_record_ingestion: ['uuid','jsonb','jsonb','jsonb','boolean','text'],
-  ticket_region_benchmark: ['text','text','text','date'],
+  ticket_region_benchmark: ['text','text','text','text','date'],
   ticket_export_owner: ['uuid','uuid[]','date','date'],
   ticket_confirm_settlement: ['uuid','uuid','text'],
 };
@@ -73,6 +77,8 @@ async function setup(t) {
     insert into public.operators values ('${operator}');
   `);
   await db.exec(migration);
+  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/staging-only/20261228110000_ticket_guest_review.sql'),'utf8'));
+  for(const material of ['circuit_board','bare_copper_wire','ferrous_steel']) await db.query("insert into public.ticket_material_price_bounds(material_id,unit,min_price,max_price,approval_reference,active) values($1,'lb',0.01,100,'TEST ONLY',true)",[material]);
   for (const [suffix,name] of [['a',facilityName],['b','TEST ONLY YARD B'],['c','TEST ONLY YARD C']]) {
     await db.query('insert into public.ticket_facility_links(yard_id,display_name,city,state,zip,region_county,source_group,approval_reference,grade_mappings,active) values($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,true)',
       ['place-test-'+suffix,name,'Ocala','FL','34475','Marion, FL','test-group-'+suffix,'test-only-directory-proof',JSON.stringify(gradeMappings)]);
@@ -132,11 +138,11 @@ test('01 mixed metal and motherboard PDF route into private historical observati
     assert.equal(r.status,'verified_math_and_yard');
     await s.rpc('ticket_confirm_settlement',{p_ticket:r.ticket_id,p_operator:operator,p_evidence_reference:'test-only-independent-confirmation'});
   }
-  const before=await s.rpc('ticket_region_benchmark',{p_county:'Marion, FL',p_grade:'copper_bare_bright',p_unit:'lb',p_through:date});
+  const before=await s.rpc('ticket_region_benchmark',{p_county:'Marion, FL',p_material:'bare_copper_wire',p_grade:'copper_bare_bright',p_unit:'lb',p_through:date});
   assert.equal(before.status,'building_baseline');
   const review=await s.rpc('ticket_confirm_settlement',{p_ticket:results[0].ticket_id,p_operator:operator,p_evidence_reference:'test-only-independent-confirmation'});
   assert.equal(review.reward_status,'eligible_dry_run');
-  const median=await s.rpc('ticket_region_benchmark',{p_county:'Marion, FL',p_grade:'copper_bare_bright',p_unit:'lb',p_through:date});
+  const median=await s.rpc('ticket_region_benchmark',{p_county:'Marion, FL',p_material:'bare_copper_wire',p_grade:'copper_bare_bright',p_unit:'lb',p_through:date});
   assert.equal(median.status,'available');assert.equal(Number(median.median),2.5);assert.equal(median.independent_sources,3);
   const comparison = compare(results[0].lines[0], median);
   assert.equal(comparison.relation, 'below_median');
@@ -144,7 +150,7 @@ test('01 mixed metal and motherboard PDF route into private historical observati
   const retry=await s.rpc('ticket_confirm_settlement',{p_ticket:results[0].ticket_id,p_operator:operator,p_evidence_reference:'test-only-independent-confirmation'});
   assert.equal(retry.already_reviewed,true);
   for (let index=0;index<5;index++) {
-    const [r]=await s.upload([pdf('cap-'+index)],[extraction('TEST-CAP-'+index,[line('steel','ferrous','1','1','1')],'1')]);
+    const [r]=await s.upload([pdf('cap-'+index)],[extraction('TEST-CAP-'+index,[line('steel','ferrous',String(index+1),'1',String(index+1))],String(index+1))]);
     const approval=await s.rpc('ticket_confirm_settlement',{p_ticket:r.ticket_id,p_operator:operator,p_evidence_reference:'test-only-independent-confirmation'});
     assert.equal(approval.reward_status,index<4?'eligible_dry_run':'ineligible_cap');
   }
@@ -157,8 +163,13 @@ test('02 exact and composite duplicate blocked; image near-match quarantined',as
   const [a]=await s.upload([original],[ticket]);
   assert.equal(a.status,'verified_math_and_yard');
   const calls=s.calls();
-  const [exact]=await s.upload([original],[],other);
-  assert.equal(exact.status,'duplicate');assert.equal(s.calls(),calls);assert.equal(exact.ticket_id,undefined);
+  const [repeat]=await s.upload([original],[]);
+  assert.equal(repeat.status,'duplicate');assert.equal(s.calls(),calls);
+  const [exact]=await s.upload([original],[ticket],other);
+  assert.equal(exact.status,'duplicate_private_copy');assert.ok(exact.ticket_id);assert.equal(exact.reward_status,'ineligible_duplicate');
+  const copyExport=await s.invoke({action:'export',ticket_ids:[exact.ticket_id]},other);
+  assert.match(copyExport.body,/duplicate_private_copy/);
+  const deniedCopy=await s.invoke({action:'export',ticket_ids:[exact.ticket_id]},owner);assert.equal(deniedCopy.body.trim().split('\r\n').length,1);
   const [composite]=await s.upload([pdf('different-bytes')],[ticket],other);
   assert.equal(composite.status,'duplicate');assert.equal(composite.reward_status,'ineligible_duplicate');
   const [near]=await s.upload([photo(7,90)],[extraction('TEST-NEAR',[line('steel','ferrous','20','0.1','2.00')],'2.00')]);
@@ -185,7 +196,7 @@ test('04 private owner export; PII-free observations, publication opt-in, no pub
   const s=await setup(t);
   const ticket=extraction('PRIVATE-TEST-NUMBER',[line('steel','ferrous','10','0.1','1')],'1');
   const [yes]=await s.upload([pdf('privacy')],[ticket]);
-  const [no]=await s.upload([pdf('no-consent')],[extraction('TEST-NO-CONSENT',[line('steel','ferrous','10','0.1','1')],'1')],owner,false);
+  const [no]=await s.upload([pdf('no-consent')],[extraction('TEST-NO-CONSENT',[line('steel','ferrous','11','0.1','1.1')],'1.1')],owner,false);
   assert.equal(no.status,'verified_math_and_yard');assert.equal(no.reward_status,'ineligible_review');
   const observation=await s.adminQuery('select to_jsonb(p) as p from public.ticket_price_observations p');
   assert.equal(observation.length,1);
@@ -193,7 +204,7 @@ test('04 private owner export; PII-free observations, publication opt-in, no pub
   for (const forbidden of ['PRIVATE-TEST-NUMBER','seller_name','license_plate','dl_number','payment_method','ticket_number','pii_detected_boxes',owner]) assert.ok(!encoded.includes(forbidden),forbidden);
   await s.db.exec('set role anon');
   await assert.rejects(s.db.query('select * from public.ticket_price_observations'),/permission denied/);
-  await assert.rejects(s.db.query("select public.ticket_region_benchmark('Marion, FL','steel_mixed','lb','2025-01-15')"),/permission denied/);
+  await assert.rejects(s.db.query("select public.ticket_region_benchmark('Marion, FL','ferrous_steel','steel_mixed','lb','2025-01-15')"),/permission denied/);
   await s.db.exec('set role service_role');
   const exported=await s.invoke({action:'export',ticket_ids:[yes.ticket_id,no.ticket_id]});
   assert.equal(exported.statusCode,200);assert.match(exported.body,/TEST ONLY YARD A/);assert.doesNotMatch(exported.body,/PRIVATE-TEST-NUMBER/);
@@ -203,4 +214,78 @@ test('04 private owner export; PII-free observations, publication opt-in, no pub
   assert.equal(denied.statusCode,401);
   const formulaCsv=buildCsv([{ticket_id:'test',status:'needs_review',receipt:{yard_name:'=CMD()',lines:[{raw_label:'@TEST'}]}}]);
   assert.ok(formulaCsv.includes("'=CMD()"));assert.ok(formulaCsv.includes("'@TEST"));
+});
+
+test('05 same-sale near duplicate, punctuation normalization, private review and independent override',async t=>{
+  const s=await setup(t);
+  const original=extraction('SALE-123',[line('steel','ferrous','25','1','25')],'25');
+  const [one]=await s.upload([pdf('sale-original')],[original]);assert.equal(one.status,'verified_math_and_yard');
+  const [duplicate]=await s.upload([pdf('sale-punctuation')],[extraction('SALE 123',[line('steel','ferrous','25','1','25')],'25')],other);
+  assert.equal(duplicate.status,'duplicate_private_copy');
+  const [near]=await s.upload([pdf('sale-different-number')],[extraction('SALE-456',[line('steel','ferrous','25','1','25')],'25')],third);
+  assert.equal(near.status,'needs_review');assert.ok(near.reasons.includes('NEAR_DUPLICATE_REVIEW'));
+  const ack=await s.invoke({action:'review',ticket_id:near.ticket_id,acknowledge:true},third);
+  assert.equal(ack.statusCode,200);assert.equal(ack.body.reward_status,'ineligible_review');
+  const no=await s.invoke({action:'review',ticket_id:near.ticket_id,acknowledge:true},owner);assert.notEqual(no.statusCode,200);
+  assert.equal((await s.adminQuery('select count(*)::int n from public.ticket_price_observations'))[0].n,1);
+  await assert.rejects(s.rpc('ticket_confirm_settlement',{p_ticket:near.ticket_id,p_operator:operator,p_evidence_reference:'TEST ONLY'}),/cannot be corroborated/);
+  const cleared=await s.rpc('ticket_clear_near_duplicate',{p_ticket:near.ticket_id,p_operator:operator,p_evidence_reference:'TEST ONLY independently confirmed separate sale'});
+  assert.equal(cleared.status,'verified_math_and_yard');assert.equal(cleared.reward_status,'pending_corroboration');
+  assert.equal((await s.adminQuery('select count(*)::int n from public.ticket_duplicate_overrides'))[0].n,1);
+  assert.equal((await s.adminQuery('select count(*)::int n from public.ticket_price_observations'))[0].n,2);
+  await assert.rejects(s.rpc('ticket_clear_near_duplicate',{p_ticket:duplicate.ticket_id,p_operator:operator,p_evidence_reference:'TEST ONLY'}),/cannot be cleared/);
+});
+
+test('06 backfill, absent/invalid price bounds, failed attempts and daily quota remain private/ineligible',async t=>{
+  const s=await setup(t);
+  const old=extraction('TEST-OLD',[line('steel','ferrous','10','0.1','1')],'1');
+  old.ticket_meta.ticket_date=new Date(Date.now()-91*86400000).toISOString().slice(0,10);
+  const [backfill]=await s.upload([pdf('very-old')],[old]);
+  assert.equal(backfill.status,'verified_math_and_yard');assert.equal(backfill.reward_status,'backfill_bookkeeping_only');
+  assert.match((await s.invoke({action:'export',ticket_ids:[backfill.ticket_id]})).body,new RegExp(old.ticket_meta.ticket_date));
+  await assert.rejects(s.rpc('ticket_confirm_settlement',{p_ticket:backfill.ticket_id,p_operator:operator,p_evidence_reference:'TEST ONLY'}),/cannot be corroborated/);
+  const [outside]=await s.upload([pdf('bound')],[extraction('TEST-HIGH',[line('steel','ferrous','2','101','202')],'202')]);
+  assert.equal(outside.status,'verified_math_and_yard');assert.equal(outside.reward_status,'ineligible_review');
+  await s.adminQuery("update public.ticket_material_price_bounds set active=false where material_id='ferrous_steel'");
+  const [missing]=await s.upload([pdf('no-bound')],[extraction('TEST-NO-BOUND',[line('steel','ferrous','3','1','3')],'3')]);
+  assert.equal(missing.reward_status,'ineligible_review');
+  assert.equal((await s.adminQuery('select count(*)::int n from public.ticket_price_observations'))[0].n,0);
+  const bad=await s.invoke({action:'upload',consent_to_process:true,publication_consent:true,documents:[{mime_type:'image/jpeg',data:'bad'}]});
+  assert.equal(bad.body.results[0].status,'failed');
+  assert.equal((await s.adminQuery('select reserved from public.ticket_upload_usage where owner_id=$1',[owner]))[0].reserved,4);
+  assert.equal(await s.rpc('ticket_reserve_upload',{p_owner:owner,p_count:26,p_guest:false}),true);
+  const before=s.calls();
+  const blocked=await s.invoke({action:'upload',consent_to_process:true,publication_consent:true,documents:[pdf('blocked')]});
+  assert.equal(blocked.statusCode,429);assert.equal(s.calls(),before);
+  assert.equal(await s.rpc('ticket_reserve_upload',{p_owner:other,p_count:30,p_guest:true}),true);
+  assert.equal(await s.rpc('ticket_reserve_upload',{p_owner:other,p_count:1,p_guest:true}),false);
+  for(let i=10;i<14;i++)assert.equal(await s.rpc('ticket_reserve_upload',{p_owner:'10000000-0000-4000-8000-0000000000'+i,p_count:30,p_guest:true}),true);
+  assert.equal(await s.rpc('ticket_reserve_upload',{p_owner:third,p_count:1,p_guest:true}),false);
+});
+
+test('07 benchmark contributor dominance, material isolation and active facility checks',async t=>{
+  const s=await setup(t);
+  async function settled(actor,yard,num,weight,price){
+    const amount=(Number(weight)*Number(price)).toFixed(2);
+    const [r]=await s.upload([pdf('benchmark-'+num)],[extraction('TEST-'+num,[line('bare bright copper','nonferrous',weight,price,amount)],amount,yard)],actor);
+    assert.equal(r.status,'verified_math_and_yard',JSON.stringify(r));
+    await s.rpc('ticket_confirm_settlement',{p_ticket:r.ticket_id,p_operator:operator,p_evidence_reference:'TEST ONLY evidence'});
+  }
+  await settled(owner,facilityName,'a1','10','2');
+  await settled(other,'TEST ONLY YARD B','b1','11','3');
+  await settled(third,'TEST ONLY YARD C','c1','12','4');
+  const args={p_county:'Marion, FL',p_material:'bare_copper_wire',p_grade:'copper_bare_bright',p_unit:'lb',p_through:date};
+  assert.equal(Number((await s.rpc('ticket_region_benchmark',args)).median),3);
+  assert.equal((await s.rpc('ticket_region_benchmark',{...args,p_material:'ferrous_steel'})).status,'building_baseline');
+  await s.adminQuery("update public.ticket_facility_links set active=false where yard_id='place-test-c'");
+  assert.equal((await s.rpc('ticket_region_benchmark',args)).status,'building_baseline');
+  await s.adminQuery("update public.ticket_facility_links set active=true where yard_id='place-test-c'");
+  await settled(owner,facilityName,'a2','13','2.1');
+  await settled(owner,facilityName,'a3','14','2.2');
+  assert.equal((await s.rpc('ticket_region_benchmark',args)).status,'building_baseline');
+  const fourth='10000000-0000-4000-8000-000000000005',fifth='10000000-0000-4000-8000-000000000006';
+  await settled(fourth,facilityName,'a4','15','2.5');
+  await settled(fifth,'TEST ONLY YARD B','b2','16','99');
+  const robust=await s.rpc('ticket_region_benchmark',args);
+  assert.equal(robust.status,'available');assert.equal(Number(robust.median),3);assert.equal(robust.observation_count,6);
 });

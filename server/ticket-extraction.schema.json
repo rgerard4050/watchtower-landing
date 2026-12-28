@@ -3,67 +3,306 @@
   "title": "Watchtower scale-ticket extraction v1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["document_kind", "source_appearance", "ticket_meta", "line_items", "ticket_total", "pii_detected_boxes"],
+  "required": [
+    "document_kind",
+    "source_appearance",
+    "ticket_meta",
+    "line_items",
+    "ticket_total",
+    "pii_detected_boxes"
+  ],
   "properties": {
-    "document_kind": {"enum": ["single_ticket", "multiple_tickets", "not_ticket", "uncertain"]},
-    "source_appearance": {"enum": ["camera_or_document", "screen_or_print", "manipulated_or_uncertain"]},
+    "document_kind": {
+      "enum": [
+        "single_ticket",
+        "multiple_tickets",
+        "not_ticket",
+        "uncertain"
+      ],
+      "type": "string"
+    },
+    "source_appearance": {
+      "enum": [
+        "camera_or_document",
+        "screen_or_print",
+        "manipulated_or_uncertain"
+      ],
+      "type": "string"
+    },
     "ticket_meta": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["yard_name_raw", "yard_city", "yard_state", "yard_zip", "ticket_number", "ticket_date", "currency", "payment_method", "ocr_confidence"],
+      "required": [
+        "yard_name_raw",
+        "yard_city",
+        "yard_state",
+        "yard_zip",
+        "ticket_number",
+        "ticket_date",
+        "currency",
+        "payment_method",
+        "ocr_confidence"
+      ],
       "properties": {
-        "yard_name_raw": {"type": ["string", "null"], "maxLength": 160},
-        "yard_city": {"type": ["string", "null"], "maxLength": 100},
-        "yard_state": {"type": ["string", "null"], "maxLength": 2},
-        "yard_zip": {"type": ["string", "null"], "maxLength": 10},
-        "ticket_number": {"type": ["string", "null"], "maxLength": 100},
-        "ticket_date": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
-        "currency": {"enum": ["USD", null]},
-        "payment_method": {"enum": ["cash", "check", "ach", "other", null]},
-        "ocr_confidence": {"type": "number", "minimum": 0, "maximum": 1}
-      }
-    },
-    "line_items": {
-      "type": "array", "minItems": 0, "maxItems": 100,
-      "items": {
-        "type": "object", "additionalProperties": false,
-        "required": ["raw_label", "material_class", "gross_wt", "tare_wt", "net_wt", "wt_unit", "unit_price", "price_unit", "deductions", "deduction_type", "deduction_unit", "line_total", "ocr_confidence"],
-        "properties": {
-          "raw_label": {"type": ["string", "null"], "maxLength": 160},
-          "material_class": {"enum": ["ferrous", "nonferrous", "ewaste_pcb", "plastics", "fiber_cardboard", "batteries", "aggregates", "equipment", "other", null]},
-          "gross_wt": {"$ref": "#/$defs/decimal"},
-          "tare_wt": {"$ref": "#/$defs/decimal"},
-          "net_wt": {"$ref": "#/$defs/decimal"},
-          "wt_unit": {"$ref": "#/$defs/unit"},
-          "unit_price": {"$ref": "#/$defs/decimal"},
-          "price_unit": {"$ref": "#/$defs/unit"},
-          "deductions": {"$ref": "#/$defs/decimal"},
-          "deduction_type": {"enum": ["none", "money", "weight", "unknown"]},
-          "deduction_unit": {"$ref": "#/$defs/unit"},
-          "line_total": {"$ref": "#/$defs/decimal"},
-          "ocr_confidence": {"type": "number", "minimum": 0, "maximum": 1}
+        "yard_name_raw": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 160,
+          "description": "Printed commercial issuer name only, not seller; max 160 characters, null if unreadable."
+        },
+        "yard_city": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "yard_state": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2,
+          "description": "Exactly two-letter uppercase US state code as printed, e.g. FL; null if unknown."
+        },
+        "yard_zip": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10,
+          "description": "Issuer ZIP: five digits or ZIP+4, not the seller address; null if unknown."
+        },
+        "ticket_number": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        },
+        "ticket_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Visible settlement date in YYYY-MM-DD (four-digit year, two-digit month/day); null if ambiguous or absent."
+        },
+        "currency": {
+          "enum": [
+            "USD",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "payment_method": {
+          "enum": [
+            "cash",
+            "check",
+            "ach",
+            "other",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ocr_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     },
-    "ticket_total": {"$ref": "#/$defs/decimal"},
-    "pii_detected_boxes": {
-      "type": "array", "maxItems": 100,
+    "line_items": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 100,
       "items": {
-        "type": "object", "additionalProperties": false,
-        "required": ["kind", "page", "x", "y", "width", "height"],
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "raw_label",
+          "material_class",
+          "gross_wt",
+          "tare_wt",
+          "net_wt",
+          "wt_unit",
+          "unit_price",
+          "price_unit",
+          "deductions",
+          "deduction_type",
+          "deduction_unit",
+          "line_total",
+          "ocr_confidence"
+        ],
         "properties": {
-          "kind": {"enum": ["seller_name", "license_plate", "dl_number", "address", "phone", "email", "account_number", "other"]},
-          "page": {"type": "integer", "minimum": 1, "maximum": 100},
-          "x": {"type": "number", "minimum": 0, "maximum": 1},
-          "y": {"type": "number", "minimum": 0, "maximum": 1},
-          "width": {"type": "number", "minimum": 0, "maximum": 1},
-          "height": {"type": "number", "minimum": 0, "maximum": 1}
+          "raw_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 160
+          },
+          "material_class": {
+            "enum": [
+              "ferrous",
+              "nonferrous",
+              "ewaste_pcb",
+              "plastics",
+              "fiber_cardboard",
+              "batteries",
+              "aggregates",
+              "equipment",
+              "other",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gross_wt": {
+            "$ref": "#/$defs/decimal",
+            "description": "Exact visible nonnegative decimal string, up to 12 integer and 8 fractional digits, e.g. 12.50; no currency signs, commas, exponent, or calculated values. null if unreadable."
+          },
+          "tare_wt": {
+            "$ref": "#/$defs/decimal",
+            "description": "Exact visible nonnegative decimal string, up to 12 integer and 8 fractional digits, e.g. 12.50; no currency signs, commas, exponent, or calculated values. null if unreadable."
+          },
+          "net_wt": {
+            "$ref": "#/$defs/decimal",
+            "description": "Exact visible nonnegative decimal string, up to 12 integer and 8 fractional digits, e.g. 12.50; no currency signs, commas, exponent, or calculated values. null if unreadable."
+          },
+          "wt_unit": {
+            "$ref": "#/$defs/unit"
+          },
+          "unit_price": {
+            "$ref": "#/$defs/decimal",
+            "description": "Exact visible nonnegative decimal string, up to 12 integer and 8 fractional digits, e.g. 12.50; no currency signs, commas, exponent, or calculated values. null if unreadable."
+          },
+          "price_unit": {
+            "$ref": "#/$defs/unit"
+          },
+          "deductions": {
+            "$ref": "#/$defs/decimal",
+            "description": "Exact visible nonnegative decimal string, up to 12 integer and 8 fractional digits, e.g. 12.50; no currency signs, commas, exponent, or calculated values. null if unreadable."
+          },
+          "deduction_type": {
+            "enum": [
+              "none",
+              "money",
+              "weight",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "deduction_unit": {
+            "$ref": "#/$defs/unit"
+          },
+          "line_total": {
+            "$ref": "#/$defs/decimal",
+            "description": "Exact visible nonnegative decimal string, up to 12 integer and 8 fractional digits, e.g. 12.50; no currency signs, commas, exponent, or calculated values. null if unreadable."
+          },
+          "ocr_confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    "ticket_total": {
+      "$ref": "#/$defs/decimal",
+      "description": "Exact visible nonnegative decimal string, up to 12 integer and 8 fractional digits, e.g. 12.50; no currency signs, commas, exponent, or calculated values. null if unreadable."
+    },
+    "pii_detected_boxes": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "page",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "seller_name",
+              "license_plate",
+              "dl_number",
+              "address",
+              "phone",
+              "email",
+              "account_number",
+              "other"
+            ],
+            "type": "string"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "height": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
         }
       }
     }
   },
   "$defs": {
-    "decimal": {"type": ["string", "null"], "pattern": "^\\d{1,12}(?:\\.\\d{1,8})?$"},
-    "unit": {"enum": ["lb", "kg", "short_ton", "long_ton", "metric_ton", "ton", "ea", null]}
+    "decimal": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\d{1,12}(?:\\.\\d{1,8})?$",
+      "description": "Exact visible nonnegative decimal string: 1\u201312 integer digits, optional dot plus 1\u20138 fractional digits. No commas, currency signs, exponent or inference. null if unreadable."
+    },
+    "unit": {
+      "enum": [
+        "lb",
+        "kg",
+        "short_ton",
+        "long_ton",
+        "metric_ton",
+        "ton",
+        "ea",
+        null
+      ],
+      "type": [
+        "string",
+        "null"
+      ]
+    }
   }
 }

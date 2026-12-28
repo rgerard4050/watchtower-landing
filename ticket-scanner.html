@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Ticket scanner | Watchtower</title>
+<link rel="stylesheet" href="/ticket-scanner.css">
+<script defer src="/ticket-scanner.js"></script>
+</head>
+<body>
+<header class="mast"><a href="/" class="brand"><img src="/icon-192.png" alt="" width="34" height="34"> Watchtower</a><span>Commodity intelligence</span></header>
+<main>
+  <section class="intro"><p class="kicker">SCALE TICKETS</p><h1>Know what your materials were worth.</h1><p>Scan a receipt, check its math, compare eligible grades and export your own bookkeeping. No account required.</p></section>
+  <section class="panel" aria-labelledby="upload-heading">
+    <div class="section-head"><h2 id="upload-heading">Add receipts</h2><span class="counter" id="selection-count">0 / 30</span></div>
+    <p id="session-message" role="status" aria-live="polite">Checking scanner availability…</p>
+    <div id="challenge" hidden></div>
+    <div id="drop-zone" class="drop">
+      <svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+      <strong>Photograph a ticket, or add your shoebox</strong>
+      <span>One receipt per JPEG, PNG or PDF · up to 30</span>
+      <div class="actions">
+        <label class="button secondary" for="camera-input">Take photo</label>
+        <label class="button secondary" for="file-input">Choose files</label>
+      </div>
+      <input class="visually-hidden" id="camera-input" type="file" accept="image/*" capture="environment">
+      <input class="visually-hidden" id="file-input" type="file" multiple accept="image/jpeg,image/png,application/pdf,image/*">
+    </div>
+    <p class="small">Keep the whole receipt visible. Cover seller ID, address and any payment details before taking the photo. Photos are processed by an approved OCR service; Watchtower does not retain raw documents.</p>
+    <ul id="queue" class="queue" aria-label="Selected receipts"></ul>
+    <label class="consent"><input id="process-consent" type="checkbox"> <span>I consent to processing these receipts and storing redacted private bookkeeping for this guest session.</span></label>
+    <label class="consent"><input id="publish-consent" type="checkbox"> <span>Optional: contribute eligible, independently confirmed prices to the regional benchmark. Seller identity is not published.</span></label>
+    <button id="scan" class="button primary" disabled>Scan receipts</button>
+    <div id="progress-region" hidden><div class="section-head"><span id="progress-label" role="status" aria-live="polite"></span><span id="progress-count"></span></div><progress id="progress" max="1" value="0"></progress></div>
+    <p class="small">Guest access expires after 24 hours. Export before leaving. Historical tickets are kept for bookkeeping, not current benchmarks or credit eligibility.</p>
+  </section>
+  <section id="results-section" hidden aria-labelledby="results-heading">
+    <div class="section-head"><h2 id="results-heading">Your ticket review</h2><button id="export" class="button secondary" disabled>Export Tax CSV</button></div>
+    <p id="reward-summary" class="reward">WTWR · dry-run only · no credits issued</p>
+    <div id="results" aria-live="polite"></div>
+    <p class="small">Historical comparisons are not guaranteed offers or allegations of wrongdoing. CSV is for your records; review flagged receipts before using it for tax reporting.</p>
+  </section>
+</main>
+<footer>Private receipt review · no live payments</footer>
+</body>
+</html>

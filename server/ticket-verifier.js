@@ -54,11 +54,27 @@ function convert(value, from, to) {
   const [a,b] = weightRatios[from], [c,d] = weightRatios[to];
   return roundDiv(value * a * d, b * c);
 }
-// Conservative: absolute 5 cents/units AND 1% relative where reference is nonzero.
-function close(actual, expected) {
-  if (actual === null || expected === null) return false;
-  const delta = abs(actual - expected);
-  return delta <= SCALE / 20n && (expected === 0n || delta * 100n <= abs(expected));
+// A cent of rounding is allowed even for a small line; otherwise require
+// <= 5 cents AND <= 1%. Weight is independently compared in pounds/counts.
+function closeMoney(actual,expected) {
+  if(actual===null||expected===null)return false;
+  const delta=abs(actual-expected);
+  return delta<=SCALE/100n||(delta<=SCALE/20n&&delta*100n<=abs(expected));
+}
+function closeWeight(actual,expected,unit){
+  const a=unit==='ea'?actual:convert(actual,unit,'lb'),b=unit==='ea'?expected:convert(expected,unit,'lb');
+  if(a===null||b===null)return false;
+  const delta=abs(a-b);
+  return unit==='ea'?delta===0n:delta<=SCALE/20n&&(b===0n||delta*100n<=abs(b));
+}
+function scrubText(value){
+  if(typeof value!=='string')return null;
+  const safe=value.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[redacted]')
+    .replace(/(?:\+?1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}\b/g,'[redacted]')
+    .replace(/\b(?:DL|driver.?s? license|license plate|plate|account|SSN|ID)\s*[:#-]?\s*[A-Z0-9-]{5,}\b/gi,'[redacted]')
+    .replace(/\b(?:\d{3}-\d{2}-\d{4}|[A-Z]\d{8,}|\d{7,})\b/gi,'[redacted]')
+    .replace(/\b\d{1,6}\s+(?:[A-Za-z0-9.'-]+\s+){1,5}(?:street|st|road|rd|avenue|ave|drive|dr|lane|ln|blvd|boulevard|court|ct)\b/gi,'[redacted]');
+  return safe.trim().slice(0,160)||null;
 }
 function validDate(value, now) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -87,7 +103,7 @@ function verifyTicket(extraction, { facility = null, now = Date.now() } = {}) {
     const gross = scaled(line.gross_wt), tare = scaled(line.tare_wt), net = scaled(line.net_wt);
     const price = scaled(line.unit_price), deductions = scaled(line.deductions), paid = scaled(line.line_total);
     if (line.ocr_confidence < CONFIDENCE) issues.push('LOW_LINE_CONFIDENCE');
-    if ((gross !== null && tare !== null && (gross < tare || !close(net, gross - tare))) || (gross !== null && tare === null) || (gross === null && tare !== null)) issues.push('WEIGHT_MISMATCH_OR_INCOMPLETE');
+    if ((gross !== null && tare !== null && (gross < tare || !closeWeight(net, gross - tare,line.wt_unit))) || (gross !== null && tare === null) || (gross === null && tare !== null)) issues.push('WEIGHT_MISMATCH_OR_INCOMPLETE');
     if (net === null || net <= 0n || price === null || price <= 0n || !line.wt_unit || !line.price_unit) issues.push('MISSING_QUANTITY_OR_RATE');
     if (line.wt_unit === 'ea' && net !== null && net % SCALE !== 0n) issues.push('NON_INTEGER_COUNT');
     let payable = net, moneyDeduction = 0n;
@@ -104,9 +120,10 @@ function verifyTicket(extraction, { facility = null, now = Date.now() } = {}) {
     const pricedQty = convert(payable, line.wt_unit, line.price_unit);
     let expected = pricedQty === null || price === null ? null : roundDiv(pricedQty * price, SCALE);
     if (expected !== null) expected = expected >= moneyDeduction ? expected - moneyDeduction : null;
-    if (!close(paid, expected)) issues.push('LINE_TOTAL_MISMATCH');
+    if (!closeMoney(paid, expected)) issues.push('LINE_TOTAL_MISMATCH');
     if (paid === null) allTotals = false; else total += paid;
-    const resolved = resolveGrade(line.raw_label, facility);
+    const label=scrubText(line.raw_label);
+    const resolved = resolveGrade(normalize(label)===normalize(line.raw_label)?label:null, facility);
     if (!resolved.grade) issues.push('GRADE_UNRESOLVED');
     const netLb = convert(net, line.wt_unit, 'lb');
     const normalizedUnit = netLb !== null ? 'lb' : line.wt_unit === 'ea' ? 'ea' : null;
@@ -115,29 +132,33 @@ function verifyTicket(extraction, { facility = null, now = Date.now() } = {}) {
     if (normalizedUnit === null || realized === null) issues.push('UNSUPPORTED_OR_AMBIGUOUS_UNIT');
     const handling = assessResidentHandling({ objectName: getMaterial(resolved.material)?.name || '', objectMaterial: getMaterial(resolved.material), primaryMaterial: null, isElectronics: getMaterial(resolved.material)?.family === 'electronics', observation: null });
     return {
-      line_index: index, raw_label: line.raw_label, material_id: resolved.material, grade_id: resolved.grade,
+      line_index: index, raw_label: label, material_id: resolved.material, grade_id: resolved.grade,
       catalog_version: CATALOG_VERSION, gross_wt: canonical(gross), tare_wt: canonical(tare), net_wt: canonical(net), wt_unit: line.wt_unit, ocr_confidence: line.ocr_confidence,
       unit_price: canonical(price), price_unit: line.price_unit, deduction_type: line.deduction_type,
-      deductions: canonical(deductions), deduction_unit: line.deduction_unit, line_total: canonical(paid),
+      deductions: canonical(deductions), deduction_unit: line.deduction_unit, line_total: canonical(paid), expected_line_total: canonical(expected),
       normalized_quantity: canonical(measure), normalized_unit: normalizedUnit,
       realized_unit_price: canonical(realized),
       issues,
       guidance: handling.message || 'Keep comparable grades separate and confirm the accepted trade grade and weight before sale.',
     };
   });
-  if (!allTotals || !close(ticketTotal, total)) reasons.push('TICKET_TOTAL_MISMATCH');
+  if (!allTotals || !closeMoney(ticketTotal, total)) reasons.push('TICKET_TOTAL_MISMATCH');
   if (lines.some(line => line.issues.length)) reasons.push('LINE_REVIEW_REQUIRED');
   const mathIssues = lines.some(line => line.issues.some(issue => !['GRADE_UNRESOLVED', 'LOW_LINE_CONFIDENCE'].includes(issue))) || reasons.includes('TICKET_TOTAL_MISMATCH');
   const status = reasons.length === 0 ? 'verified_math_and_yard' :
     reasons.includes('UNVERIFIED_FACILITY') && !mathIssues && reasons.every(reason => ['UNVERIFIED_FACILITY', 'LINE_REVIEW_REQUIRED'].includes(reason)) && lines.every(line => line.issues.every(issue => issue === 'GRADE_UNRESOLVED')) ? 'unverified_facility' : 'needs_review';
   // The receipt may be legitimate, but OCR, arithmetic and a matched yard are not independent settlement proof.
-  const composite = meta.ticket_number && validDate(meta.ticket_date, now) && ticketTotal !== null && normalize(meta.yard_name_raw)
-    ? sha(JSON.stringify([facility?.yard_id || [normalize(meta.yard_name_raw), normalize(meta.yard_city), normalize(meta.yard_state), normalize(meta.yard_zip)], normalize(meta.ticket_number), meta.ticket_date, canonical(ticketTotal)]))
+  const ticketNumber=normalize(meta.ticket_number).replace(/[^a-z0-9]/g,'');
+  const composite = ticketNumber && validDate(meta.ticket_date, now) && ticketTotal !== null && normalize(meta.yard_name_raw)
+    ? sha(JSON.stringify([facility?.yard_id || [normalize(meta.yard_name_raw), normalize(meta.yard_city), normalize(meta.yard_state), normalize(meta.yard_zip)], ticketNumber, meta.ticket_date, canonical(ticketTotal)]))
     : null;
+  const weightKeys=lines.map(l=>l.normalized_unit&&l.normalized_quantity?l.normalized_unit+':'+l.normalized_quantity:null);
+  const sameSale=facility?.yard_id&&validDate(meta.ticket_date,now)&&ticketTotal!==null&&weightKeys.length&&!weightKeys.includes(null)
+    ?sha(JSON.stringify([facility.yard_id,meta.ticket_date,canonical(ticketTotal),weightKeys.sort()])):null;
   return {
     status, reasons, math_consistent: !mathIssues && lines.length > 0,
-    composite_key: composite, ticket_date: validDate(meta.ticket_date, now) ? meta.ticket_date : null,
-    yard_id: facility?.yard_id || null, yard_name: facility?.display_name || meta.yard_name_raw, region_county: facility?.region_county || null,
+    composite_key: composite, same_sale_key:sameSale, ticket_date: validDate(meta.ticket_date, now) ? meta.ticket_date : null,
+    yard_id: facility?.yard_id || null, yard_name: scrubText(facility?.display_name || meta.yard_name_raw), region_county: facility?.region_county || null,
     source_group: facility?.source_group || null,
     ticket_total: canonical(ticketTotal), currency: meta.currency, ocr_confidence: meta.ocr_confidence, document_kind: extraction.document_kind, source_appearance: extraction.source_appearance, lines,
     // Only coordinates and categories were requested from OCR; no raw images or PII values are persisted.
@@ -148,35 +169,49 @@ function verifyTicket(extraction, { facility = null, now = Date.now() } = {}) {
 }
 
 // True image fingerprint: 32x32 luminance resample + low-frequency DCT, not a hash of the file bytes.
-function imagePHash(bytes) {
-  const jpeg = require('jpeg-js');
-  const img = jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: 20, maxMemoryUsageInMB: 128 });
-  const pixels = [];
-  for (let y=0;y<32;y++) for (let x=0;x<32;x++) {
-    const at = (Math.min(img.height-1, Math.floor((y+0.5)*img.height/32))*img.width + Math.min(img.width-1, Math.floor((x+0.5)*img.width/32)))*4;
-    pixels.push(0.299*img.data[at] + 0.587*img.data[at+1] + 0.114*img.data[at+2]);
+function imagePHashes(bytes,mimeType){
+  const img=require('./ticket-image').decodeTicketImage(bytes,mimeType);
+  function grid(crop){
+    const n=32,dx=img.width*crop,dy=img.height*crop,x0=(img.width-dx)/2,y0=(img.height-dy)/2,out=[];
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const sx=Math.floor(x0+x*dx/n),ex=Math.min(img.width,Math.max(sx+1,Math.ceil(x0+(x+1)*dx/n)));
+      const sy=Math.floor(y0+y*dy/n),ey=Math.min(img.height,Math.max(sy+1,Math.ceil(y0+(y+1)*dy/n)));
+      let sum=0,count=0;
+      for(let py=sy;py<ey;py++)for(let px=sx;px<ex;px++){const at=(py*img.width+px)*4;sum+=.299*img.data[at]+.587*img.data[at+1]+.114*img.data[at+2];count++;}
+      out.push(sum/count);
+    }
+    return out;
   }
-  const coeff = [];
-  for (let v=0;v<8;v++) for (let u=0;u<8;u++) {
-    let sum=0;
-    for(let y=0;y<32;y++) for(let x=0;x<32;x++) sum += pixels[y*32+x]*Math.cos((2*x+1)*u*Math.PI/64)*Math.cos((2*y+1)*v*Math.PI/64);
-    coeff.push(sum);
+  function hashGrid(pixels){
+    const coeff=[];
+    for(let v=0;v<8;v++)for(let u=0;u<8;u++){
+      let sum=0;
+      for(let y=0;y<32;y++)for(let x=0;x<32;x++)sum+=pixels[y*32+x]*Math.cos((2*x+1)*u*Math.PI/64)*Math.cos((2*y+1)*v*Math.PI/64);
+      coeff.push(sum);
+    }
+    const ordered=coeff.slice(1).sort((a,b)=>a-b),median=ordered[Math.floor(ordered.length/2)];
+    return '0'+coeff.slice(1).map(v=>v>median?'1':'0').join('');
   }
-  const ordered = coeff.slice(1).sort((a,b)=>a-b);
-  const median = ordered[Math.floor(ordered.length/2)];
-  return '0' + coeff.slice(1).map(v=>v>median?'1':'0').join('');
+  const hashes=[];
+  for(const crop of [1,.95,.90]){
+    let pixels=grid(crop);
+    for(let rotation=0;rotation<4;rotation++){
+      hashes.push(hashGrid(pixels));
+      pixels=Array.from({length:1024},(_,i)=>pixels[(31-i%32)*32+Math.floor(i/32)]);
+    }
+  }
+  return [...new Set(hashes)];
 }
-
 function fingerprintDocument(bytes, mimeType) {
   if (!Buffer.isBuffer(bytes) || bytes.length === 0) throw new Error('Missing document.');
-  if (mimeType === 'image/jpeg') {
-    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new Error('Invalid JPEG.');
-    return { document_hash: sha(bytes), perceptual_hash: imagePHash(bytes), fingerprint_method: 'sha256+dct_phash64' };
+  if (['image/jpeg','image/png'].includes(mimeType)) {
+    const variants=imagePHashes(bytes,mimeType);
+    return { document_hash: sha(bytes), perceptual_hash: variants[0], perceptual_hash_variants:variants, fingerprint_method: 'sha256+dct_phash64' };
   }
   if (mimeType === 'application/pdf' && bytes.subarray(0,5).toString() === '%PDF-') {
-    return { document_hash: sha(bytes), perceptual_hash: null, fingerprint_method: 'sha256_only_pdf' };
+    return { document_hash: sha(bytes), perceptual_hash: null, perceptual_hash_variants:[], fingerprint_method: 'sha256_only_pdf' };
   }
   throw new Error('Unsupported or invalid document type.');
 }
 
-module.exports = { verifyTicket, fingerprintDocument, validateSchema, normalize, schema };
+module.exports = { verifyTicket, fingerprintDocument, validateSchema, normalize, schema, scrubText, closeMoney, closeWeight };

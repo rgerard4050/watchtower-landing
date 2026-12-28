@@ -573,6 +573,13 @@ async function handleValuation(body, user) {
     const items = await readRecoveryRows(`scan_collection_items?${filter}&select=id,summary,scan_collections!inner(status)&order=created_at.desc,id&limit=50`);
     return { items };
   }
+  if (['ticket_confirm_settlement','ticket_clear_near_duplicate'].includes(body.action)) {
+    if (process.env.WATCHTOWER_SCALE_TICKETS_ENABLED!=='true'||process.env.VERCEL_ENV==='production'
+      ||process.env.SUPABASE_EXPECTED_PROJECT_REF!==require('../server/pilot-isolation').STAGING_REF) throw new HttpError(403,'TICKET_REVIEW_DISABLED','Ticket review is disabled.');
+    if(typeof body.ticket_id!=='string'||!uuid.test(body.ticket_id)||typeof body.evidence_reference!=='string'||!body.evidence_reference.trim()||body.evidence_reference.trim().length>500||body.independent_confirmation!==true)
+      throw new HttpError(422,'TICKET_REVIEW_EVIDENCE_REQUIRED','Provide independent settlement evidence and confirm the review.');
+    return {review:await valuationRpc(body.action,{p_ticket:body.ticket_id,p_operator:user.id,p_evidence_reference:body.evidence_reference.trim()})};
+  }
   if (['preview_commodity_evidence_import','record_commodity_evidence_import'].includes(body.action)) {
     if (process.env.WATCHTOWER_COMMODITY_EVIDENCE_ENABLED !== 'true' || process.env.VERCEL_ENV === 'production'
       || process.env.SUPABASE_EXPECTED_PROJECT_REF !== require('../server/pilot-isolation').STAGING_REF) {

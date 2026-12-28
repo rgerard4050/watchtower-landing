@@ -95,20 +95,27 @@ function prepareBuyerRateImport(input, now = Date.now()) {
 
 // Historical evidence is intentionally NOT a buyer rate: no verified/active/rateId,
 // validity window or purchasing authorization is emitted. Existing quote intake is unchanged.
-function prepareTicketObservations(receipt) {
-  if (receipt?.status !== 'verified_math_and_yard' || !receipt.yard_id || !receipt.region_county || !receipt.source_group) return [];
-  return receipt.lines.filter(line => line.grade_id && line.material_id && line.issues.length === 0
-    && ['lb', 'ea'].includes(line.normalized_unit) && typeof line.realized_unit_price === 'string')
-    .map(line => ({
-      source_type: 'user_scale_ticket',
-      line_index: line.line_index,
-      material_id: line.material_id,
-      grade_id: line.grade_id,
-      quantity: line.normalized_quantity,
-      unit: line.normalized_unit,
-      realized_unit_price: line.realized_unit_price,
-      verification_tier: 'verified_math_and_yard',
-    }));
+function prepareTicketObservations(receipt, {bounds=[],now=Date.now()}={}) {
+  const when=Date.parse((receipt?.ticket_date||'')+'T00:00:00Z');
+  const today=Math.floor(now/86400000)*86400000;
+  if (receipt?.status !== 'verified_math_and_yard' || !receipt.yard_id || !receipt.region_county || !receipt.source_group
+    || !Number.isFinite(when)||when<today-90*86400000||when>today||!Array.isArray(bounds)) return [];
+  const scaled=value=>{
+    if(typeof value!=='string'||!/^\d{1,16}(?:\.\d{1,8})?$/.test(value))return null;
+    const [w,f='']=value.split('.');return BigInt(w)*100000000n+BigInt(f.padEnd(8,'0'));
+  };
+  return receipt.lines.filter(line => {
+    if(!line.grade_id||!line.material_id||line.issues.length||!['lb','ea'].includes(line.normalized_unit))return false;
+    const price=scaled(line.realized_unit_price);
+    const matching=bounds.filter(b=>b.material_id===line.material_id&&b.unit===line.normalized_unit&&typeof b.approval_reference==='string'&&b.approval_reference.trim());
+    if(price===null||price<=0n||matching.length!==1)return false;
+    const lo=scaled(matching[0].min_price),hi=scaled(matching[0].max_price);
+    return lo!==null&&hi!==null&&lo>0n&&hi>=lo&&price>=lo&&price<=hi;
+  }).map(line => ({
+      source_type: 'user_scale_ticket',line_index:line.line_index,material_id:line.material_id,grade_id:line.grade_id,
+      quantity:line.normalized_quantity,unit:line.normalized_unit,realized_unit_price:line.realized_unit_price,
+      verification_tier:'verified_math_and_yard',
+  }));
 }
 
 // Single canonical import boundary. Distinct evidence lanes use the existing private

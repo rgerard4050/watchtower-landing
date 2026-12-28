@@ -6,12 +6,12 @@ const { auth, cors, fail, serviceRpc, evidenceBytes } = require('./resident');
 const { resolveFacility } = require('./facility-crosswalk');
 const { getMaterial } = require('./material-catalog');
 
-const MAX_BATCH = 30;
+const MAX_BATCH = 3; // UI supports 30 documents via one-document requests, bounded server invocation.
 const MAX_DOCUMENT_BYTES = 2_750_000;
 const MAX_REQUEST_BASE64 = 3_750_000;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const extractionVersion = 'ticket-extraction-v1';
-const knownMime = new Set(['image/jpeg', 'application/pdf']);
+const knownMime = new Set(['image/jpeg', 'image/png', 'application/pdf']);
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 function httpError(status, code, message) { return Object.assign(new Error(message), { status, code }); }
@@ -25,10 +25,10 @@ function validateUpload(body) {
     throw httpError(422, 'ticket_consent_required', 'Document processing consent and a separate publication choice are required.');
   }
   if (!Array.isArray(body.documents) || body.documents.length < 1 || body.documents.length > MAX_BATCH) {
-    throw httpError(422, 'ticket_batch_size', 'Upload 1 to 30 ticket documents.');
+    throw httpError(422, 'ticket_batch_size', 'Upload 1 to 3 documents per request; use the scanner for batches of up to 30.');
   }
   if (body.documents.some(doc => !doc || typeof doc.data !== 'string' || !knownMime.has(doc.mime_type))) {
-    throw httpError(422, 'ticket_document_type', 'Use JPEG photos or PDF documents.');
+    throw httpError(422, 'ticket_document_type', 'Use JPEG or PNG photos or PDF documents.');
   }
   if (body.documents.reduce((n, doc) => n + doc.data.length, 0) > MAX_REQUEST_BASE64) {
     throw httpError(413, 'ticket_batch_too_large', 'Split this batch into smaller uploads.');
@@ -36,23 +36,28 @@ function validateUpload(body) {
 }
 
 function publicCard(record, receipt, comparisons) {
-  // This is returned only to the submitting authenticated owner. No public individual-observation endpoint exists.
+  // This is returned only to the submitting owner (authenticated or signed guest). No public individual-observation endpoint exists.
   return {
     ticket_id: record.ticket_id,
     status: record.status,
     reasons: [...receipt.reasons, ...(record.near_duplicate ? ['NEAR_DUPLICATE_REVIEW'] : [])],
     reward_status: record.reward_status,
     ticket_total: receipt.ticket_total,
+    ticket_date: receipt.ticket_date,
+    yard_name: receipt.yard_name,
+    publication_consent: record.publication_consent === true,
     currency: receipt.currency,
     lines: receipt.lines.map((line, index) => ({
       line_index: line.line_index,
       material_id: line.material_id,
+      material_name: getMaterial(line.material_id)?.name || 'Unmapped material',
       grade_id: line.grade_id,
       net_wt: line.net_wt,
       wt_unit: line.wt_unit,
       unit_price: line.unit_price,
       price_unit: line.price_unit,
       line_total: line.line_total,
+      expected_line_total:line.expected_line_total,
       realized_unit_price: line.realized_unit_price,
       normalized_quantity: line.normalized_quantity,
       normalized_unit: line.normalized_unit,
@@ -88,7 +93,7 @@ async function ingestOne(doc, userId, publicationConsent, deps) {
     bytes = evidenceBytes(doc.data, MAX_DOCUMENT_BYTES);
     fingerprint = fingerprintDocument(bytes, doc.mime_type);
   } catch (_) { throw httpError(422, 'ticket_invalid_document', 'Invalid or oversized ticket document.'); }
-  if (await deps.rpc('ticket_document_seen', { p_hash: fingerprint.document_hash })) {
+  if (await deps.rpc('ticket_document_seen', { p_owner:userId,p_hash: fingerprint.document_hash })) {
     return { status: 'duplicate', reward_status: 'ineligible_duplicate' };
   }
   const extracted = await deps.extract({ bytes, mimeType: doc.mime_type, schema });
@@ -98,7 +103,9 @@ async function ingestOne(doc, userId, publicationConsent, deps) {
   const meta = extracted.extraction.ticket_meta;
   const { facility } = await resolveFacility({ name:meta.yard_name_raw, city:meta.yard_city, state:meta.yard_state, zip:meta.yard_zip }, deps.rpc);
   const receipt = verifyTicket(extracted.extraction, { facility });
-  const candidates = publicationConsent ? prepareTicketObservations(receipt) : [];
+  let bounds=[];
+  if(publicationConsent&&receipt.status==='verified_math_and_yard'){try{bounds=await deps.rpc('ticket_read_price_bounds',{});}catch(_){bounds=[];}}
+  const candidates = publicationConsent ? prepareTicketObservations(receipt,{bounds}) : [];
   // Original bytes and raw model output are not written to any store or log.
   const record = await deps.rpc('ticket_record_ingestion', {
     p_owner: userId, p_fingerprint: fingerprint, p_receipt: receipt,
@@ -106,13 +113,16 @@ async function ingestOne(doc, userId, publicationConsent, deps) {
   });
   if (record?.status === 'duplicate') return { status: 'duplicate', reward_status: 'ineligible_duplicate' };
   if (!record?.ticket_id) throw httpError(502, 'ticket_record_unavailable', 'Ticket storage did not confirm a record.');
+  const benchmarkRequests=new Map();
   const comparisons = await Promise.all(receipt.lines.map(async line => {
-    if (record.status !== 'verified_math_and_yard' || !line.grade_id || !line.normalized_unit || !receipt.region_county) return { status: 'not_eligible' };
+    if (record.status !== 'verified_math_and_yard' || record.reward_status==='backfill_bookkeeping_only' || !line.grade_id || !line.normalized_unit || !receipt.region_county) return { status: 'not_eligible' };
     try {
-      return compare(line, await deps.rpc('ticket_region_benchmark', { p_county: receipt.region_county, p_grade: line.grade_id, p_unit: line.normalized_unit, p_through: receipt.ticket_date }));
+      const key=JSON.stringify([receipt.region_county,line.material_id,line.grade_id,line.normalized_unit,receipt.ticket_date]);
+      if(!benchmarkRequests.has(key))benchmarkRequests.set(key,deps.rpc('ticket_region_benchmark',{p_county:receipt.region_county,p_material:line.material_id,p_grade:line.grade_id,p_unit:line.normalized_unit,p_through:receipt.ticket_date}));
+      return compare(line, await benchmarkRequests.get(key));
     } catch (_) { return { status: 'benchmark_unavailable' }; }
   }));
-  return publicCard(record, receipt, comparisons);
+  return publicCard({...record,publication_consent:record.status!=='duplicate_private_copy'&&publicationConsent}, receipt, comparisons);
 }
 
 function csvCell(value, numeric = false) {
@@ -123,7 +133,7 @@ function csvCell(value, numeric = false) {
   return '"' + str.replace(/"/g, '""') + '"';
 }
 function buildCsv(tickets) {
-  const rows = [['ticket_id', 'date', 'yard', 'material', 'grade', 'net_wt', 'wt_unit', 'unit_price', 'price_unit', 'line_total', 'ticket_total_once', 'status'].map(value=>csvCell(value)).join(',')];
+  const rows = [['ticket_id', 'date', 'yard', 'material', 'grade', 'net_wt', 'wt_unit', 'unit_price', 'price_unit', 'total', 'ticket_total_once', 'status'].map(value=>csvCell(value)).join(',')];
   for (const ticket of tickets) {
     const r = ticket.receipt;
     if (!r || !Array.isArray(r.lines)) continue;
@@ -152,20 +162,35 @@ function validExport(body) {
 }
 
 function createTicketHandler(deps = {}) {
-  const services = { auth, rpc: serviceRpc, enabled, extract: input=>require('./agent/gemini-agent').extractTicketDocument(input), ...deps };
+  const services = { auth, rpc: serviceRpc, enabled, extract: input=>require('./ticket-ocr-adapter').extractTicket(input), guestAccess:require('./ticket-guest-session').createGuestAccess(), ...deps };
   return async function handleTickets(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     if (cors(req, res, 'POST,OPTIONS')) return;
     if (req.method !== 'POST') return fail(res, 405, 'method_not_allowed', 'Use POST.');
     if (!services.enabled()) return fail(res, 403, 'ticket_ingestion_disabled', 'Ticket ingestion is disabled.');
     try {
-      const { user } = await services.auth(req);
-      if (!user?.id || user.is_anonymous || !uuid.test(user.id)) return fail(res, 401, 'unauthorized', 'Resident sign-in is required.');
       const body = req.body;
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError(422, 'ticket_invalid_request', 'A JSON request is required.');
+      const guest = body.guest === true;
+      let owner;
+      if (guest) {
+        const access = await services.guestAccess(req,res,body);
+        if (access.response) return res.status(200).json(access.response);
+        owner=access.owner;
+      } else {
+        const { user } = await services.auth(req);
+        if (!user?.id || user.is_anonymous || !uuid.test(user.id)) return fail(res, 401, 'unauthorized', 'Resident sign-in is required.');
+        owner=user.id;
+      }
+      if (!uuid.test(owner||'')) throw httpError(401,'unauthorized','Ticket session is unavailable.');
+      if (body.action === 'review') {
+        if (!uuid.test(body.ticket_id||'') || body.acknowledge !== true) throw httpError(422,'ticket_review_invalid','Choose a ticket and acknowledge its review flag.');
+        const result=await services.rpc('ticket_acknowledge_review',{p_owner:owner,p_ticket:body.ticket_id});
+        return res.status(200).json(result);
+      }
       if (body.action === 'export') {
         const args = validExport(body);
-        const tickets = await services.rpc('ticket_export_owner', { p_owner: user.id, ...args });
+        const tickets = await services.rpc('ticket_export_owner', { p_owner: owner, ...args });
         if (!Array.isArray(tickets)) throw httpError(502, 'ticket_export_unavailable', 'Ticket export unavailable.');
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', 'attachment; filename="watchtower-ticket-bookkeeping.csv"');
@@ -173,11 +198,18 @@ function createTicketHandler(deps = {}) {
       }
       if (body.action !== 'upload') throw httpError(422, 'ticket_invalid_action', 'Select upload or export.');
       validateUpload(body);
+      if (await services.rpc('ticket_reserve_upload',{p_owner:owner,p_count:body.documents.length,p_guest:guest})!==true) throw httpError(429,'ticket_upload_limit','Daily scan limit reached. Export your completed receipts and try again another day.');
       // A bounded batch can be split across requests without losing ownership or deduplication guarantees.
       const results = [];
+      const started=Date.now();
       for (const [index, doc] of body.documents.entries()) {
-        try { results.push({ index, ...await ingestOne(doc, user.id, body.publication_consent, services) }); }
-        catch (error) { results.push({ index, status: 'failed', code: error.status && error.code ? error.code : 'ticket_ingestion_failed' }); }
+        if(index>0&&Date.now()-started>20_000){results.push({index,status:'failed',code:'ticket_request_budget',message:'Request time budget reached. Upload this receipt separately.'});continue;}
+        try { results.push({ index, ...await ingestOne(doc, owner, body.publication_consent, services) }); }
+        catch (error) {
+          const code=error.status && error.code ? error.code : 'ticket_ingestion_failed';
+          const approvedMessages=new Set(['ticket_unreadable','ticket_not_receipt','ticket_multiple_documents','ticket_ocr_schema','ticket_invalid_document','ticket_provider_not_approved','ticket_provider_not_configured','ticket_ocr_unavailable']);
+          results.push({ index, status:'failed',code,message:approvedMessages.has(code)?error.message:'Ticket processing failed. Try again or retake the photo.' });
+        }
       }
       return res.status(200).json({ results, dry_run_rewards_only: true });
     } catch (error) {
