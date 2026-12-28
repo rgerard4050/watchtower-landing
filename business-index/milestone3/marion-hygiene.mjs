@@ -72,6 +72,8 @@ export const stampCss='\r\n/* Sentinel Verified · FL DBPR stamp (Ocala Heritage
   '.dbpr-detail{color:#55625b;font-size:.9rem}'+
   '.sunbiz-badge{display:inline-block;padding:.15rem .6rem;border-radius:999px;background:#1f4d3a;color:#f6f1e7;border:1px solid #b08d3e;font-size:.85rem;font-weight:600;line-height:1.5}'+
   '.sunbiz-badge-list{margin-left:.35rem;font-size:.75rem;vertical-align:middle}'+
+  '.community-recognition{margin:.25rem 0 1rem;padding-left:1.2rem}'+
+  '.community-recognition li{margin:.2rem 0}'+
   '.audit-log{color:#55625b;font-size:.9rem}\r\n';
 
 export const searchStampCss='\n/* Sentinel Verified · FL DBPR stamp on search cards */\n'+
@@ -103,6 +105,22 @@ export function addSunbizListings(rows){
     added.set(a.id,a);
   }
   return added;
+}
+
+// Optional factual business note and community recognition links, rendered only when the overrides define them.
+function sunbizRecognition(a){
+  let out='';
+  if(a.businessNote){
+    assert(!/\d+\s+[A-Za-z]+\s+(St|Street|Ave|Avenue|Rd|Road|Ct|Court|Dr|Drive|Ln|Lane|Pl|Place|Blvd)\b/i.test(a.businessNote),'Business note must not contain a street address: '+a.id);
+    out+='<p class="business-note">'+escape(a.businessNote)+'</p>';
+  }
+  if(a.communityRecognition?.length){
+    out+='<h2>Community recognition</h2><ul class="community-recognition">'+a.communityRecognition.map(r=>{
+      assert(/^https:\/\/[^"<> ]+$/.test(r.url),'Unexpected recognition URL on '+a.id);
+      return '<li><a href="'+escape(r.url)+'" rel="noopener noreferrer">'+escape(r.label)+'</a></li>';
+    }).join('')+'</ul>';
+  }
+  return out;
 }
 
 const sunbizFact=a=>'Florida Division of Corporations record, Active'+(a.reinstated?' · Reinstated '+escape(a.reinstated):'')+
@@ -138,7 +156,7 @@ export function sunbizProfile(a){
     '<p class="lede">'+description+'</p>'+
     '<dl class="facts"><div><dt>Service area</dt><dd>'+area+'</dd></div><div><dt>County</dt><dd>Marion County</dd></div><div><dt>Industry</dt><dd>'+industry+'</dd></div></dl>'+
     '<div class="profile-actions"></div>'+
-    '<h2>Source and verification</h2><p>Source: <a href="'+escape(a.source)+'" rel="noopener noreferrer">Florida Division of Corporations (Sunbiz)</a>, document '+escape(a.documentNumber)+'. '+status+' Listed by service area only; no street address is published.</p>'+
+    sunbizRecognition(a)+'<h2>Source and verification</h2><p>Source: <a href="'+escape(a.source)+'" rel="noopener noreferrer">Florida Division of Corporations (Sunbiz)</a>, document '+escape(a.documentNumber)+'. '+status+' Listed by service area only; no street address is published.</p>'+
     '</article></main><footer><a href="/business-index">Business Index</a></footer><script type="module" src="/business-index/assets/marion-actions.js"></script></body></html>';
 }
 

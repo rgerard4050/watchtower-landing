@@ -3490,7 +3490,18 @@
       "reinstated": "03/30/2026",
       "foundingMember": "001",
       "stamp": "Founding Member #001 · FL Sunbiz Active (L17000133858)",
-      "source": "https://search.sunbiz.org/Inquiry/CorporationSearch/SearchResultDetail?aggregateId=flal-l17000133858-6b5eee07-2f2f-4f93-a372-48617d660ec2"
+      "source": "https://search.sunbiz.org/Inquiry/CorporationSearch/SearchResultDetail?aggregateId=flal-l17000133858-6b5eee07-2f2f-4f93-a372-48617d660ec2",
+      "businessNote": "Educator-owned local small business serving Marion County since 2017 (formed June 20, 2017).",
+      "communityRecognition": [
+        {
+          "label": "Ocala Magazine — 40 Under Forty (2020)",
+          "url": "https://ocalamagazine.com/40-under-forty-alexander-everts/"
+        },
+        {
+          "label": "Ocala Star-Banner — Amazing Teacher of the Month (Sept 2026)",
+          "url": "https://www.ocala.com/story/news/education/2026/09/27/meet-alexander-everts-our-amazing-teacher-of-the-month/91658186007/"
+        }
+      ]
     },
     {
       "id": "place-5e150000-7919-4a01-8f00-000000000002",
