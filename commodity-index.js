@@ -1,7 +1,10 @@
 (() => {
 'use strict';
 const $=id=>document.getElementById(id),el=(tag,value,cls)=>{const node=document.createElement(tag);node.textContent=String(value??'');if(cls)node.className=cls;return node;};
-const money=value=>'$'+String(value??'0').replace(/(\.\d*?[1-9])0+$/,'$1').replace(/\.0+$/,'.00');
+const money=value=>{
+  const [whole,fraction='']=String(value??'0').split('.');
+  return '$'+whole+'.'+fraction.replace(/0+$/,'').padEnd(2,'0');
+};
 let index,sessionActive=false,working=false,scannerBusy=false;
 function buttons(){for(const id of ['book-summary','book-export'])$(id).disabled=!sessionActive||working||scannerBusy;}
 document.addEventListener('watchtower-ticket-session',event=>{sessionActive=event.detail.active;scannerBusy=event.detail.busy;buttons();if(sessionActive&&!working)$('book-status').textContent='Choose a date range for your private records.';});

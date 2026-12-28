@@ -58,10 +58,10 @@ test('blank/blurry/illegible and nonreceipt feedback; image metadata removed bef
   assert.equal(calls,0);await ocr({bytes:withExif,mimeType:'image/jpeg'});await ocr({bytes:png(),mimeType:'image/png'});assert.equal(calls,2);
   const non=createTicketOcrAdapter({env,providers:{test:async()=>({extraction:extraction({document_kind:'not_ticket'})})}});
   await assert.rejects(non({bytes:pdf,mimeType:'application/pdf'}),e=>e.code==='ticket_not_receipt');
-  const unreadable=createTicketOcrAdapter({env,providers:{test:async()=>({extraction:extraction({ticket_total:null})})}});
+  const unreadable=createTicketOcrAdapter({env,providers:{test:async()=>({extraction:extraction({ticket_total:null,line_items:[]})})}});
   await assert.rejects(unreadable({bytes:pdf,mimeType:'application/pdf'}),e=>e.code==='ticket_unreadable');
-  // 8 MP JPEG with normal ticket contrast; provider receives a <= 2.75 MB pixel-only JPEG.
-  const large=jpg(image(3264,2448));
+  // 12.2 MP JPEG with normal ticket contrast; provider receives a <= 2.75 MB pixel-only JPEG.
+  const large=jpg(image(4032,3024));
   await ocr({bytes:large,mimeType:'image/jpeg'});assert.equal(calls,3);
 });
 test('averaged perceptual hashes detect rotations and PNG/JPEG re-encoding; separate weight and money tolerances',()=>{
@@ -99,8 +99,9 @@ test('bounds and backfill eligibility; batch CSV includes exact totals, no sprea
 });
 test('guest session is opt-in, signed, origin-bound and does not accept forged owner identities',async()=>{
   const guestEnv={WATCHTOWER_TICKET_GUEST_ENABLED:'true',SUPABASE_EXPECTED_PROJECT_REF:'mxfpeayghriqoctjzqlz',WATCHTOWER_TICKET_GUEST_SECRET:'test-only-secret-32-characters-long-123',WATCHTOWER_TICKET_GUEST_ORIGIN:'https://test.example',WATCHTOWER_TICKET_TURNSTILE_SITEKEY:'test-only',WATCHTOWER_TICKET_TURNSTILE_SECRET:'test-only'};
-  const access=createGuestAccess({env:guestEnv,now:()=>now,fetcher:async()=>new Response(JSON.stringify({success:true,hostname:'test.example',action:'ticket_guest'}),{status:200})});
-  const headers={origin:'https://test.example','content-type':'application/json'},res={headers:{},setHeader(k,v){this.headers[k]=v;}};
+  let ipHash;
+  const access=createGuestAccess({env:{...guestEnv,VERCEL:"1"},rpc:async(name,args)=>{if(name==="ticket_start_guest")ipHash=args.p_ip;return true;},now:()=>now,fetcher:async()=>new Response(JSON.stringify({success:true,hostname:'test.example',action:'ticket_guest'}),{status:200})});
+  const headers={'x-vercel-forwarded-for':'192.0.2.8',origin:'https://test.example','content-type':'application/json'},res={headers:{},setHeader(k,v){this.headers[k]=v;}};
   await assert.rejects(access({headers:{...headers,origin:'https://evil.example'}},res,{action:'guest_start',challenge_token:'abc'}),e=>e.status===403);
   await assert.rejects(access({headers},res,{action:'upload',owner_id:'forged'}),e=>e.status===401);
   await access({headers},res,{action:'guest_start',challenge_token:'TEST'});
@@ -112,7 +113,7 @@ test('guest session is opt-in, signed, origin-bound and does not accept forged o
   let reserved=false,extracted=false;
   const handler=createTicketHandler({enabled:()=>true,guestAccess:access,auth:async()=>{throw Error('guest must not require login');},
     extract:async()=>{assert.equal(reserved,true);extracted=true;return {extraction:extraction()};},
-    rpc:async(name,args)=>{if(name==='ticket_reserve_upload'){assert.equal(args.p_owner,id);reserved=true;return true;}if(name==='ticket_document_seen'){assert.equal(args.p_owner,id);return false;}if(name==='ticket_resolve_facility')return facility;if(name==='ticket_read_price_bounds')return bounds;if(name==='ticket_record_ingestion'){assert.equal(args.p_owner,id);return {ticket_id:'11111111-1111-4111-8111-111111111111',status:'verified_math_and_yard',reward_status:'pending_corroboration'};}if(name==='ticket_region_benchmark')return {status:'building_baseline'};throw Error(name);}});
+    rpc:async(name,args)=>{if(name==='ticket_guest_upload'){assert.match(ipHash,/^[\w-]{43}$/);assert.equal(args.p_ip,ipHash);assert.equal(args.p_owner,id);reserved=true;return true;}if(name==='ticket_document_seen'){assert.equal(args.p_owner,id);return false;}if(name==='ticket_resolve_facility')return facility;if(name==='ticket_read_price_bounds')return bounds;if(name==='ticket_record_ingestion'){assert.equal(args.p_owner,id);return {ticket_id:'11111111-1111-4111-8111-111111111111',status:'verified_math_and_yard',reward_status:'pending_corroboration'};}if(name==='ticket_region_benchmark')return {status:'building_baseline'};throw Error(name);}});
   const response={setHeader(){},status(code){this.statusCode=code;return this;},json(body){this.body=body;return this;}};
   await handler({method:'POST',headers:{...headers,cookie},body:{guest:true,action:'upload',consent_to_process:true,publication_consent:true,documents:[{mime_type:'application/pdf',data:pdf.toString('base64')}]}},response);
   assert.equal(response.statusCode,200);assert.equal(extracted,true);assert.equal(response.body.results[0].status,'verified_math_and_yard');
@@ -132,4 +133,88 @@ test('mobile page declares native photo capture, batch selection, consent, progr
   assert.equal($('#progress').length,1);
   assert.equal($('script[src="/ticket-scanner.js"]').length,1);
   assert.doesNotMatch(html,/sample price|demo price/i);
+});
+
+test('Gemini schema refs have only dollar-prefixed siblings',()=>{
+  for(const root of [schema,sanitizeSchema(schema)]){
+    let decimals=0;
+    function visit(node){
+      if(!node||typeof node!=='object')return;
+      if(node.$ref){
+        assert.ok(Object.keys(node).every(k=>k.startsWith('$')),JSON.stringify(node));
+        if(node.$ref==='#/$defs/decimal')decimals++;
+      }
+      Object.values(node).forEach(visit);
+    }
+    visit(root);assert.equal(decimals,7);
+  }
+});
+
+test('plate grades resolve before PII scrubbing and identifiers must contain digits',()=>{
+  for(const label of ['STEEL PLATE SCRAP','plate','ID METAL','DL SAMPLE','account ABCDE'])assert.equal(scrubText(label),label);
+  for(const label of ['plate AB123','ID: 123','account #AB1234','DL A1234567'])assert.equal(scrubText(label),'[redacted]');
+  for(const raw_label of ['STEEL PLATE SCRAP','STEEL ID A1234']){
+    const input=extraction();input.line_items[0].raw_label=raw_label;
+    const mapped={...facility,grade_mappings:[{...facility.grade_mappings[0],raw_label}]};
+    const [line]=verifyTicket(input,{facility:mapped}).lines;
+    assert.equal(line.grade_id,'steel_mixed');
+    assert(!line.raw_label.includes('A1234'));
+  }
+});
+
+test('weight precision follows printed metric or ton increments within a pound cap',()=>{
+  for(const unit of ['short_ton','long_ton','metric_ton','kg']){
+    assert(closeWeight(51000000n,50000000n,unit,['0.50','0.51']));
+    assert(closeWeight(101000000n,100000000n,unit,['1.00','2.00','1.01']));
+    assert(!closeWeight(101000000n,100000000n,unit,['1.000','2.000','1.010']));
+  }
+  assert(!closeWeight(10010000000n,10000000000n,'short_ton',['100','200','100.1']));
+  assert(!closeWeight(10100000000n,10000000000n,'lb',['101']));
+});
+
+test('EXIF orientation 6 rotates decoded pixels and metadata is stripped before OCR',()=>{
+  const {sanitizeImage}=require('../server/ticket-image');
+  const jpeg=jpg(),exif=Buffer.from('45786966000049492a0008000000010012010300010000000600000000000000','hex');
+  const bytes=Buffer.concat([jpeg.subarray(0,2),Buffer.from([255,225,0,exif.length+2]),exif,jpeg.subarray(2)]);
+  const result=sanitizeImage(bytes,'image/jpeg');
+  assert(!result.includes(Buffer.from('Exif')));
+  const im=require('jpeg-js').decode(result);
+  assert.deepEqual([im.width,im.height],[400,320]);
+  assert(im.data[(100*400+361)*4]<100);
+});
+
+test('partial OCR keeps legible lines for private review only',async()=>{
+  const input=extraction();
+  input.line_items.push({...input.line_items[0],net_wt:null,line_total:null,ocr_confidence:0.2});
+  const adapter=createTicketOcrAdapter({env,providers:{test:async()=>({extraction:input})}});
+  const receipt=verifyTicket((await adapter({bytes:pdf,mimeType:'application/pdf'})).extraction,{facility});
+  assert.equal(receipt.status,'needs_review');assert.equal(receipt.lines.length,2);
+  assert.deepEqual(prepareTicketObservations(receipt,{bounds}),[]);
+});
+
+test('guest claim binds the signed cookie to a verified user, ignores supplied IDs and clears the cookie',async()=>{
+  const env={WATCHTOWER_TICKET_GUEST_ENABLED:'true',SUPABASE_EXPECTED_PROJECT_REF:'mxfpeayghriqoctjzqlz',
+    WATCHTOWER_TICKET_GUEST_SECRET:'test-only-secret-32-characters-long-123',WATCHTOWER_TICKET_GUEST_ORIGIN:'https://test.example',
+    WATCHTOWER_TICKET_TURNSTILE_SITEKEY:'test-only',WATCHTOWER_TICKET_TURNSTILE_SECRET:'test-only'};
+  const session=createSession(env.WATCHTOWER_TICKET_GUEST_SECRET);
+  const user={id:'11111111-1111-4111-8111-111111111111'};
+  let claims=0;
+  async function rpc(name,args){
+    if(name==='ticket_guest_active')return args.p_owner===session.id;
+    assert.equal(name,'ticket_claim_guest');assert.deepEqual(args,{p_guest:session.id,p_user:user.id});
+    claims++;return 2;
+  }
+  const handle=createTicketHandler({enabled:()=>true,auth:async()=>({user}),rpc,guestAccess:createGuestAccess({env,rpc})});
+  async function claim(cookie){
+    const res={headers:{},setHeader(k,v){this.headers[k]=v;},status(code){this.code=code;return this;},json(data){this.data=data;}};
+    await handle({method:'POST',headers:{cookie,origin:env.WATCHTOWER_TICKET_GUEST_ORIGIN,authorization:'Bearer test','content-type':'application/json'},
+      body:{action:'guest_claim',confirm:true,user_id:'forged',owner_id:'forged'}},res);
+    return res;
+  }
+  assert.equal((await claim('forged')).code,401);
+  user.is_anonymous=true;assert.equal((await claim(session.cookie)).code,401);
+  user.is_anonymous=false;
+  const result=await claim(session.cookie);
+  assert.equal(result.code,200);assert.equal(result.data.claimed,2);
+  assert.match(result.headers['Set-Cookie'],/Max-Age=0/);assert.equal(claims,1);
 });

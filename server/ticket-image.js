@@ -3,13 +3,13 @@
 const { inflateSync,crc32 } = require('node:zlib');
 const jpeg = require('jpeg-js');
 const PNG_SIGNATURE = Buffer.from([137,80,78,71,13,10,26,10]);
-const MAX_PIXELS = 12_000_000;
+const MAX_PIXELS = 16_000_000;
 
 // Bounded PNG decoding for standard non-interlaced 8-bit photo/export formats.
 // Reject exotic/oversized images rather than weakening perceptual duplicate checks.
 function decodePng(bytes) {
   if (!bytes.subarray(0,8).equals(PNG_SIGNATURE)) throw new Error('Invalid PNG.');
-  let offset=8,width,height,color,channels,palette=null,alpha=null,ended=false;
+  let offset=8,width,height,color,channels,palette=null,exifBuffer=null,alpha=null,ended=false;
   const parts=[];
   while (offset+12<=bytes.length) {
     const length=bytes.readUInt32BE(offset),type=bytes.toString('ascii',offset+4,offset+8);
@@ -24,6 +24,7 @@ function decodePng(bytes) {
     } else if (!width) throw new Error('Missing PNG header.');
     else if (type==='PLTE') { if (length<3||length>768||length%3) throw new Error('Invalid PNG palette.');palette=data; }
     else if (type==='tRNS') alpha=data;
+    else if (type==='eXIf') exifBuffer=data;
     else if (type==='IDAT') parts.push(data);
     else if (type==='IEND') {if(length!==0)throw new Error('Invalid PNG end.');ended=true;offset+=12;break;}
     else if (/^[A-Z]/.test(type)) throw new Error('Unsupported critical PNG chunk.');
@@ -52,11 +53,43 @@ function decodePng(bytes) {
     }
     row.copy(prev);
   }
-  return {width,height,data:rgba};
+  return upright({width,height,data:rgba,exifBuffer});
+}
+// Read only IFD0 orientation. jpeg-js returns the second NUL of Exif\\0\\0.
+function orientation(raw){
+  if(!raw)return 1;
+  const t=Buffer.from(raw.buffer,raw.byteOffset+(raw[0]===0?1:0),raw.length-(raw[0]===0?1:0));
+  if(t.length<10)return 1;
+  const order=t.toString('ascii',0,2);
+  if(order!=='II'&&order!=='MM')return 1;
+  const u16=i=>order==='II'?t.readUInt16LE(i):t.readUInt16BE(i);
+  const u32=i=>order==='II'?t.readUInt32LE(i):t.readUInt32BE(i);
+  const offset=u32(4);
+  if(u16(2)!==42||offset<8||offset+2>t.length)return 1;
+  const count=u16(offset);
+  for(let n=0,i=offset+2;n<count&&i+12<=t.length;n++,i+=12){
+    if(u16(i)===274&&u16(i+2)===3&&u32(i+4)===1){
+      const value=u16(i+8);
+      return value>=1&&value<=8?value:1;
+    }
+  }
+  return 1;
+}
+function upright({width:w,height:h,data,exifBuffer}){
+  const mode=orientation(exifBuffer);
+  if(mode===1)return {width:w,height:h,data};
+  const swap=mode>=5,width=swap?h:w,height=swap?w:h;
+  const flipX=[2,3,6,7].includes(mode),flipY=[3,4,7,8].includes(mode);
+  const pixels=new Uint32Array(data.buffer,data.byteOffset,w*h),out=new Uint32Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const u=swap?y:x,v=swap?x:y;
+    out[(flipY?height-1-v:v)*width+(flipX?width-1-u:u)]=pixels[y*w+x];
+  }
+  return {width,height,data:new Uint8Array(out.buffer)};
 }
 function decodeTicketImage(bytes,mimeType){
   if(mimeType==='image/png')return decodePng(bytes);
-  if(mimeType==='image/jpeg'&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return jpeg.decode(bytes,{useTArray:true,formatAsRGBA:true,maxResolutionInMP:12,maxMemoryUsageInMB:256});
+  if(mimeType==='image/jpeg'&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return upright(jpeg.decode(bytes,{useTArray:true,formatAsRGBA:true,maxResolutionInMP:MAX_PIXELS/1_000_000,maxMemoryUsageInMB:256}));
   throw new Error('Unsupported image.');
 }
 function readableImage(bytes,mimeType){return readablePixels(decodeTicketImage(bytes,mimeType));}

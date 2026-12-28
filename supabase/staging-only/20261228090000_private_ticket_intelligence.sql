@@ -15,6 +15,13 @@ create table public.ticket_facility_links (
   active boolean not null default false
 );
 comment on table public.ticket_facility_links is 'Approved links to canonical Business Index places, not a second business directory. No unverified or automatically created facilities.';
+create table public.ticket_guest_sessions (
+  owner_id uuid primary key,
+  expires_at timestamptz not null default (now()+interval '24 hours')
+);
+alter table public.ticket_guest_sessions enable row level security;
+revoke all on public.ticket_guest_sessions from public,anon,authenticated,service_role;
+
 create table public.ticket_ingestions (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null,
@@ -22,7 +29,7 @@ create table public.ticket_ingestions (
   perceptual_hash bit(64),
   perceptual_hash_variants bit(64)[] not null default '{}',
   same_sale_key text check(same_sale_key ~ '^[a-f0-9]{64}$'),
-  private_copy_of uuid references public.ticket_ingestions(id),
+  private_copy_of uuid references public.ticket_ingestions(id) deferrable initially deferred,
   fingerprint_method text not null check (fingerprint_method in ('sha256+dct_phash64','sha256_only_pdf')),
   composite_key text check (composite_key ~ '^[a-f0-9]{64}$'),
   yard_id text references public.ticket_facility_links(yard_id),
@@ -163,6 +170,9 @@ begin
     raise exception using errcode='22023',message='Fingerprint variants do not match.';end if;
   -- Exact/composite duplicate copies are owner-private, never benchmark evidence.
   perform pg_advisory_xact_lock(hashtext('watchtower_ticket_ingestion_v1'));
+  if (p_fingerprint->>'guest')::boolean and not exists(select 1 from public.ticket_guest_sessions where owner_id=p_owner and expires_at>clock_timestamp()) then
+    raise exception 'Guest session expired.';
+  end if;
   if exists(select 1 from public.ticket_ingestions t where t.owner_id=p_owner and t.document_hash=hash_value) then
     return jsonb_build_object('status','duplicate','reward_status','ineligible_duplicate');
   end if;
@@ -177,8 +187,10 @@ begin
   end if;
   select exists(select 1 from public.ticket_ingestions t where t.private_copy_of is null
     and ((same_sale is not null and t.same_sale_key=same_sale) or exists(
-      select 1 from unnest(t.perceptual_hash_variants) existing(h) cross join unnest(variants) incoming(h)
-      where bit_count(existing.h # incoming.h)<=5))) into found_near;
+      select 1 from unnest(variants) incoming(h)
+      where t.perceptual_hash is not null and bit_count(t.perceptual_hash # incoming.h)<=5
+        and (t.ticket_date=(p_receipt->>'ticket_date')::date
+          or (t.receipt->>'ticket_total')::numeric=(p_receipt->>'ticket_total')::numeric)))) into found_near;
   if found_near then result_status:='needs_review'; end if;
   if p_receipt->>'yard_id' is not null then
     select * into facility from public.ticket_facility_links where yard_id=p_receipt->>'yard_id' and active;

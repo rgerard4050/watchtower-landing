@@ -53,3 +53,23 @@ test('Sprint 4 material-bound proposal has no prices or activation and only thre
   const files=fs.readdirSync(path.join(root,'supabase/staging-only'));assert.equal(files.filter(f=>f.endsWith('.sql')).length,3);
   assert.ok(files.every(f=>!fs.existsSync(path.join(root,'supabase/migrations',f))));
 });
+
+test('review dependencies are integrity-pinned and inline styles are blocked',()=>{
+  const $=cheerio.load(read('commodity-review.html'));
+  const script=$('script[src*="supabase-js"]');
+  assert.match(script.attr('src'),/supabase-js@\d+\.\d+\.\d+\//);
+  assert.match(script.attr('integrity'),/^sha384-[a-zA-Z0-9+/]{64}$/);
+  assert.equal(script.attr('crossorigin'),'anonymous');
+  assert.equal($('style,[style]').length,0);
+  const config=JSON.parse(read('vercel.json'));
+  const csp=config.headers.find(h=>h.source.startsWith('/commodity-review')).headers.find(h=>h.key==='Content-Security-Policy');
+  assert.match(csp.value,/style-src 'self';/);
+  assert.equal(config.git.deploymentEnabled['feature/watchtower-scale-ticket-ingestion'],false);
+});
+
+test('USD formatting preserves cents and meaningful sub-cent prices',()=>{
+  const source=read('commodity-index.js').match(/const money=[\s\S]*?\n};/)[0];
+  const money=require('node:vm').runInNewContext(source+'\nmoney');
+  assert.equal(money('3.50000000')+' / lb','$3.50 / lb');
+  assert.equal(money('3'),'$3.00');assert.equal(money('0.03100'),'$0.031');
+});

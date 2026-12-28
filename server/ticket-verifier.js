@@ -61,17 +61,25 @@ function closeMoney(actual,expected) {
   const delta=abs(actual-expected);
   return delta<=SCALE/100n||(delta<=SCALE/20n&&delta*100n<=abs(expected));
 }
-function closeWeight(actual,expected,unit){
-  const a=unit==='ea'?actual:convert(actual,unit,'lb'),b=unit==='ea'?expected:convert(expected,unit,'lb');
-  if(a===null||b===null)return false;
-  const delta=abs(a-b);
-  return unit==='ea'?delta===0n:delta<=SCALE/20n&&(b===0n||delta*100n<=abs(b));
+function closeWeight(actual,expected,unit,printed=[]){
+  if(actual===null||expected===null)return false;
+  const delta=abs(actual-expected);
+  if(unit==='ea')return delta===0n;
+  const pounds=convert(delta,unit,'lb');
+  if(pounds===null)return false;
+  if(['kg','short_ton','long_ton','metric_ton'].includes(unit)&&printed.length){
+    // Use the coarsest printed precision before conversion to avoid double rounding.
+    // 23 lb allows 0.01 long ton, without permitting whole-ton errors.
+    const digits=Math.min(...printed.map(v=>String(v).split('.')[1]?.length||0));
+    return delta<=SCALE/10n**BigInt(digits)&&pounds<=23n*SCALE;
+  }
+  return pounds<=SCALE/20n&&delta*100n<=abs(expected);
 }
 function scrubText(value){
   if(typeof value!=='string')return null;
   const safe=value.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[redacted]')
     .replace(/(?:\+?1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}\b/g,'[redacted]')
-    .replace(/\b(?:DL|driver.?s? license|license plate|plate|account|SSN|ID)\s*[:#-]?\s*[A-Z0-9-]{5,}\b/gi,'[redacted]')
+    .replace(/\b(?:DL|driver.?s? license|license plate|plate|account|SSN|ID)\b\s*[:#-]?\s*(?=[A-Z0-9-]*\d)[A-Z0-9-]+\b/gi,'[redacted]')
     .replace(/\b(?:\d{3}-\d{2}-\d{4}|[A-Z]\d{8,}|\d{7,})\b/gi,'[redacted]')
     .replace(/\b\d{1,6}\s+(?:[A-Za-z0-9.'-]+\s+){1,5}(?:street|st|road|rd|avenue|ave|drive|dr|lane|ln|blvd|boulevard|court|ct)\b/gi,'[redacted]');
   return safe.trim().slice(0,160)||null;
@@ -103,7 +111,7 @@ function verifyTicket(extraction, { facility = null, now = Date.now() } = {}) {
     const gross = scaled(line.gross_wt), tare = scaled(line.tare_wt), net = scaled(line.net_wt);
     const price = scaled(line.unit_price), deductions = scaled(line.deductions), paid = scaled(line.line_total);
     if (line.ocr_confidence < CONFIDENCE) issues.push('LOW_LINE_CONFIDENCE');
-    if ((gross !== null && tare !== null && (gross < tare || !closeWeight(net, gross - tare,line.wt_unit))) || (gross !== null && tare === null) || (gross === null && tare !== null)) issues.push('WEIGHT_MISMATCH_OR_INCOMPLETE');
+    if ((gross !== null && tare !== null && (gross < tare || !closeWeight(net, gross - tare,line.wt_unit,[line.gross_wt,line.tare_wt,line.net_wt]))) || (gross !== null && tare === null) || (gross === null && tare !== null)) issues.push('WEIGHT_MISMATCH_OR_INCOMPLETE');
     if (net === null || net <= 0n || price === null || price <= 0n || !line.wt_unit || !line.price_unit) issues.push('MISSING_QUANTITY_OR_RATE');
     if (line.wt_unit === 'ea' && net !== null && net % SCALE !== 0n) issues.push('NON_INTEGER_COUNT');
     let payable = net, moneyDeduction = 0n;
@@ -122,8 +130,8 @@ function verifyTicket(extraction, { facility = null, now = Date.now() } = {}) {
     if (expected !== null) expected = expected >= moneyDeduction ? expected - moneyDeduction : null;
     if (!closeMoney(paid, expected)) issues.push('LINE_TOTAL_MISMATCH');
     if (paid === null) allTotals = false; else total += paid;
+    const resolved = resolveGrade(line.raw_label, facility);
     const label=scrubText(line.raw_label);
-    const resolved = resolveGrade(normalize(label)===normalize(line.raw_label)?label:null, facility);
     if (!resolved.grade) issues.push('GRADE_UNRESOLVED');
     const netLb = convert(net, line.wt_unit, 'lb');
     const normalizedUnit = netLb !== null ? 'lb' : line.wt_unit === 'ea' ? 'ea' : null;

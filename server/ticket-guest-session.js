@@ -31,12 +31,24 @@ function createSession(secret,now=Date.now()){
   const id=randomUUID(),value=id+'.'+(Math.floor(now/1000)+TTL);
   return {id,cookie:COOKIE+'='+value+'.'+sign(value,secret)+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+TTL};
 }
-function createGuestAccess({env=process.env,fetcher=globalThis.fetch,now=Date.now}={}){
+function ipKey(req,c,env,now){
+  // Trust only the platform-provided client address on Vercel.
+  const address=env.VERCEL==='1'?req.headers?.['x-vercel-forwarded-for']:req.socket?.remoteAddress;
+  const family=typeof address==='string'&&require('node:net').isIP(address);
+  if(!family)throw err(403,'ticket_guest_address','Unable to verify guest network.');
+  const ip=family===6?new URL('http://['+address+']/').hostname:address;
+  return sign('ip:'+new Date(now).toISOString().slice(0,10)+':'+ip,c.secret);
+}
+function clearGuest(res){
+  res.setHeader('Set-Cookie',COOKIE+'=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
+}
+function createGuestAccess({env=process.env,fetcher=globalThis.fetch,now=Date.now,rpc=require("./resident").serviceRpc}={}){
   return async function guestAccess(req,res,body){
     const c=config(env);
-    if(req.headers?.origin!==c.origin||req.headers?.authorization||!/^application\/json(?:;|$)/i.test(req.headers?.['content-type']||''))
+    if(req.headers?.origin!==c.origin||(req.headers?.authorization&&body.action!=='guest_claim')||!/^application\/json(?:;|$)/i.test(req.headers?.['content-type']||''))
       throw err(403,'ticket_guest_origin','Open the ticket scanner on the approved site.');
-    const owner=readSession(req.headers?.cookie,c.secret,now());
+    let owner=readSession(req.headers?.cookie,c.secret,now());
+    if(owner&&await rpc('ticket_guest_active',{p_owner:owner})!==true)owner=null;
     if(body.action==='guest_config')return {response:{sitekey:c.sitekey,session_active:!!owner}};
     if(body.action==='guest_start'){
       if(owner)return {response:{session_active:true}};
@@ -50,11 +62,14 @@ function createGuestAccess({env=process.env,fetcher=globalThis.fetch,now=Date.no
       }catch(_){throw err(503,'ticket_challenge_unavailable','Security check unavailable. Try again.');}
       if(proof.success!==true||proof.hostname!==new URL(c.origin).hostname||proof.action!=='ticket_guest')
         throw err(403,'ticket_challenge_failed','Security check failed. Please try again.');
-      const session=createSession(c.secret,now());res.setHeader('Set-Cookie',session.cookie);
+      const session=createSession(c.secret,now());
+      if(await rpc('ticket_start_guest',{p_owner:session.id,p_ip:ipKey(req,c,env,now())})!==true)
+        throw err(429,'ticket_guest_limit','Daily guest session limit reached.');
+      res.setHeader('Set-Cookie',session.cookie);
       return {response:{session_active:true}};
     }
     if(!owner)throw err(401,'ticket_guest_expired','Guest session expired. Complete the security check again; previously saved exports may be unavailable.');
-    return {owner};
+    return {owner,ip:body.action==='upload'?ipKey(req,c,env,now()):null};
   };
 }
-module.exports={createGuestAccess,readSession,createSession};
+module.exports={clearGuest,createGuestAccess,readSession,createSession};

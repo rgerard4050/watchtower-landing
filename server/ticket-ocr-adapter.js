@@ -49,8 +49,8 @@ function createTicketOcrAdapter({env=process.env,fetcher=globalThis.fetch,provid
     if(!validateSchema(extraction))throw error(422,'ticket_ocr_schema',RETAKE);
     if(extraction.document_kind==='not_ticket')throw error(422,'ticket_not_receipt','This is not a scale ticket. Photograph a settlement receipt with materials, weight and payout.');
     if(extraction.document_kind==='multiple_tickets')throw error(422,'ticket_multiple_documents','Upload each scale ticket as a separate image or PDF.');
-    if(extraction.document_kind!=='single_ticket'||extraction.ticket_meta.ocr_confidence<0.85||extraction.ticket_total===null
-      ||!extraction.line_items.length||extraction.line_items.some(l=>l.ocr_confidence<0.85||l.net_wt===null||l.unit_price===null||l.line_total===null))
+    if(extraction.document_kind!=='single_ticket'||!extraction.line_items.length||
+      (extraction.ticket_total===null&&!extraction.line_items.some(l=>l.net_wt!==null&&l.line_total!==null)))
       throw error(422,'ticket_unreadable',RETAKE);
     return {extraction,model:result.model};
   };

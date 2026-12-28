@@ -197,4 +197,109 @@ revoke all on function public.ticket_public_index(),public.ticket_operator_revie
 grant execute on function public.ticket_public_index(),public.ticket_operator_review_queue(uuid,integer),public.ticket_operator_review_facility(uuid,text,jsonb,text),public.ticket_operator_review_bounds(uuid,text,jsonb,text) to service_role;
 -- Configuration mutations must pass an authenticated operator review RPC.
 revoke insert,update on public.ticket_facility_links,public.ticket_material_price_bounds from service_role;
+-- Daily HMACs are produced by the server. No address or stable network identifier is stored.
+create table public.ticket_guest_daily (
+  usage_day date not null, ip_key text not null check(ip_key ~ '^[A-Za-z0-9_-]{43}$'),
+  sessions integer not null default 0 check(sessions between 0 and 3),
+  scans integer not null default 0 check(scans between 0 and 30),
+  primary key(usage_day,ip_key)
+);
+alter table public.ticket_guest_daily enable row level security;
+revoke all on public.ticket_guest_daily from public,anon,authenticated,service_role;
+
+create function public.ticket_guest_active(p_owner uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+  select auth.jwt()->>'role'='service_role' and exists(
+    select 1 from public.ticket_guest_sessions where owner_id=p_owner and expires_at>now())
+$$;
+
+-- Serialized with record_ingestion, so a claim cannot leave an in-flight OCR result behind.
+create function public.ticket_claim_guest(p_guest uuid,p_user uuid) returns integer
+language plpgsql security definer set search_path='' as $$
+declare moved integer;
+begin
+  if auth.jwt()->>'role' is distinct from 'service_role' then raise insufficient_privilege; end if;
+  perform pg_advisory_xact_lock(hashtext('watchtower_ticket_ingestion_v1'));
+  if p_user is null or p_guest=p_user or not public.ticket_guest_active(p_guest)
+    or exists(select 1 from public.ticket_guest_sessions where owner_id=p_user) then return -1; end if;
+  update public.ticket_ingestions set owner_id=p_user where owner_id=p_guest;
+  get diagnostics moved=row_count;
+  update public.ticket_review_acknowledgements set owner_id=p_user where owner_id=p_guest;
+  delete from public.ticket_guest_sessions where owner_id=p_guest;
+  return moved;
+exception when unique_violation then
+  -- Preserve both sets of bookkeeping on conflicts, without partial transfer.
+  return -1;
+end $$;
+
+-- Executed as the migration owner by pg_cron. No public RPC access.
+create function public.ticket_purge_guests() returns void
+language plpgsql security definer set search_path='' as $$
+declare expired uuid[]; ids uuid[]; original uuid; successor uuid;
+begin
+  perform pg_advisory_xact_lock(hashtext('watchtower_ticket_ingestion_v1'));
+  select array_agg(owner_id) into expired from public.ticket_guest_sessions where expires_at<=now();
+  select array_agg(id) into ids from public.ticket_ingestions where owner_id=any(expired);
+  delete from public.ticket_review_acknowledgements where ticket_id=any(ids);
+  delete from public.ticket_duplicate_overrides where ticket_id=any(ids);
+  delete from public.ticket_dry_run_reviews where ticket_id=any(ids);
+  delete from public.ticket_price_observations where ticket_id=any(ids);
+  delete from public.ticket_ingestions where id=any(ids) and private_copy_of is not null;
+  -- Preserve other owners' private copies without promoting them to evidence.
+  for original in select distinct private_copy_of from public.ticket_ingestions where private_copy_of=any(ids) loop
+    select id into successor from public.ticket_ingestions where private_copy_of=original order by created_at,id limit 1;
+    -- Release the unique primary hash before promoting an exact copy in this transaction.
+    delete from public.ticket_ingestions where id=original;
+    update public.ticket_ingestions set private_copy_of=null,composite_key=null,status='needs_review'
+      where id=successor;
+    update public.ticket_ingestions set private_copy_of=successor where private_copy_of=original;
+  end loop;
+  delete from public.ticket_ingestions where id=any(ids);
+  delete from public.ticket_guest_sessions where owner_id=any(expired);
+  delete from public.ticket_guest_daily where usage_day<(now() at time zone 'UTC')::date;
+  delete from public.ticket_upload_usage where guest and usage_day<(now() at time zone 'UTC')::date
+    and owner_id not in (select owner_id from public.ticket_guest_sessions);
+end $$;
+revoke all on function public.ticket_purge_guests() from public,anon,authenticated,service_role;
+
+create function public.ticket_start_guest(p_owner uuid,p_ip text) returns boolean
+language plpgsql security definer set search_path='' as $$
+begin
+  if auth.jwt()->>'role' is distinct from 'service_role' then raise insufficient_privilege; end if;
+  perform public.ticket_purge_guests();
+  insert into public.ticket_guest_daily as d(usage_day,ip_key,sessions)
+    values((now() at time zone 'UTC')::date,p_ip,1)
+    on conflict(usage_day,ip_key) do update set sessions=d.sessions+1 where d.sessions<3;
+  if not found then return false; end if;
+  insert into public.ticket_guest_sessions(owner_id) values(p_owner);
+  return true;
+end $$;
+
+create function public.ticket_guest_upload(p_owner uuid,p_count integer,p_ip text) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare today date:=(now() at time zone 'UTC')::date;
+begin
+  if auth.jwt()->>'role' is distinct from 'service_role' then raise insufficient_privilege; end if;
+  perform pg_advisory_xact_lock(hashtext('watchtower_ticket_guest_quota_v1'));
+  if not public.ticket_guest_active(p_owner) or p_count not between 1 and 30 then return false; end if;
+  insert into public.ticket_guest_daily(usage_day,ip_key) values(today,p_ip) on conflict do nothing;
+  if (select scans from public.ticket_guest_daily where usage_day=today and ip_key=p_ip)+p_count>30 then return false; end if;
+  if not public.ticket_reserve_upload(p_owner,p_count,true) then return false; end if;
+  update public.ticket_guest_daily set scans=scans+p_count where usage_day=today and ip_key=p_ip;
+  return true;
+end $$;
+
+revoke all on function public.ticket_guest_active(uuid),public.ticket_start_guest(uuid,text),
+  public.ticket_guest_upload(uuid,integer,text),public.ticket_claim_guest(uuid,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.ticket_guest_active(uuid),public.ticket_start_guest(uuid,text),
+  public.ticket_guest_upload(uuid,integer,text),public.ticket_claim_guest(uuid,uuid) to service_role;
+
+do $$
+begin
+  if exists(select 1 from pg_extension where extname='pg_cron') then
+    perform cron.schedule('ticket-guest-expiry','* * * * *','select public.ticket_purge_guests()');
+  elsif version() not like '%PGlite%' then
+    raise exception 'Staging guest retention requires pg_cron before installation.';
+  end if;
+end $$;
 commit;

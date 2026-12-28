@@ -148,7 +148,7 @@ test('operator valuation route requires staging enablement, authentication and m
   const handler=require('../api/marketplace');
   const env={SUPABASE_URL:'https://mxfpeayghriqoctjzqlz.supabase.co',SUPABASE_EXPECTED_PROJECT_REF:'mxfpeayghriqoctjzqlz',
     SUPABASE_ANON_KEY:'test-anon-key',SUPABASE_SERVICE_ROLE_KEY:'test-service-role-key',SUPABASE_SECRET_KEY:undefined,SUPABASE_PUBLISHABLE_KEY:undefined,
-    VERCEL:undefined,VERCEL_ENV:undefined,WATCHTOWER_COMMODITY_EVIDENCE_ENABLED:undefined,WATCHTOWER_SCALE_TICKETS_ENABLED:undefined};
+    VERCEL:undefined,VERCEL_ENV:undefined,WATCHTOWER_COMMODITY_EVIDENCE_ENABLED:undefined,WATCHTOWER_COMMODITY_REVIEW_ENABLED:undefined,WATCHTOWER_SCALE_TICKETS_ENABLED:undefined};
   const old=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]])), originalFetch=global.fetch;
   const apply=values=>Object.entries(values).forEach(([k,v])=>{if(v===undefined)delete process.env[k];else process.env[k]=v;});
   apply(env);t.after(()=>{apply(old);global.fetch=originalFetch;});
@@ -183,6 +183,10 @@ test('operator valuation route requires staging enablement, authentication and m
   const review={action:'ticket_clear_near_duplicate',ticket_id:'22222222-2222-4222-8222-222222222222',evidence_reference:'TEST ONLY evidence',independent_confirmation:true};
   assert.equal((await invoke(review)).statusCode,403);
   process.env.WATCHTOWER_SCALE_TICKETS_ENABLED='true';
+  for(const action of ['ticket_confirm_settlement','ticket_clear_near_duplicate'])
+    assert.equal((await invoke({...review,action})).statusCode,403);
+  assert.equal(ticketReviews,0);
+  process.env.WATCHTOWER_COMMODITY_REVIEW_ENABLED='true';
   assert.equal((await invoke({...review,independent_confirmation:false})).statusCode,422);
   operator=false;assert.equal((await invoke(review)).statusCode,403);operator=true;
   assert.equal((await invoke(review)).statusCode,200);

@@ -87,7 +87,7 @@ function compare(line, benchmark) {
     note: 'Historical same-grade regional comparison, not evidence of misconduct or a guaranteed offer.' };
 }
 
-async function ingestOne(doc, userId, publicationConsent, deps) {
+async function ingestOne(doc, userId, publicationConsent, deps, guest=false) {
   let bytes, fingerprint;
   try {
     bytes = evidenceBytes(doc.data, MAX_DOCUMENT_BYTES);
@@ -108,7 +108,7 @@ async function ingestOne(doc, userId, publicationConsent, deps) {
   const candidates = publicationConsent ? prepareTicketObservations(receipt,{bounds}) : [];
   // Original bytes and raw model output are not written to any store or log.
   const record = await deps.rpc('ticket_record_ingestion', {
-    p_owner: userId, p_fingerprint: fingerprint, p_receipt: receipt,
+    p_owner: userId, p_fingerprint: {...fingerprint,guest}, p_receipt: receipt,
     p_candidates: candidates, p_consent: publicationConsent, p_extraction_version: extractionVersion,
   });
   if (record?.status === 'duplicate') return { status: 'duplicate', reward_status: 'ineligible_duplicate' };
@@ -197,7 +197,7 @@ function validExport(body) {
 }
 
 function createTicketHandler(deps = {}) {
-  const services = { auth, rpc: serviceRpc, enabled, extract: input=>require('./ticket-ocr-adapter').extractTicket(input), guestAccess:require('./ticket-guest-session').createGuestAccess(), ...deps };
+  const services = { auth, rpc: serviceRpc, enabled, extract: input=>require('./ticket-ocr-adapter').extractTicket(input), guestAccess:require('./ticket-guest-session').createGuestAccess({rpc:deps.rpc||serviceRpc}), ...deps };
   return async function handleTickets(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     if (cors(req, res, 'POST,OPTIONS')) return;
@@ -207,17 +207,25 @@ function createTicketHandler(deps = {}) {
       const body = req.body;
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError(422, 'ticket_invalid_request', 'A JSON request is required.');
       const guest = body.guest === true;
-      let owner;
+      let owner,ip;
       if (guest) {
         const access = await services.guestAccess(req,res,body);
         if (access.response) return res.status(200).json(access.response);
-        owner=access.owner;
+        owner=access.owner;ip=access.ip;
       } else {
         const { user } = await services.auth(req);
         if (!user?.id || user.is_anonymous || !uuid.test(user.id)) return fail(res, 401, 'unauthorized', 'Resident sign-in is required.');
         owner=user.id;
       }
       if (!uuid.test(owner||'')) throw httpError(401,'unauthorized','Ticket session is unavailable.');
+      if(body.action==='guest_claim'){
+        if(guest||body.confirm!==true)throw httpError(422,'ticket_claim_invalid','Confirm transfer while signed in.');
+        const {owner:source}=await services.guestAccess(req,res,body);
+        const result=await services.rpc('ticket_claim_guest',{p_guest:source,p_user:owner});
+        if(!Number.isInteger(result)||result<0)throw httpError(409,'ticket_claim_failed','Guest session expired or already claimed.');
+        require('./ticket-guest-session').clearGuest(res);
+        return res.status(200).json({claimed:result});
+      }
       if (body.action === 'review') {
         if (!uuid.test(body.ticket_id||'') || body.acknowledge !== true) throw httpError(422,'ticket_review_invalid','Choose a ticket and acknowledge its review flag.');
         const result=await services.rpc('ticket_acknowledge_review',{p_owner:owner,p_ticket:body.ticket_id});
@@ -234,13 +242,14 @@ function createTicketHandler(deps = {}) {
       }
       if (body.action !== 'upload') throw httpError(422, 'ticket_invalid_action', 'Select upload or export.');
       validateUpload(body);
-      if (await services.rpc('ticket_reserve_upload',{p_owner:owner,p_count:body.documents.length,p_guest:guest})!==true) throw httpError(429,'ticket_upload_limit','Daily scan limit reached. Export your completed receipts and try again another day.');
+      if (await services.rpc(guest?'ticket_guest_upload':'ticket_reserve_upload',guest?
+        {p_owner:owner,p_count:body.documents.length,p_ip:ip}:{p_owner:owner,p_count:body.documents.length,p_guest:false})!==true) throw httpError(429,'ticket_upload_limit','Daily scan limit reached. Export your completed receipts and try again another day.');
       // A bounded batch can be split across requests without losing ownership or deduplication guarantees.
       const results = [];
       const started=Date.now();
       for (const [index, doc] of body.documents.entries()) {
         if(index>0&&Date.now()-started>20_000){results.push({index,status:'failed',code:'ticket_request_budget',message:'Request time budget reached. Upload this receipt separately.'});continue;}
-        try { results.push({ index, ...await ingestOne(doc, owner, body.publication_consent, services) }); }
+        try { results.push({ index, ...await ingestOne(doc, owner, body.publication_consent, services, guest) }); }
         catch (error) {
           const code=error.status && error.code ? error.code : 'ticket_ingestion_failed';
           const approvedMessages=new Set(['ticket_unreadable','ticket_not_receipt','ticket_multiple_documents','ticket_ocr_schema','ticket_invalid_document','ticket_provider_not_approved','ticket_provider_not_configured','ticket_ocr_unavailable']);

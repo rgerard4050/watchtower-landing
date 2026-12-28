@@ -55,6 +55,8 @@ function response() {
 }
 const rpcSpecs = {
   ticket_document_seen: ['uuid','text'],
+  ticket_guest_active:['uuid'], ticket_start_guest:['uuid','text'],
+  ticket_guest_upload:['uuid','integer','text'], ticket_claim_guest:['uuid','uuid'],
   ticket_reserve_upload: ['uuid','integer','boolean'],
   ticket_read_price_bounds: [],
   ticket_acknowledge_review: ['uuid','uuid'],
@@ -322,6 +324,8 @@ test('Sprint 4: authenticated review API, self-approval denial, independent over
   assert.equal((await invoke(queue,false)).statusCode,401);
   actor=other;assert.equal((await invoke(queue)).statusCode,403);actor=operator;
   delete process.env.WATCHTOWER_COMMODITY_REVIEW_ENABLED;assert.equal((await invoke(queue)).statusCode,403);
+  for(const action of ['ticket_confirm_settlement','ticket_clear_near_duplicate'])
+    assert.equal((await invoke({action})).statusCode,403);
   process.env.WATCHTOWER_COMMODITY_REVIEW_ENABLED='true';
 
   // Use the operator API and the canonical export loader, not direct SQL
@@ -396,4 +400,53 @@ test('Sprint 4: private range bookkeeping includes backfill, exact decimal total
   assert.equal((await s.invoke({action:'bookkeeping',...range},other)).body.printed_receipt_total,'3.00000000');
   assert.equal((await s.invoke({action:'bookkeeping',...range},null)).statusCode,401);
   const csv=await s.invoke({action:'export',...range});assert.match(csv.body,new RegExp(historical.ticket_meta.ticket_date));assert.doesNotMatch(csv.body,/3\.00/);
+});
+
+test('pHash checks only stored base hashes and requires supporting receipt evidence',async t=>{
+  const s=await setup(t);
+  const zero='0'.repeat(64),one='1'.repeat(64),stripe='10'.repeat(32);
+  async function record(key,base,variants,day,total){
+    const r=await s.rpc('ticket_record_ingestion',{
+      p_owner:owner,p_fingerprint:{document_hash:key.repeat(64),perceptual_hash:base,
+        perceptual_hash_variants:variants,fingerprint_method:'sha256+dct_phash64'},
+      p_receipt:{status:'needs_review',ticket_date:day,ticket_total:total},p_candidates:[],
+      p_consent:false,p_extraction_version:'ticket-extraction-v1'
+    });
+    return (await s.adminQuery('select near_duplicate from public.ticket_ingestions where id=$1',[r.ticket_id]))[0].near_duplicate;
+  }
+  assert.equal(await record('a',zero,[zero,one],'2025-01-01','10'),false);
+  assert.equal(await record('b',stripe,[stripe,one],'2025-01-01','11'),false);
+  assert.equal(await record('c',zero,[zero],'2025-01-02','12'),false);
+  assert.equal(await record('d',one,[one,zero],'2025-01-01','13'),true);
+  assert.equal(await record('e',zero,[zero],'2025-01-03','10.00'),true);
+});
+
+test('durable network limits, one-time guest transfer, expiry and private copy retention',async t=>{
+  const s=await setup(t),ip='A'.repeat(43);
+  const start=id=>s.rpc('ticket_start_guest',{p_owner:id,p_ip:ip});
+  const reserve=(id,n)=>s.rpc('ticket_guest_upload',{p_owner:id,p_count:n,p_ip:ip});
+  assert.equal(await start(owner),true);assert.equal(await start(other),true);
+  assert.equal(await start(third),true);assert.equal(await start(operator),false);
+  assert.equal(await reserve(owner,29),true);assert.equal(await reserve(other,2),false);
+  assert.equal(await reserve(other,1),true);
+  const input=extraction('GUEST',[line('steel','ferrous','10','1','10')],'10');
+  const [ticket]=await s.upload([pdf('guest-test')],[input],owner);
+  assert.ok(ticket.ticket_id);
+  const claim=()=>s.rpc('ticket_claim_guest',{p_guest:owner,p_user:operator});
+  assert.equal(await claim(),1);assert.equal(await claim(),-1);
+  assert.equal(await reserve(owner,1),false);
+  assert.equal((await s.adminQuery('select owner_id from public.ticket_ingestions where id=$1',[ticket.ticket_id]))[0].owner_id,operator);
+  const partial=extraction('PARTIAL',[line('steel','ferrous','10','1','10'),
+    {...line('steel','ferrous',null,'1',null),ocr_confidence:0.1}],'12');
+  const [held]=await s.upload([pdf('guest-expire')],[partial],other);
+  assert.equal(held.status,'needs_review');
+  const [copy]=await s.upload([pdf('guest-expire')],[partial],operator);
+  assert.equal(copy.status,'duplicate_private_copy');
+  await s.adminQuery('update public.ticket_guest_sessions set expires_at=now() where owner_id=$1',[other]);
+  assert.equal(await s.rpc('ticket_guest_active',{p_owner:other}),false);
+  await assert.rejects(s.db.query('select public.ticket_purge_guests()'),/permission denied/);
+  await s.adminQuery('select public.ticket_purge_guests()');
+  assert.equal((await s.adminQuery('select * from public.ticket_ingestions where owner_id=$1',[other])).length,0);
+  const kept=await s.adminQuery('select id,status from public.ticket_ingestions where owner_id=$1',[operator]);
+  assert.equal(kept.length,2);assert.equal(kept.find(r=>r.id===copy.ticket_id).status,'needs_review');
 });
