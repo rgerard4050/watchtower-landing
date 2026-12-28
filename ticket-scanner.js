@@ -19,7 +19,7 @@ function update(){
   $('queue').replaceChildren();
   queue.forEach((f,i)=>{const li=text('li','');li.append(text('span','Receipt '+(i+1)+' · '+Math.ceil(f.size/1024)+' KB'));const remove=text('button','Remove');remove.type='button';remove.disabled=busy;remove.addEventListener('click',()=>{queue.splice(i,1);update();});li.append(remove);$('queue').append(li);});
   $('scan').disabled=busy||!session||!queue.length||!$('process-consent').checked;
-  $('process-consent').disabled=busy;$('publish-consent').disabled=busy;
+  $('process-consent').disabled=busy;$('anonymous-consent').disabled=busy;
   $('camera-input').disabled=busy;$('file-input').disabled=busy;
   $('export').disabled=busy||!ids.size;
 }
@@ -107,18 +107,19 @@ function render(result,number){
 }
 $('scan').addEventListener('click',async()=>{
   if(busy||!session||!$('process-consent').checked||!queue.length)return;
-  busy=true;const files=queue.splice(0),share=$('publish-consent').checked;update();$('results-section').hidden=false;$('progress-region').hidden=false;
+  busy=true;const files=queue.splice(0),share=$('anonymous-consent').checked;update();$('results-section').hidden=false;$('progress-region').hidden=false;
   $('progress').max=files.length;$('progress').value=0;
   for(let i=0;i<files.length;i++){
     $('progress-label').textContent='Processing receipt '+(i+1)+' of '+files.length;
     let result;
-    try{const document=await fileData(files[i]);const data=await api({action:'upload',consent_to_process:true,publication_consent:share,documents:[document]});result=data.results?.[0]||{status:'failed',message:'No receipt response.'};}
+    try{const document=await fileData(files[i]);const data=await api({action:'upload',consent_to_process:true,publication_consent:false,anonymous_stats_consent:share,documents:[document]});result=data.results?.[0]||{status:'failed',message:'No receipt response.'};}
     catch(e){result={status:'failed',message:e.message};}
     results.push(result);if(result.ticket_id)ids.add(result.ticket_id);render(result,results.length);
     $('progress').value=i+1;$('progress-count').textContent=(i+1)+' / '+files.length;
   }
   $('progress-label').textContent='Batch complete';const pending=results.filter(r=>r.reward_status==='pending_corroboration').length;
   $('reward-summary').textContent='WTWR dry-run only · '+pending+' receipt'+(pending===1?'':'s')+' pending independent review · no credits issued';
+  $('anonymous-consent').checked=false;
   busy=false;update();
 });
 $('export').addEventListener('click',async()=>{

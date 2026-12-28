@@ -45,7 +45,7 @@
     <p class="small">Keep the whole receipt visible. Cover seller ID, address and any payment details before taking the photo. Photos are processed by an approved OCR service; Watchtower does not retain raw documents.</p>
     <ul id="queue" class="queue" aria-label="Selected receipts"></ul>
     <label class="consent"><input id="process-consent" type="checkbox"> <span>I consent to processing these receipts and storing redacted private bookkeeping for this guest session.</span></label>
-    <label class="consent"><input id="publish-consent" type="checkbox"> <span>Optional: contribute eligible, independently confirmed prices to the regional benchmark. Seller identity is not published.</span></label>
+    <label class="consent"><input id="anonymous-consent" autocomplete="off" type="checkbox"> <span>Allow Sentinel to keep stripped, anonymous commodity/weight/price/date stats for local Ocala market benchmarks (my raw ticket photo and personal details are still deleted after 24 hours if unclaimed).</span></label>
     <button id="scan" class="button primary" disabled>Scan receipts</button>
     <div id="progress-region" hidden><div class="section-head"><span id="progress-label" role="status" aria-live="polite"></span><span id="progress-count"></span></div><progress id="progress" max="1" value="0"></progress></div>
     <p class="small">Guest access expires after 24 hours. Unclaimed records are scheduled for deletion at expiry. Export before leaving.</p>

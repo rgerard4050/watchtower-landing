@@ -113,7 +113,7 @@ test('guest session is opt-in, signed, origin-bound and does not accept forged o
   let reserved=false,extracted=false;
   const handler=createTicketHandler({enabled:()=>true,guestAccess:access,auth:async()=>{throw Error('guest must not require login');},
     extract:async()=>{assert.equal(reserved,true);extracted=true;return {extraction:extraction()};},
-    rpc:async(name,args)=>{if(name==='ticket_guest_upload'){assert.match(ipHash,/^[\w-]{43}$/);assert.equal(args.p_ip,ipHash);assert.equal(args.p_owner,id);reserved=true;return true;}if(name==='ticket_document_seen'){assert.equal(args.p_owner,id);return false;}if(name==='ticket_resolve_facility')return facility;if(name==='ticket_read_price_bounds')return bounds;if(name==='ticket_record_ingestion'){assert.equal(args.p_owner,id);return {ticket_id:'11111111-1111-4111-8111-111111111111',status:'verified_math_and_yard',reward_status:'pending_corroboration'};}if(name==='ticket_region_benchmark')return {status:'building_baseline'};throw Error(name);}});
+    rpc:async(name,args)=>{if(name==='ticket_guest_upload'){assert.match(ipHash,/^[\w-]{43}$/);assert.equal(args.p_ip,ipHash);assert.equal(args.p_owner,id);reserved=true;return true;}if(name==='ticket_document_seen'){assert.equal(args.p_owner,id);return false;}if(name==='ticket_resolve_facility')return facility;if(name==='ticket_read_price_bounds')return bounds;if(name==='ticket_record_ingestion'){assert.equal(args.p_consent,false);assert.equal(args.p_fingerprint.anonymous_stats_consent,false);assert.equal(args.p_owner,id);return {ticket_id:'11111111-1111-4111-8111-111111111111',status:'verified_math_and_yard',reward_status:'pending_corroboration'};}if(name==='ticket_region_benchmark')return {status:'building_baseline'};throw Error(name);}});
   const response={setHeader(){},status(code){this.statusCode=code;return this;},json(body){this.body=body;return this;}};
   await handler({method:'POST',headers:{...headers,cookie},body:{guest:true,action:'upload',consent_to_process:true,publication_consent:true,documents:[{mime_type:'application/pdf',data:pdf.toString('base64')}]}},response);
   assert.equal(response.statusCode,200);assert.equal(extracted,true);assert.equal(response.body.results[0].status,'verified_math_and_yard');
@@ -126,7 +126,12 @@ test('mobile page declares native photo capture, batch selection, consent, progr
   assert.match($('meta[name=viewport]').attr('content'),/width=device-width/);
   assert.equal($('#camera-input').attr('capture'),'environment');
   assert.notEqual($('#file-input').attr('multiple'),undefined);
-  assert.equal($('#publish-consent').attr('checked'),undefined);
+  for(const file of ['ticket-scanner.html','commodity-index.html']){
+    const page=require('cheerio').load(fs.readFileSync(path.join(__dirname,'..',file),'utf8'));
+    const opt=page('#anonymous-consent[type="checkbox"]');
+    assert.equal(opt.length,1);assert.equal(opt.is(':checked'),false);
+    assert.equal(opt.parent().text().trim(),'Allow Sentinel to keep stripped, anonymous commodity/weight/price/date stats for local Ocala market benchmarks (my raw ticket photo and personal details are still deleted after 24 hours if unclaimed).');
+  }
   assert.equal($('#process-consent').attr('checked'),undefined);
   assert.notEqual($('#scan').attr('disabled'),undefined);
   assert.notEqual($('#export').attr('disabled'),undefined);

@@ -38,9 +38,13 @@ test('mobile browser: 2-file shoebox, camera input, progress, mismatch acknowled
   assert.equal(await page.locator('#camera-input').getAttribute('capture'),'environment');
   assert.equal(await page.locator('#scan').isDisabled(),true);
   await page.locator('#file-input').setInputFiles([{name:'test-1.pdf',mimeType:'application/pdf',buffer:pdf},{name:'test-2.pdf',mimeType:'application/pdf',buffer:pdf}]);
-  await page.locator('#process-consent').check();await page.locator('#publish-consent').check();
+  const optIn=page.locator('#anonymous-consent');
+  assert.equal(await optIn.isChecked(),false);
+  await page.locator('#process-consent').check();await optIn.check();
   await page.locator('#scan').click();
   await page.getByText('Batch complete').waitFor();assert.equal(uploads.length,2);
+  assert(uploads.every(u=>u.anonymous_stats_consent===true&&u.publication_consent===false));
+  assert.equal(await optIn.isChecked(),false);
   assert.equal(await page.locator('.receipt').count(),2);assert.equal(await page.locator('#progress').getAttribute('value'),'2');
   await page.getByRole('button',{name:'Acknowledge flagged arithmetic / review'}).click();
   await page.getByText('Acknowledged — still held for review').waitFor();assert.deepEqual(reviews,[sid2]);

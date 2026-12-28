@@ -24,6 +24,8 @@ function validateUpload(body) {
   if (body?.consent_to_process !== true || typeof body.publication_consent !== 'boolean') {
     throw httpError(422, 'ticket_consent_required', 'Document processing consent and a separate publication choice are required.');
   }
+  if (body.anonymous_stats_consent!==undefined && (typeof body.anonymous_stats_consent!=='boolean'||body.guest!==true))
+    throw httpError(422,'ticket_consent_invalid','Anonymous statistics require a guest checkbox choice.');
   if (!Array.isArray(body.documents) || body.documents.length < 1 || body.documents.length > MAX_BATCH) {
     throw httpError(422, 'ticket_batch_size', 'Upload 1 to 3 documents per request; use the scanner for batches of up to 30.');
   }
@@ -87,7 +89,7 @@ function compare(line, benchmark) {
     note: 'Historical same-grade regional comparison, not evidence of misconduct or a guaranteed offer.' };
 }
 
-async function ingestOne(doc, userId, publicationConsent, deps, guest=false) {
+async function ingestOne(doc, userId, publicationConsent, deps, guest=false, anonymous=false) {
   let bytes, fingerprint;
   try {
     bytes = evidenceBytes(doc.data, MAX_DOCUMENT_BYTES);
@@ -104,11 +106,11 @@ async function ingestOne(doc, userId, publicationConsent, deps, guest=false) {
   const { facility } = await resolveFacility({ name:meta.yard_name_raw, city:meta.yard_city, state:meta.yard_state, zip:meta.yard_zip }, deps.rpc);
   const receipt = verifyTicket(extracted.extraction, { facility });
   let bounds=[];
-  if(publicationConsent&&receipt.status==='verified_math_and_yard'){try{bounds=await deps.rpc('ticket_read_price_bounds',{});}catch(_){bounds=[];}}
-  const candidates = publicationConsent ? prepareTicketObservations(receipt,{bounds}) : [];
+  if((publicationConsent||anonymous)&&receipt.status==='verified_math_and_yard'){try{bounds=await deps.rpc('ticket_read_price_bounds',{});}catch(_){bounds=[];}}
+  const candidates = publicationConsent||anonymous ? prepareTicketObservations(receipt,{bounds}) : [];
   // Original bytes and raw model output are not written to any store or log.
   const record = await deps.rpc('ticket_record_ingestion', {
-    p_owner: userId, p_fingerprint: {...fingerprint,guest}, p_receipt: receipt,
+    p_owner: userId, p_fingerprint: {...fingerprint,guest,anonymous_stats_consent:anonymous}, p_receipt: receipt,
     p_candidates: candidates, p_consent: publicationConsent, p_extraction_version: extractionVersion,
   });
   if (record?.status === 'duplicate') return { status: 'duplicate', reward_status: 'ineligible_duplicate' };
@@ -249,7 +251,7 @@ function createTicketHandler(deps = {}) {
       const started=Date.now();
       for (const [index, doc] of body.documents.entries()) {
         if(index>0&&Date.now()-started>20_000){results.push({index,status:'failed',code:'ticket_request_budget',message:'Request time budget reached. Upload this receipt separately.'});continue;}
-        try { results.push({ index, ...await ingestOne(doc, owner, body.publication_consent, services, guest) }); }
+        try { results.push({ index, ...await ingestOne(doc, owner, guest?false:body.publication_consent, services, guest, guest&&body.anonymous_stats_consent===true) }); }
         catch (error) {
           const code=error.status && error.code ? error.code : 'ticket_ingestion_failed';
           const approvedMessages=new Set(['ticket_unreadable','ticket_not_receipt','ticket_multiple_documents','ticket_ocr_schema','ticket_invalid_document','ticket_provider_not_approved','ticket_provider_not_configured','ticket_ocr_unavailable']);

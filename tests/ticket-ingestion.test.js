@@ -450,3 +450,45 @@ test('durable network limits, one-time guest transfer, expiry and private copy r
   const kept=await s.adminQuery('select id,status from public.ticket_ingestions where owner_id=$1',[operator]);
   assert.equal(kept.length,2);assert.equal(kept.find(r=>r.id===copy.ticket_id).status,'needs_review');
 });
+
+test('guest expiry retains only opted-in, checked anonymous weight lines and no identifiers',async t=>{
+  const s=await setup(t),ip='B'.repeat(43);
+  for(const id of [owner,other,third])assert.equal(await s.rpc('ticket_start_guest',{p_owner:id,p_ip:ip}),true);
+  const stats=()=>s.adminQuery('select * from public.ticket_anonymous_market_stats');
+  const purge=()=>s.adminQuery('select public.ticket_purge_guests()');
+  async function scan(actor,name,weight,choice,price='2',total=String(Number(weight)*Number(price))){
+    const input=extraction(name,[line('steel','ferrous',weight,price,total)],total);
+    const handler=createTicketHandler({enabled:()=>true,rpc:s.rpc,guestAccess:async()=>({owner:actor,ip}),
+      extract:async()=>({extraction:input})});
+    const res=response();
+    await handler({method:'POST',headers:{},body:{guest:true,action:'upload',consent_to_process:true,
+      publication_consent:true,anonymous_stats_consent:choice,documents:[pdf(name)]}},res);
+    if(typeof choice==='string'){assert.equal(res.statusCode,422);return;}
+    assert.equal(res.statusCode,200);return res.body.results[0].status;
+  }
+  await scan(owner,'forged','9','true');
+  assert.equal(await scan(owner,'PRIVATE-TICKET-5551234','10',true),'verified_math_and_yard');
+  assert.equal(await scan(other,'PRIVATE-TICKET-5551234','10',true),'duplicate_private_copy');
+  assert.equal(await scan(owner,'declined','11',false),'verified_math_and_yard');
+  assert.equal(await scan(owner,'legacy','12',undefined),'verified_math_and_yard');
+  assert.equal(await scan(owner,'math','13',true,'2','99'),'needs_review');
+  assert.equal(await scan(owner,'same-sale','10',true),'needs_review');
+  assert.equal(await scan(owner,'outside-bounds','14',true,'200'),'verified_math_and_yard');
+  assert.equal(await scan(third,'claimed','15',true),'verified_math_and_yard');
+  assert.equal(await s.rpc('ticket_claim_guest',{p_guest:third,p_user:operator}),1);
+  assert.deepEqual(await s.adminQuery('select * from public.ticket_price_observations'),[]);
+  await purge();assert.deepEqual(await stats(),[]);
+  await s.adminQuery('update public.ticket_guest_sessions set expires_at=now()');
+  await purge();await purge();
+  const rows=await stats();
+  assert.equal(rows.length,1);
+  assert.deepEqual(Object.keys(rows[0]).sort(),['commodity_category','normalized_weight_lb','region_county','source_kind','ticket_date','total_payout_usd','unit_price_usd_lb']);
+  const row=rows[0];
+  assert.equal(row.source_kind,'guest_opt_in_anonymous');assert.equal(row.commodity_category,'ferrous_steel');
+  assert.equal(row.region_county,'Marion, FL');assert.equal(new Date(row.ticket_date).toISOString().slice(0,10),date);
+  assert.deepEqual([row.normalized_weight_lb,row.unit_price_usd_lb,row.total_payout_usd].map(Number),[10,2,20]);
+  assert.deepEqual(await s.adminQuery('select owner_id,guest_stats_eligible from public.ticket_ingestions'),[{owner_id:operator,guest_stats_eligible:false}]);
+  await assert.rejects(s.db.query('select * from public.ticket_anonymous_market_stats'),/permission denied/);
+  await s.db.exec('set role anon');
+  await assert.rejects(s.db.query('select * from public.ticket_anonymous_market_stats'),/permission denied/);
+});

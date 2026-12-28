@@ -197,6 +197,20 @@ revoke all on function public.ticket_public_index(),public.ticket_operator_revie
 grant execute on function public.ticket_public_index(),public.ticket_operator_review_queue(uuid,integer),public.ticket_operator_review_facility(uuid,text,jsonb,text),public.ticket_operator_review_bounds(uuid,text,jsonb,text) to service_role;
 -- Configuration mutations must pass an authenticated operator review RPC.
 revoke insert,update on public.ticket_facility_links,public.ticket_material_price_bounds from service_role;
+-- Only the purge owner can write/read this separate source. No join keys, free
+-- text, exact ingestion timestamps, guest IDs, fingerprints or document pointers.
+create table public.ticket_anonymous_market_stats (
+  source_kind text not null default 'guest_opt_in_anonymous' check(source_kind='guest_opt_in_anonymous'),
+  commodity_category text not null check(commodity_category ~ '^[a-z][a-z0-9_]{0,99}$'),
+  normalized_weight_lb numeric(24,8) not null check(normalized_weight_lb>0),
+  unit_price_usd_lb numeric(24,8) not null check(unit_price_usd_lb>0),
+  total_payout_usd numeric(24,8) not null check(total_payout_usd>0),
+  region_county text not null check(region_county in ('Marion, FL','Lake, FL','Sumter, FL','Citrus, FL','Alachua, FL')),
+  ticket_date date not null
+);
+alter table public.ticket_anonymous_market_stats enable row level security;
+revoke all on public.ticket_anonymous_market_stats from public,anon,authenticated,service_role;
+
 -- Daily HMACs are produced by the server. No address or stable network identifier is stored.
 create table public.ticket_guest_daily (
   usage_day date not null, ip_key text not null check(ip_key ~ '^[A-Za-z0-9_-]{43}$'),
@@ -222,7 +236,7 @@ begin
   perform pg_advisory_xact_lock(hashtext('watchtower_ticket_ingestion_v1'));
   if p_user is null or p_guest=p_user or not public.ticket_guest_active(p_guest)
     or exists(select 1 from public.ticket_guest_sessions where owner_id=p_user) then return -1; end if;
-  update public.ticket_ingestions set owner_id=p_user where owner_id=p_guest;
+  update public.ticket_ingestions set owner_id=p_user,guest_stats_eligible=false where owner_id=p_guest;
   get diagnostics moved=row_count;
   update public.ticket_review_acknowledgements set owner_id=p_user where owner_id=p_guest;
   delete from public.ticket_guest_sessions where owner_id=p_guest;
@@ -240,6 +254,23 @@ begin
   perform pg_advisory_xact_lock(hashtext('watchtower_ticket_ingestion_v1'));
   select array_agg(owner_id) into expired from public.ticket_guest_sessions where expires_at<=now();
   select array_agg(id) into ids from public.ticket_ingestions where owner_id=any(expired);
+  -- One row per eligible weight line. Use the line payout so mixed receipts
+  -- never multiply the ticket total. The same lock serializes claims and expiry.
+  insert into public.ticket_anonymous_market_stats
+    (commodity_category,normalized_weight_lb,unit_price_usd_lb,total_payout_usd,region_county,ticket_date)
+  select b.material_id,(l->>'normalized_quantity')::numeric,(l->>'realized_unit_price')::numeric,
+    (l->>'line_total')::numeric,f.region_county,t.ticket_date
+  from public.ticket_ingestions t
+  join public.ticket_facility_links f on f.yard_id=t.yard_id and f.active
+    and f.region_county=t.receipt->>'region_county'
+  cross join lateral jsonb_array_elements(t.receipt->'lines') l
+  join public.ticket_material_price_bounds b on b.active and b.unit='lb'
+    and b.material_id=l->>'material_id' and (l->>'realized_unit_price')::numeric between b.min_price and b.max_price
+  where t.id=any(ids) and t.guest_stats_eligible and not t.publication_consent
+    and t.status='verified_math_and_yard' and t.private_copy_of is null and not t.near_duplicate
+    and l->>'normalized_unit'='lb' and l->'issues'='[]'::jsonb
+    and b.material_id ~ '^[a-z][a-z0-9_]{0,99}$'
+    and (l->>'normalized_quantity')::numeric>0 and (l->>'line_total')::numeric>0;
   delete from public.ticket_review_acknowledgements where ticket_id=any(ids);
   delete from public.ticket_duplicate_overrides where ticket_id=any(ids);
   delete from public.ticket_dry_run_reviews where ticket_id=any(ids);

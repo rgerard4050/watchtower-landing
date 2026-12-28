@@ -37,6 +37,7 @@ create table public.ticket_ingestions (
   receipt jsonb not null check (jsonb_typeof(receipt)='object'),
   status text not null check (status in ('verified_math_and_yard','needs_review','unverified_facility','duplicate_private_copy')),
   publication_consent boolean not null,
+  guest_stats_eligible boolean not null default false,
   extraction_version text not null,
   near_duplicate boolean not null default false,
   created_at timestamptz not null default now(),
@@ -151,6 +152,9 @@ declare
   facility public.ticket_facility_links%rowtype;
   candidate jsonb;
   reward text;
+  guest_upload boolean:=p_fingerprint->'guest'='true'::jsonb;
+  anonymous_opt_in boolean:=guest_upload and p_fingerprint->'anonymous_stats_consent'='true'::jsonb;
+  eligible_lines integer:=0;
 begin
   if auth.jwt()->>'role' is distinct from 'service_role' then raise exception using errcode='42501',message='Server authorization required.'; end if;
   if p_owner is null or p_consent is null or coalesce(hash_value,'') !~ '^[a-f0-9]{64}$'
@@ -170,7 +174,9 @@ begin
     raise exception using errcode='22023',message='Fingerprint variants do not match.';end if;
   -- Exact/composite duplicate copies are owner-private, never benchmark evidence.
   perform pg_advisory_xact_lock(hashtext('watchtower_ticket_ingestion_v1'));
-  if (p_fingerprint->>'guest')::boolean and not exists(select 1 from public.ticket_guest_sessions where owner_id=p_owner and expires_at>clock_timestamp()) then
+  -- Legacy guest publication consent never implies anonymous retention.
+  if guest_upload then p_consent:=false; end if;
+  if guest_upload and not exists(select 1 from public.ticket_guest_sessions where owner_id=p_owner and expires_at>clock_timestamp()) then
     raise exception 'Guest session expired.';
   end if;
   if exists(select 1 from public.ticket_ingestions t where t.owner_id=p_owner and t.document_hash=hash_value) then
@@ -204,7 +210,7 @@ begin
   insert into public.ticket_ingestions(owner_id,document_hash,perceptual_hash,perceptual_hash_variants,fingerprint_method,composite_key,same_sale_key,yard_id,ticket_date,receipt,status,publication_consent,extraction_version,near_duplicate)
   values(p_owner,hash_value,phash_value::bit(64),variants,p_fingerprint->>'fingerprint_method',composite,same_sale,facility.yard_id,(p_receipt->>'ticket_date')::date,p_receipt,result_status,p_consent,p_extraction_version,found_near)
   returning id into result_id;
-  if result_status='verified_math_and_yard' and p_consent and (p_receipt->>'ticket_date')::date between current_date-90 and current_date then
+  if result_status='verified_math_and_yard' and (p_consent or anonymous_opt_in) and (p_receipt->>'ticket_date')::date between current_date-90 and current_date then
     for candidate in select value from jsonb_array_elements(p_candidates) loop
       if candidate->>'source_type' is distinct from 'user_scale_ticket'
         or candidate->>'verification_tier' is distinct from 'verified_math_and_yard'
@@ -220,9 +226,17 @@ begin
       -- Bounds are reviewed per material/unit; a missing/outside bound never
       -- blocks private bookkeeping, but cannot seed a price observation.
       if not exists(select 1 from public.ticket_material_price_bounds b where b.active and b.material_id=candidate->>'material_id' and b.unit=candidate->>'unit' and (candidate->>'realized_unit_price')::numeric between b.min_price and b.max_price) then continue;end if;
+      if anonymous_opt_in then
+        if candidate->>'unit'='lb' then eligible_lines:=eligible_lines+1; end if;
+        continue;
+      end if;
       insert into public.ticket_price_observations(ticket_id,line_index,material_id,grade_id,yard_id,source_group,region_county,ticket_date,quantity,unit,realized_unit_price)
       values(result_id,(candidate->>'line_index')::int,candidate->>'material_id',candidate->>'grade_id',facility.yard_id,facility.source_group,facility.region_county,(p_receipt->>'ticket_date')::date,(candidate->>'quantity')::numeric,candidate->>'unit',(candidate->>'realized_unit_price')::numeric);
     end loop;
+    if anonymous_opt_in and eligible_lines>0 and eligible_lines=jsonb_array_length(p_receipt->'lines')
+      and eligible_lines=(select count(distinct c->>'line_index') from jsonb_array_elements(p_candidates) c) then
+      update public.ticket_ingestions set guest_stats_eligible=true where id=result_id;
+    end if;
   end if;
   reward:=case when (p_receipt->>'ticket_date')::date<current_date-90 then 'backfill_bookkeeping_only' when result_status='verified_math_and_yard' and p_consent and exists(select 1 from public.ticket_price_observations where ticket_id=result_id) then 'pending_corroboration' else 'ineligible_review' end;
   return jsonb_build_object('ticket_id',result_id,'status',result_status,'near_duplicate',found_near,'reward_status',reward,'publication_consent',p_consent);
