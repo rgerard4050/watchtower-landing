@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#DFBE6F"/>
+      <stop offset="1" stop-color="#C9A14A"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="496" height="496" rx="104" fill="#1F4D3A"/>
+  <rect x="22" y="22" width="468" height="468" rx="92" fill="none" stroke="#143528" stroke-width="14"/>
+  <g transform="translate(256 256) scale(1) translate(-256 -256)">
+    <path d="M256 34 L448 96 V242 C448 352 370 438 256 484 C142 438 64 352 64 242 V96 Z" fill="#143528"/>
+    <path d="M256 62 L418 114 V240 C418 336 352 412 256 454 C160 412 94 336 94 240 V114 Z" fill="none" stroke="#C9A14A" stroke-width="34" stroke-linejoin="miter"/>
+    <path d="M256 118
+      C200 118 166 158 162 214
+      L144 238
+      L164 262
+      L168 312
+      L206 342
+      L256 396
+      L306 342
+      L344 312
+      L348 262
+      L368 238
+      L350 214
+      C346 158 312 118 256 118 Z" fill="url(#brass)"/>
+    <path d="M180 220 L256 264 L332 220 L332 250 L256 296 L180 250 Z" fill="#143528"/>
+</g>
+</svg>
