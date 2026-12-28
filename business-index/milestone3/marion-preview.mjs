@@ -36,7 +36,7 @@ assert.equal(rows.length,RELEASE_COUNT);
 assert.equal(releaseIds.size,rows.length);
 import {presentation} from '../ingestion/intelligence/presentation.mjs';
 import {equineListings,equineSections,correctCategories,correctProfileCategory} from './equine-directory.mjs';
-import {RELEASE_COUNT,removedIds,applyHygiene,dbprStamps,stampProfile,listBadge,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter} from './marion-hygiene.mjs';
+import {RELEASE_COUNT,removedIds,applyHygiene,dbprStamps,stampProfile,listBadge,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter,addSunbizListings,sunbizProfile,stampSunbizProfile,sunbizListBadge} from './marion-hygiene.mjs';
 import {categoryGuides,categoryGuide,categoryGuideCss} from './marion-category-guides.mjs';
 const enhance=presentation(rows,put,process.argv[4]);
 // Correct clearly miscategorized equine records before cities, industries and profiles are generated.
@@ -44,6 +44,8 @@ const categoryFixes=correctCategories(rows);
 // Audited Dec 28, 2026 hygiene: remove the 26 exact duplicate copies, then apply the audited category fixes.
 for(const [id,fix] of applyHygiene(rows))categoryFixes.set(id,fix);
 const dbpr=dbprStamps(rows);
+// Sunbiz-verified service-area listings added after the release (Marion Fence LLC, Peter Built Fence, LLC).
+const sunbiz=addSunbizListings(rows);
 const carriedContacts=[];
 const ids=new Set(rows.map(r=>r[1]));
 const county='locations/fl/12083';
@@ -124,7 +126,7 @@ for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...i
   const route=i=>g.path+(i?'/page/'+(i+1):'');
   for(let i=0;i<pages;i++){
     const list=g.members.slice(i*size,(i+1)*size).map(([name,id,city,,industry])=>
-      '<li>'+link('profiles/'+id,escape(name)+(dbpr.has(id)?listBadge(dbpr.get(id)):'')+'<span>'+escape(city+' · '+industry)+'</span>')+'</li>').join('\n');
+      '<li>'+link('profiles/'+id,escape(name)+(dbpr.has(id)?listBadge(dbpr.get(id)):'')+(sunbiz.has(id)?sunbizListBadge(sunbiz.get(id)):'')+'<span>'+escape(city+' · '+industry)+'</span>')+'</li>').join('\n');
     const pager=pages===1?'':'<nav aria-label="Pages">'+(i?link(route(i-1),'Previous'):'')+
       ' Page '+(i+1)+' of '+pages+' '+(i+1<pages?link(route(i+1),'Next'):'')+'</nav>';
     browse(route(i),g.name+(i?' · Page '+(i+1):''),g.members.length,
@@ -208,7 +210,7 @@ function profileDetails(html,name,city,path){
 for(const [name,id,city,,industry] of rows){
   assert(/^place-[a-f0-9-]+$/.test(id));
   const path='profiles/'+id;
-  const html=enhance(id,branded(read(path+'.html'))).replace(/href="\/business-index\/industries\/[^"]+"/g,
+  const html=sunbiz.has(id)?sunbizProfile(sunbiz.get(id)):enhance(id,branded(read(path+'.html'))).replace(/href="\/business-index\/industries\/[^"]+"/g,
     'href="'+base+'/industries/'+slug(industry)+'"');
   assert(html.includes('Marion County')&&html.includes('marion-actions.js'),id);
   if(coords[id]){
@@ -228,7 +230,7 @@ for(const [name,id,city,,industry] of rows){
     merged=result.html;
     if(result.carried.length)carriedContacts.push({id,name,carried:result.carried});
   }
-  const stamped=dbpr.has(id)?stampProfile(merged,dbpr.get(id)):merged;
+  const stamped=dbpr.has(id)?stampProfile(merged,dbpr.get(id)):sunbiz.has(id)?stampSunbizProfile(merged,sunbiz.get(id)):merged;
   profiles.push({id,path,html:profileDetails(stamped,name,city,path)});
 }
 // Profiles that share an identical <title> (chain kiosks, branches) get the street address added,
@@ -307,5 +309,5 @@ const xml='<?xml version="1.0" encoding="UTF-8"?>\n';
 const ns=' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
 put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(paths,p=>'<url><loc>'+origin+base+(p?'/'+p:'/')+'</loc></url>').join('\n')+'</urlset>');
 put('sitemap.xml',xml+'<sitemapindex'+ns+'><sitemap><loc>'+origin+base+'/sitemaps/marion.xml</loc></sitemap></sitemapindex>');
-console.log({profiles:ids.size,removedDuplicates:removedIds.size,cities:cities.length,industries:industries.length,pages:paths.size,equine:equineListings.filter(([id])=>!removedIds.has(id)).length,categoryFixes:categoryFixes.size,dbprStamps:dbpr.size,carriedContacts});
+console.log({profiles:ids.size,removedDuplicates:removedIds.size,sunbizAdditions:sunbiz.size,cities:cities.length,industries:industries.length,pages:paths.size,equine:equineListings.filter(([id])=>!removedIds.has(id)).length,categoryFixes:categoryFixes.size,dbprStamps:dbpr.size,carriedContacts});
 

@@ -1196,6 +1196,12 @@
           "license_type": "CMC",
           "license_type_label": "Certified Mechanical Contractor",
           "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CMC056944",
+          "license_type": "CMC",
+          "license_type_label": "Certified Mechanical Contractor",
+          "expiration_date": "08/31/2028"
         }
       ],
       "status": "Current/Active",
@@ -2424,6 +2430,117 @@
       ],
       "status": "Current/Active",
       "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-87046dfa-d19e-4d62-baa1-2713465366d8",
+      "name": "Bradford Homes",
+      "license_number": "CBC1251286",
+      "licenses": [
+        {
+          "license_number": "CBC1251286",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-29a1f640-bc1f-4096-8f75-60c24cc237f5",
+      "name": "Central Florida Swimming Pools",
+      "license_number": "CPC029635",
+      "licenses": [
+        {
+          "license_number": "CPC029635",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        },
+        {
+          "license_number": "CPC050529",
+          "license_type": "CPC",
+          "license_type_label": "Certified Pool/Spa Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-58ae4708-8889-4e85-9c6c-2ab0c39141fe",
+      "name": "Bill Duncan's Air Conditioning & Heating",
+      "license_number": "CAC1813275",
+      "licenses": [
+        {
+          "license_number": "CAC1813275",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-4050200b-cc69-4c1e-be22-b635e101fa29",
+      "name": "Hughes Heating & Air, LLC.",
+      "license_number": "CAC1820427",
+      "licenses": [
+        {
+          "license_number": "CAC1820427",
+          "license_type": "CAC",
+          "license_type_label": "Certified Air Conditioning Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-5d48a1d1-b989-4919-8d83-88c9428365ea",
+      "name": "Loyde Sadlowski Inc",
+      "license_number": "CGC002522",
+      "licenses": [
+        {
+          "license_number": "CGC002522",
+          "license_type": "CGC",
+          "license_type_label": "Certified General Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-79092eeb-012d-4472-9b25-f010f503243f",
+      "name": "Mega Construction",
+      "license_number": "CBC1252469",
+      "licenses": [
+        {
+          "license_number": "CBC1252469",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
+    },
+    {
+      "id": "place-1eb66db6-910a-48a8-b134-76a96ac4f993",
+      "name": "Ray's Construction",
+      "license_number": "CBC058061",
+      "licenses": [
+        {
+          "license_number": "CBC058061",
+          "license_type": "CBC",
+          "license_type_label": "Certified Building Contractor",
+          "expiration_date": "08/31/2028"
+        }
+      ],
+      "status": "Current/Active",
+      "verified_date": "2026-12-28"
     }
   ],
   "categoryFixes": [
@@ -2517,15 +2634,23 @@
       "from": "Home Service",
       "to": "Plumbing",
       "reason": "Plumbing company filed as Home Service"
-    }
-  ],
-  "categoryFixesSkipped": [
+    },
     {
       "id": "place-52881b5b-54ed-4140-ae8e-8a1c649aca19",
       "name": "3MG Roofing & Solar",
-      "category": "Building Supply Store",
-      "suggestedCategory": "Roofing"
+      "from": "Building Supply Store",
+      "to": "Roofing",
+      "reason": "Safe fix from the Dec 28, 2026 review: roofing and solar contractor filed as a building supply store"
     },
+    {
+      "id": "place-6a4c2b9f-1ecf-4ae8-b6b7-370596047134",
+      "name": "Central Florida Electric Of Ocala, Inc.",
+      "from": "Contractor",
+      "to": "Electrician",
+      "reason": "Safe fix from the Dec 28, 2026 review: electrical contractor filed as a general contractor"
+    }
+  ],
+  "categoryFixesSkipped": [
     {
       "id": "place-52e9ba19-d973-4928-b116-6843f81022c4",
       "name": "Advanced Electric & Air Llc",
@@ -2549,12 +2674,6 @@
       "name": "Cemex Ocala Concrete Plant",
       "category": "Cement Supplier",
       "suggestedCategory": "Masonry Concrete"
-    },
-    {
-      "id": "place-6a4c2b9f-1ecf-4ae8-b6b7-370596047134",
-      "name": "Central Florida Electric Of Ocala, Inc.",
-      "category": "Contractor",
-      "suggestedCategory": "Electrician"
     },
     {
       "id": "place-5bc7a325-7db3-4318-b485-b9123fa9060e",
@@ -3357,6 +3476,32 @@
         "place-3640699b-e749-4007-a35f-0450a085a942",
         "place-d66a027c-f679-4a13-af4c-9b78416dcc3c"
       ]
+    }
+  ],
+  "sunbizAdditions": [
+    {
+      "id": "place-5e170001-3385-4a01-8f00-000000000001",
+      "name": "Marion Fence LLC",
+      "city": "Ocala",
+      "industry": "Fence And Gate Sales Service",
+      "serviceArea": "Ocala / Marion County, FL",
+      "documentNumber": "L17000133858",
+      "status": "ACTIVE",
+      "reinstated": "03/30/2026",
+      "foundingMember": "001",
+      "stamp": "Founding Member #001 · FL Sunbiz Active (L17000133858)",
+      "source": "https://search.sunbiz.org/Inquiry/CorporationSearch/SearchResultDetail?aggregateId=flal-l17000133858-6b5eee07-2f2f-4f93-a372-48617d660ec2"
+    },
+    {
+      "id": "place-5e150000-7919-4a01-8f00-000000000002",
+      "name": "Peter Built Fence, LLC",
+      "city": "Summerfield",
+      "industry": "Fence And Gate Sales Service",
+      "serviceArea": "Summerfield / Marion County, FL",
+      "documentNumber": "L15000079191",
+      "status": "ACTIVE",
+      "stamp": "Sentinel Verified · FL Sunbiz Active (L15000079191)",
+      "source": "https://search.sunbiz.org/Inquiry/CorporationSearch/SearchResultDetail?inquirytype=EntityName&directionType=CurrentList&searchNameOrder=PETERBUILTFENCE%20L150000791910&aggregateId=flal-l15000079191-5416c6b0-cd70-4004-8a93-849ca1dee5af"
     }
   ]
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {equineListings,equineSections,correctCategories} from './equine-directory.mjs';
-import {overrides,removedIds,expectedCount,applyHygiene,dbprStamps,stampLabel,auditLogLine} from './marion-hygiene.mjs';
+import {overrides,removedIds,expectedCount,publishedCount,applyHygiene,dbprStamps,stampLabel,auditLogLine,sunbizAdditions,addSunbizListings} from './marion-hygiene.mjs';
 const [root,release]=process.argv.slice(2);
 assert(root && release,'Provide public output and original release');
 const read=(file,dir=root)=>readFileSync(join(dir,'business-index',file),'utf8');
@@ -14,9 +14,11 @@ const categoryFixes=correctCategories(expected);
 // Mirror the audited Dec 28, 2026 hygiene pass: 26 exact duplicate copies removed, 13 audited category fixes.
 for(const [id,fix] of applyHygiene(expected))categoryFixes.set(id,fix);
 const dbpr=dbprStamps(expected);
+// Mirror the Sunbiz-verified service-area listings added after the release.
+const sunbiz=addSunbizListings(expected);
 const byId=dataset=>new Map(dataset.map(r=>[r[1],r]));
-assert.equal(rows.length,expectedCount,'Expected 8,340 release listings minus the 26 audited exact duplicate copies');
-assert.equal(byId(rows).size,expectedCount);
+assert.equal(rows.length,publishedCount,'Expected 8,340 release listings minus the 26 audited exact duplicate copies plus the Sunbiz-verified additions');
+assert.equal(byId(rows).size,publishedCount);
 assert.deepEqual(byId(rows),byId(expected));
 const ids=byId(rows);
 const places=new Set(['Ocala','Silver Springs','Summerfield','Belleview']);
@@ -25,7 +27,7 @@ for(const id of Object.keys(JSON.parse(read('assets/marion-coordinates.json'))))
 const files=new Set(readdirSync(join(root,'business-index'),{recursive:true,withFileTypes:true})
   .filter(e=>e.isFile()).map(e=>join(e.parentPath,e.name).slice(join(root,'business-index').length+1).replaceAll('\\','/')));
 const pages=new Set([...files].filter(f=>f.endsWith('.html')).map(f=>f==='index.html'?'':f.slice(0,-5)));
-assert.equal([...pages].filter(p=>p.startsWith('profiles/')).length,expectedCount);
+assert.equal([...pages].filter(p=>p.startsWith('profiles/')).length,publishedCount);
 for(const id of removedIds)assert(!files.has('profiles/'+id+'.html')&&!ids.has(id),'Removed duplicate copy still published: '+id);
 for(const d of overrides.duplicates)assert(ids.has(d.keep.id),'Kept duplicate record missing: '+d.keep.id);
 assert(!files.has('assets/search-ga.json'));
@@ -41,7 +43,7 @@ assert.deepEqual(locations(read('sitemap.xml')),[base+'/sitemaps/marion.xml']);
 const sitemapUrls=locations(read('sitemaps/marion.xml'));
 assert.deepEqual(sitemapUrls.sort(),[...pages].map(p=>base+(p?'/'+p:'/')).sort());
 const sitemapProfiles=new Set(sitemapUrls.filter(u=>u.startsWith(base+'/profiles/')).map(u=>u.slice((base+'/profiles/').length)));
-assert.equal(sitemapProfiles.size,expectedCount,'Sitemap must list every Marion profile');
+assert.equal(sitemapProfiles.size,publishedCount,'Sitemap must list every Marion profile');
 for(const id of ids.keys())assert(sitemapProfiles.has(id),'Profile missing from sitemap: '+id);
 assert(sitemapUrls.includes(base+'/equine'),'Equine hub missing from sitemap');
 const groups=new Map([['locations/fl/12083',new Set(ids.keys())]]);
@@ -152,7 +154,7 @@ assert.deepEqual([...pages].filter(p=>!reached.has(p)),[]);
   }
   const profileBadges=[...files].filter(f=>f.startsWith('profiles/')&&f.endsWith('.html')&&read(f).includes('class="dbpr-badge"')).length;
   assert.equal(profileBadges,dbpr.size,'Unexpected DBPR badge on a profile that is not an audited Current/Active licensed match');
-  for(const f of files)if(f.endsWith('.html'))assert(read(f).includes(auditLogLine),'Audit log line missing on '+f);
+  for(const f of files)if(f.endsWith('.html'))assert(read(f).includes(auditLogLine.replaceAll('&','&amp;')),'Audit log line missing on '+f);
   assert(read('assets/modern-search.js').includes("load('dbpr-verified')"),'Search must load the DBPR stamps');
   assert(read('assets/modern-search.js').includes('badge dbpr-badge'),'Search cards must render the DBPR badge');
   assert(read('assets/directory.css').includes('.dbpr-badge'),'Directory CSS must style the DBPR badge');
@@ -174,5 +176,21 @@ assert.deepEqual([...pages].filter(p=>!reached.has(p)),[]);
       assert.equal(data.telephone,phone(kept),'Structured-data phone mismatch on '+d.keep.id);
     }
   }
+}
+// Sunbiz-verified additions: stamp present, service area shown, and no street address anywhere on the profile.
+{
+  assert.equal(sunbiz.size,sunbizAdditions.length);
+  for(const a of sunbizAdditions){
+    const row=ids.get(a.id);
+    assert(row&&row[0]===a.name&&row[2]===a.city&&row[4]===a.industry,'Sunbiz addition missing from search data: '+a.id);
+    const h=read('profiles/'+a.id+'.html');
+    assert(h.includes('<span class="sunbiz-badge">'+a.stamp.replaceAll('&','&amp;')+'</span>'),'Sunbiz stamp missing on '+a.id);
+    assert(h.includes('<dt>Service area</dt><dd>'+a.serviceArea+'</dd>'),'Service area missing on '+a.id);
+    assert(!h.includes('Published address')&&!h.includes('streetAddress'),'Street address published on '+a.id);
+    assert(!JSON.parse(read('assets/marion-coordinates.json'))[a.id],'Service-area listing must not be pinned: '+a.id);
+    const list=read('industries/'+a.industry.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.html');
+    assert(list.includes('profiles/'+a.id+'"'),'Sunbiz addition missing from its industry page: '+a.id);
+  }
+  console.log('Sunbiz additions',sunbiz.size,'· service-area only, no street address');
 }
 console.log('PASS',pages.size,'reachable pages,',ids.size,'Marion profiles,',groups.size-5,'industries, 4 cities,',sitemapProfiles.size,'sitemap profiles,',equineListings.length,'equine listings,',categoryFixes.size,'category corrections. Tampa, Orlando and Savannah excluded.');

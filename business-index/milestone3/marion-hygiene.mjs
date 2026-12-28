@@ -7,8 +7,10 @@ import assert from 'node:assert/strict';
 export const overrides=JSON.parse(readFileSync(new URL('./marion-hygiene-overrides.json',import.meta.url),'utf8'));
 export const RELEASE_COUNT=8340;
 export const removedIds=new Set(overrides.duplicates.map(d=>d.remove.id));
+export const sunbizAdditions=overrides.sunbizAdditions??[];
 export const expectedCount=RELEASE_COUNT-removedIds.size;
-export const auditLogLine='Last audited '+overrides.audit.label+' · '+overrides.audit.dbprRecordsChecked.toLocaleString('en-US')+' Marion FL DBPR records checked · Unpaid verification';
+export const publishedCount=expectedCount+sunbizAdditions.length;
+export const auditLogLine='Last audited '+overrides.audit.label+' · Verified against FL DBPR & FL Sunbiz · Unpaid verification';
 
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 
@@ -68,6 +70,8 @@ export const stampCss='\r\n/* Sentinel Verified · FL DBPR stamp (Ocala Heritage
   '.dbpr-badge{display:inline-block;padding:.15rem .6rem;border-radius:999px;background:#1f4d3a;color:#f6f1e7;border:1px solid #b08d3e;font-size:.85rem;font-weight:600;line-height:1.5}'+
   '.dbpr-badge-list{margin-left:.35rem;font-size:.75rem;vertical-align:middle}'+
   '.dbpr-detail{color:#55625b;font-size:.9rem}'+
+  '.sunbiz-badge{display:inline-block;padding:.15rem .6rem;border-radius:999px;background:#1f4d3a;color:#f6f1e7;border:1px solid #b08d3e;font-size:.85rem;font-weight:600;line-height:1.5}'+
+  '.sunbiz-badge-list{margin-left:.35rem;font-size:.75rem;vertical-align:middle}'+
   '.audit-log{color:#55625b;font-size:.9rem}\r\n';
 
 export const searchStampCss='\n/* Sentinel Verified · FL DBPR stamp on search cards */\n'+
@@ -81,6 +85,62 @@ export function auditFooter(html){
   return html.replace('</body>',()=>'<footer>'+line+'</footer></body>');
 }
 
+
+// Sunbiz-verified listings added after the release (service area only; no street address is published).
+export function addSunbizListings(rows){
+  const present=new Set(rows.map(r=>r[1])),added=new Map();
+  for(const a of sunbizAdditions){
+    assert(/^place-[a-f0-9-]+$/.test(a.id),'Unexpected Sunbiz addition id '+a.id);
+    assert(!present.has(a.id),'Sunbiz addition id already published: '+a.id);
+    assert(!rows.some(r=>r[0].toLowerCase()===a.name.toLowerCase()),'Sunbiz addition name already published: '+a.name);
+    assert(['Ocala','Silver Springs','Summerfield','Belleview'].includes(a.city),a.city);
+    assert.equal(a.status,'ACTIVE',a.id);
+    assert(/^[A-Z][0-9]+$/.test(a.documentNumber),a.id);
+    assert(a.serviceArea&&!/\d/.test(a.serviceArea),'Service area must not contain a street number: '+a.id);
+    assert(a.stamp.includes(a.documentNumber),a.id);
+    rows.push([a.name,a.id,a.city,'Marion County',a.industry]);
+    present.add(a.id);
+    added.set(a.id,a);
+  }
+  return added;
+}
+
+const sunbizFact=a=>'Florida Division of Corporations record, Active'+(a.reinstated?' · Reinstated '+escape(a.reinstated):'')+
+  ' · Checked '+escape(overrides.audit.label)+' · Unpaid verification';
+
+// Profile badge placed under the business name.
+export function stampSunbizProfile(html,a){
+  const badge='<p class="dbpr-stamp"><span class="sunbiz-badge">'+escape(a.stamp)+'</span>'+
+    '<span class="dbpr-detail">'+sunbizFact(a)+'</span></p>';
+  const h1=html.match(/<h1>[\s\S]*?<\/h1>/);
+  assert(h1,'Profile heading missing for Sunbiz stamp '+a.id);
+  return html.replace(h1[0],()=>h1[0]+badge);
+}
+
+// Small badge on static browse-list cards.
+export const sunbizListBadge=a=>' <span class="sunbiz-badge sunbiz-badge-list">'+escape(a.stamp)+'</span>';
+
+// Service-area profile page in the same layout as the release profiles, without a street address.
+export function sunbizProfile(a){
+  const url='https://directory.ocalaassetsecurity.com/business-index/profiles/'+a.id;
+  const name=escape(a.name),industry=escape(a.industry),area=escape(a.serviceArea);
+  const description=name+' is listed for '+area+', under '+industry+'.';
+  const data={'@context':'https://schema.org','@type':'LocalBusiness','@id':url,name:a.name,url,
+    address:{'@type':'PostalAddress',addressLocality:a.city,addressRegion:'FL',addressCountry:'US'},areaServed:'Marion County, FL'};
+  const status='Entity status Active'+(a.reinstated?'; reinstated '+escape(a.reinstated):'')+'.';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow">'+
+    '<title>'+name+' in '+escape(a.city)+', FL | Sentinel</title><meta name="description" content="'+description+'">'+
+    '<link rel="canonical" href="'+url+'">'+
+    '<script type="application/ld+json">'+JSON.stringify(data).replaceAll('<','\\u003c')+'</script>'+
+    '<link rel="stylesheet" href="/business-index/assets/directory.css"></head><body>'+
+    '<header><a class="brand" href="/business-index"><img width="44" height="44" src="/business-index/assets/sentinel-logo.png" alt="" style="vertical-align:middle"> Sentinel Business Index</a><nav><a href="/business-index">Directory</a> <a href="/business-index/locations/fl/12083">Marion County</a></nav></header>'+
+    '<main><article class="profile"><p class="eyebrow">'+industry+' · FL Sunbiz Active</p><h1>'+name+'</h1>'+
+    '<p class="lede">'+description+'</p>'+
+    '<dl class="facts"><div><dt>Service area</dt><dd>'+area+'</dd></div><div><dt>County</dt><dd>Marion County</dd></div><div><dt>Industry</dt><dd>'+industry+'</dd></div></dl>'+
+    '<div class="profile-actions"></div>'+
+    '<h2>Source and verification</h2><p>Source: <a href="'+escape(a.source)+'" rel="noopener noreferrer">Florida Division of Corporations (Sunbiz)</a>, document '+escape(a.documentNumber)+'. '+status+' Listed by service area only; no street address is published.</p>'+
+    '</article></main><footer><a href="/business-index">Business Index</a></footer><script type="module" src="/business-index/assets/marion-actions.js"></script></body></html>';
+}
 
 // keep id -> removed duplicate id, for carrying contact details over from the removed copy.
 export const duplicateSource=new Map(overrides.duplicates.map(d=>[d.keep.id,d.remove.id]));
