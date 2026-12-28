@@ -1,3 +1,4 @@
+import {categoryGuides} from './marion-category-guides.mjs';
 ﻿// Compare the public tree with the independent, unfiltered release.
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
@@ -41,6 +42,14 @@ assert(!/^Disallow:\s*\/(?:business-index\/?)?\s*$/m.test(robots),'robots.txt mu
 const locations=xml=>[...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
 assert.deepEqual(locations(read('sitemap.xml')),[base+'/sitemaps/marion.xml']);
 const sitemapUrls=locations(read('sitemaps/marion.xml'));
+assert.equal(categoryGuides.size,11,'Ten industry guides plus equine');
+let offset=0;
+for(const tier of [[''],['equine'],[...categoryGuides.keys()].filter(p=>p!=='equine'),
+  ['dunnellon','ocala','silver-springs','belleview','summerfield'].map(city=>'locations/fl/12083/'+city),
+  [...dbpr.keys(),...sunbiz.keys()].map(id=>'profiles/'+id)]){
+  assert.deepEqual(sitemapUrls.slice(offset,offset+tier.length).sort(),tier.map(p=>base+'/'+p).sort());
+  offset+=tier.length;
+}
 assert.deepEqual(sitemapUrls.sort(),[...pages].map(p=>base+(p?'/'+p:'/')).sort());
 const sitemapProfiles=new Set(sitemapUrls.filter(u=>u.startsWith(base+'/profiles/')).map(u=>u.slice((base+'/profiles/').length)));
 assert.equal(sitemapProfiles.size,publishedCount,'Sitemap must list every Marion profile');
@@ -55,17 +64,82 @@ for(const r of expected)for(const [field,folder] of [[2,'locations/fl/12083/'],[
 const counts=new Map([...groups].map(([p,m])=>[p,m.size]));
 const verificationUrl='https://www.ocalaassetsecurity.com/business';
 const linked=new Map();
+const sitemapSet=new Set(sitemapUrls);
+const titles=new Set(),descriptions=new Set();
+function checkSeo(p,h){
+  const url=base+'/'+p;
+  assert(sitemapSet.has(url),p+' missing expected served URL '+url);
+  for(const [,href] of h.matchAll(/\bhref=["']([^"']+)["']/gi)){
+    if(!href.startsWith('/business-index')&&!href.startsWith(base))continue;
+    const target=new URL(href,base).pathname;
+    assert(target.startsWith('/business-index/'),p+' redirects to slash root: '+href);
+    const route=target.slice('/business-index/'.length);
+    assert(pages.has(route)||(!route.endsWith('.html')&&files.has(route)),p+' noncanonical link: '+href);
+  }
+  const head=h.match(/<head>([\s\S]*?)<\/head>/)?.[1];
+  assert(head,p);
+  const one=pattern=>{
+    const matches=[...head.matchAll(pattern)];
+    assert.equal(matches.length,1,p+' '+pattern);
+    return matches[0][1];
+  };
+  assert.equal(one(/<link rel="canonical" href="([^"]+)"/g),url,p);
+  const title=one(/<title>([^<]+)<\/title>/g);
+  const description=one(/<meta name="description" content="([^"]+)"/g);
+  for(const [seen,value] of [[titles,title],[descriptions,description]]){
+    assert(value.trim()&&!seen.has(value),p+' duplicate or empty: '+value);
+    seen.add(value);
+  }
+  const fields={title,description,url,type:'website',image:base+'/assets/sentinel-logo.png'};
+  for(const [key,value] of Object.entries(fields)){
+    assert.equal(one(new RegExp('<meta property="og:'+key+'" content="([^"]+)"','g')),value,p+' og:'+key);
+  }
+  assert.equal(one(/<meta name="twitter:card" content="([^"]+)"/g),'summary',p);
+  const scripts=[...h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  assert.equal(scripts.length,(h.match(/<script\b[^>]*application\/ld\+json/gi)||[]).length,p);
+  const data=scripts.flatMap(m=>JSON.parse(m[1]));
+  for(const entity of data){
+    if(['CollectionPage','WebPage','LocalBusiness'].includes(entity['@type']))assert.equal(entity.url,url,p+' JSON-LD URL');
+  }
+  if(!p)assert(data.some(d=>d.url===url),'Root structured URL missing');
+  const type=t=>data.filter(d=>d['@type']===t);
+  if(/^(profiles\/|industries\/|locations\/fl\/12083\/|equine$)/.test(p)){
+    const crumbs=type('BreadcrumbList');
+    assert.equal(crumbs.length,1,p);
+    const steps=crumbs[0].itemListElement;
+    assert.equal(steps[0].item,base+'/',p);
+    assert.equal(steps.at(-1).item,url,p);
+    steps.forEach((step,i)=>{
+      assert.equal(step.position,i+1,p);
+      assert(step['@type']==='ListItem'&&step.name.trim()&&step.item.startsWith(base+'/')&&
+        pages.has(step.item.slice(base.length+1)),p+' breadcrumb '+step.item);
+    });
+  }
+  const faqs=type('FAQPage');
+  assert.equal(faqs.length,Number(categoryGuides.has(p)),p);
+  if(faqs.length){
+    const visible=h.match(/<h3 class="guide-question">([^<]+)<\/h3><ul>(.*?)<\/ul>/s);
+    assert(visible,p);
+    const text=s=>s.replace(/<[^>]+>/g,'').replaceAll('&amp;','&');
+    const answer=[...visible[2].matchAll(/<li>(.*?)<\/li>/gs)].map(m=>text(m[1])).join(' ');
+    assert(answer,p);
+    assert.deepEqual(faqs[0].mainEntity,[{'@type':'Question',name:text(visible[1]),
+      acceptedAnswer:{'@type':'Answer',text:answer}}],p);
+  }
+  if(p.startsWith('industries/')||p==='equine')assert(h.includes('Related Trades in Marion County'),p);
+  if(sunbiz.has(p.slice(9)))assert(!/streetAddress|Published\s+address/i.test(h+JSON.stringify(data)),p);
+  return data;
+}
 for(const p of pages){
   const h=read((p||'index')+'.html');
-  assert(h.includes('rel="canonical" href="'+base+(p?'/'+p:'/')+'"'),p);
+  const structured=checkSeo(p,h);
   const links=[...h.matchAll(/(?:href|src)="\/business-index(?:\/([^"?#]*))?(?:[?#][^"]*)?"/g)].map(m=>m[1]||'');
   for(const l of links)assert(files.has(l)||pages.has(l),p+' -> '+l);
   linked.set(p,links);
   if(p.startsWith('profiles/')){
     const [name]=ids.get(p.slice(9));
     assert(h.includes('href="'+verificationUrl+'?business='+encodeURIComponent(name)+'">Claim or verify this listing</a>'),p);
-    const data=[...h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
-      .flatMap(match=>JSON.parse(match[1])).filter(item=>item['@type']==='LocalBusiness');
+    const data=structured.filter(item=>item['@type']==='LocalBusiness');
     assert.equal(data.length,1,p);
     const [business]=data;
     assert.equal(business.name,name,p);
@@ -86,8 +160,8 @@ for(const p of pages){
       intro:'Looking for legal help in Ocala or elsewhere in Marion County? Open a listing for office details, then ask whether the firm handles your type of case.'
     },
     'industries/attorney-or-law-firm':{
-      title:'Attorneys and Legal Services in Ocala and Marion County, FL',
-      description:'Find Ocala law firms, attorneys and legal services across Marion County, Florida. Browse office locations and available phone numbers before you call.',
+      title:'Attorneys and Law Firms in Ocala and Marion County, FL',
+      description:'Browse attorney and law firm listings in Marion County, Florida. Check office details and ask whether the practice handles your type of case.',
       intro:'Looking for legal help in Ocala or elsewhere in Marion County? Open a listing for office details, then ask whether the firm handles your type of case.'
     },
     'industries/contractor':{
@@ -113,6 +187,8 @@ for(const p of pages){
       const members=links.filter(l=>l.startsWith('profiles/'));
       assert(members.length>0,p);
       for(const l of members)assert(groups.get(group).delete(l.slice(9)),p+' -> '+l);
+    }else if(p==='locations/fl/12083/dunnellon'){
+      assert(!links.some(l=>l.startsWith('profiles/'))&&h.includes('no listings based in Dunnellon'),p);
     }else assert(['','locations','locations/fl','industries'].includes(p),p);
   }
 }
@@ -196,4 +272,4 @@ assert.deepEqual([...pages].filter(p=>!reached.has(p)),[]);
   }
   console.log('Sunbiz additions',sunbiz.size,'· service-area only, no street address');
 }
-console.log('PASS',pages.size,'reachable pages,',ids.size,'Marion profiles,',groups.size-5,'industries, 4 cities,',sitemapProfiles.size,'sitemap profiles,',equineListings.length,'equine listings,',categoryFixes.size,'category corrections. Tampa, Orlando and Savannah excluded.');
+console.log('PASS',pages.size,'reachable pages,',ids.size,'Marion profiles,',groups.size-5,'industries, 4 listing cities plus Dunnellon,',sitemapProfiles.size,'sitemap profiles,',JSON.parse(read('assets/equine.json')).length,'equine listings,',categoryFixes.size,'category corrections. Tampa, Orlando and Savannah excluded.');

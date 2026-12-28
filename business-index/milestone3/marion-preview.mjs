@@ -62,16 +62,38 @@ function groups(column,root){
 }
 const cities=groups(2,county),industries=groups(4,'industries');
 assert.deepEqual(cities.map(c=>c.name).sort(),['Belleview','Ocala','Silver Springs','Summerfield']);
+import {metadata,breadcrumbs,relatedTrades} from './marion-seo.mjs';
 const paths=new Set();
+const trails=new Map();
+const directory=origin+base;
+// Pages serves index.html at the slash root and sibling .html files extensionless.
+const publicUrl=path=>directory+'/'+path;
+const dunnellon=county+'/dunnellon';
+const cityIntro=new Map([
+  ['Ocala','Compare Ocala listings by trade. For work outside the city, confirm the service area and any travel charge before scheduling.'],
+  ['Belleview','For a job in Belleview, ask whether the business travels to your address and whether the estimate includes the trip.'],
+  ['Summerfield','When arranging service in Summerfield, confirm the service radius and ask for a written estimate that includes travel.'],
+  ['Silver Springs','Browse Silver Springs listings or check countywide options for trades with limited local coverage.'],
+  ['Dunnellon','The directory currently has no listings based in Dunnellon. For work on the Marion County side of Dunnellon, ask county providers whether they serve your address.']
+]);
+const verified=industries.map(g=>({...g,total:g.members.filter(r=>dbpr.has(r[1])||sunbiz.has(r[1])).length}))
+  .filter(g=>g.total).sort((a,b)=>b.total-a.total).slice(0,5);
+function localGuide(name){
+  return '<section><p>'+escape(cityIntro.get(name))+'</p><h2>Marion County trades with verified listings</h2><p>'+
+    verified.map(g=>link(g.path,escape(g.name.replace('Hvac','HVAC').replace(' Or ',' or ')))+' ('+g.total+')').join(' · ')+
+    '</p><p>Counts cover the county. Check each badge for the license or business registration reviewed.</p></section>';
+}
 function page(path,body){
   assert(!paths.has(path),path);
   paths.add(path);
-  put((path||'index')+'.html',auditFooter(body));
+  put((path||'index')+'.html',metadata(auditFooter(body),publicUrl(path),directory+'/assets/sentinel-logo.png',trails.get(path)||''));
 }
 const link=(path,label)=>'<a href="'+base+'/'+path+'">'+label+'</a>';
+const related=relatedTrades(industries,link);
 const links=items=>'<ul class="directory-links">'+items.map(g=>
   '<li>'+link(g.path,escape(g.name)+'<span>'+fmt(g.members.length)+'</span>')+'</li>').join('\n')+'</ul>';
-const cityLinks='<h2>Browse cities</h2>'+links(cities);
+const cityList=links(cities)+'<p>'+link(dunnellon,'Finding service in Dunnellon')+'</p>';
+const cityLinks='<h2>Browse cities</h2>'+cityList;
 let template=ui('search-ui/index.html').toString().replaceAll('{{total}}',fmt(rows.length));
 // Link the equine hub from the directory navigation on the home page and every browse page.
 template=template.replaceAll('<a href="/business-index/industries">Industries</a>','<a href="/business-index/industries">Industries</a><a href="/business-index/equine">Equine</a>');
@@ -91,8 +113,8 @@ const industryCopy=new Map([
     intro:'Looking for legal help in Ocala or elsewhere in Marion County? Open a listing for office details, then ask whether the firm handles your type of case.'
   }],
   ['industries/attorney-or-law-firm',{
-    title:'Attorneys and Legal Services in Ocala and Marion County, FL',
-    description:'Find Ocala law firms, attorneys and legal services across Marion County, Florida. Browse office locations and available phone numbers before you call.',
+    title:'Attorneys and Law Firms in Ocala and Marion County, FL',
+    description:'Browse attorney and law firm listings in Marion County, Florida. Check office details and ask whether the practice handles your type of case.',
     intro:'Looking for legal help in Ocala or elsewhere in Marion County? Open a listing for office details, then ask whether the firm handles your type of case.'
   }],
   ['industries/contractor',{
@@ -104,23 +126,31 @@ const industryCopy=new Map([
 // Hiring guides also supply cleaner titles and meta descriptions for the top category pages.
 for(const [path,guide] of categoryGuides)if(guide.title&&!industryCopy.has(path))industryCopy.set(path,{title:guide.title,description:guide.description});
 function browse(path,title,total,body){
-  const canonical=origin+base+'/'+path;
+  const canonical=publicUrl(path);
   const copy=industryCopy.get(path.replace(/\/page\/\d+$/,''));
-  const heading=escape(copy?.title??title);
+  const suffix=title.match(/ · Page \d+$/)?.[0]||'';
+  const heading=escape(copy?copy.title+suffix:title);
+  const description=copy?escape(copy.description):
+    path==='locations/fl'?'Explore Marion County cities and the full county directory in Florida.':
+    path==='locations'?'Find Marion County businesses by city and compare countywide service options.':
+    path==='industries'?'Browse the Marion County industry index and open a category to find local businesses.':
+    escape(title.replace(suffix,''))+' — browse '+fmt(total)+(total===1?' listing':' listings')+' in the Marion County business directory.';
   const count=fmt(total)+' Marion County '+(total===1?'business':'businesses');
   page(path,'<!doctype html><html lang="en"><head><meta charset="utf-8">'+
     '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow">'+
-    '<title>'+heading+' | Sentinel Business Index</title><meta name="description" content="'+(copy?escape(copy.description):heading+' | '+count)+'">'+
-    '<link rel="canonical" href="'+canonical+'"><meta property="og:url" content="'+canonical+'">'+
-    '<meta property="og:title" content="'+heading+' | Sentinel Business Index">'+
+    '<title>'+heading+' | Sentinel Business Index</title><meta name="description" content="'+description+(suffix?' '+suffix.slice(3)+'.':'')+'">'+
     '<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:copy?.title??title,url:canonical,...(copy?.description?{description:copy.description}:{})})+'</script>'+
     '<link rel="stylesheet" href="'+base+'/assets/modern-search.css"></head><body>'+header+
     '<main><section class="hero"><p class="eyebrow">Marion County, Florida</p><h1>'+heading+'</h1><p class="lede">'+count+'</p>'+(copy?.intro?'<p class="lede">'+escape(copy.intro)+'</p>':'')+'</section>'+
     body+'</main><footer>'+link('sources','Sources and verification')+'</footer></body></html>');
 }
-browse('locations','Browse cities',rows.length,links(cities)+'<p>'+link(county,'All Marion County businesses')+'</p>');
+browse('locations','Browse cities',rows.length,cityList+'<p>'+link(county,'All Marion County businesses')+'</p>');
 browse('locations/fl','Marion County, Florida',rows.length,cityLinks+'<p>'+link(county,'All Marion County businesses')+'</p>');
 browse('industries','Browse industries',rows.length,links([...industries].sort((a,b)=>a.name.localeCompare(b.name))));
+const cityParent=[county,'Marion County'];
+trails.set(dunnellon,breadcrumbs(directory,[cityParent,[dunnellon,'Dunnellon']]));
+industryCopy.set(dunnellon,{title:'Finding services in Dunnellon, FL',description:cityIntro.get('Dunnellon')});
+browse(dunnellon,'Dunnellon',rows.length,localGuide('Dunnellon')+'<p>'+link(county,'Browse all Marion County businesses')+'</p>');
 for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...industries]){
   const size=100, pages=Math.ceil(g.members.length/size);
   const route=i=>g.path+(i?'/page/'+(i+1):'');
@@ -129,10 +159,16 @@ for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...i
       '<li>'+link('profiles/'+id,escape(name)+(dbpr.has(id)?listBadge(dbpr.get(id)):'')+(sunbiz.has(id)?sunbizListBadge(sunbiz.get(id)):'')+'<span>'+escape(city+' · '+industry)+'</span>')+'</li>').join('\n');
     const pager=pages===1?'':'<nav aria-label="Pages">'+(i?link(route(i-1),'Previous'):'')+
       ' Page '+(i+1)+' of '+pages+' '+(i+1<pages?link(route(i+1),'Next'):'')+'</nav>';
+    const industry=industries.includes(g);
+    const steps=g.path===county?[]:[industry?['industries','Industries']:cityParent];
+    steps.push([g.path,g.name]);
+    if(i)steps.push([route(i),'Page '+(i+1)]);
+    trails.set(route(i),breadcrumbs(directory,steps));
+    if(!i&&cities.includes(g))industryCopy.set(g.path,{title:g.name+' businesses in Marion County, FL',description:cityIntro.get(g.name)});
     browse(route(i),g.name+(i?' · Page '+(i+1):''),g.members.length,
-      (i?'':categoryGuide(g.path))+
+      (i?'':categoryGuide(g.path)+(cities.includes(g)?localGuide(g.name):''))+
       '<ul class="directory-links listings" data-start="'+(i*size)+'" data-field="'+
-       (g.path===county?'':cities.includes(g)?'2':'4')+'" data-value="'+escape(g.name)+'">'+list+'</ul>'+pager+
+       (g.path===county?'':cities.includes(g)?'2':'4')+'" data-value="'+escape(g.name)+'">'+list+'</ul>'+pager+(industry?related(g.path):'')+
        '<script type="module" src="/business-index/assets/featured.js"></script>');
   }
 }
@@ -181,19 +217,22 @@ function branded(html){
     .replace(/<details><summary>(?:Claim this listing|Suggest a correction)<\/summary><form method="post" action="\/business-index\/intake">[\s\S]*?<\/form><\/details>/g,'')
     .replaceAll('>WATCHTOWER BUSINESS INDEX</a>','><img width="44" height="44" src="/business-index/assets/sentinel-logo.png" alt="" style="vertical-align:middle"> Sentinel Business Index</a>');
 }
-for(const name of ['sources','developers'])page(name,branded(read(name+'.html')));
+for(const name of ['sources','developers'])page(name,branded(read(name+'.html')).replace('How Watchtower attributes','How Sentinel attributes'));
 const streets=new Map();
 const profiles=[];
 function profileDetails(html,name,city,path){
-  const url=origin+base+'/'+path;
+  const url=publicUrl(path);
   const claim='https://www.ocalaassetsecurity.com/business?business='+encodeURIComponent(name);
   const actions='<div class="profile-actions">';
   assert(html.includes(actions),path);
   html=html.replace(actions,()=>actions+'<a class="cta" href="'+claim+'">Claim or verify this listing</a>');
-  // Keep the release's postal address, public contact data and breadcrumb list.
+  // Keep the release's public postal address and contact data.
   let updated=false;
   html=html.replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,(tag,json)=>{
-    const data=JSON.parse(json);
+    // Some release profiles carry a legacy location trail alongside the business.
+    const parsed=JSON.parse(json);
+    const data=Array.isArray(parsed)?parsed.filter(item=>item['@type']!=='BreadcrumbList'):parsed;
+    if(data['@type']==='BreadcrumbList'||(Array.isArray(data)&&!data.length))return '';
     const business=[data].flat().find(item=>['Place','LocalBusiness'].includes(item['@type']));
     if(!business)return tag;
     updated=true;
@@ -231,7 +270,10 @@ for(const [name,id,city,,industry] of rows){
     if(result.carried.length)carriedContacts.push({id,name,carried:result.carried});
   }
   const stamped=dbpr.has(id)?stampProfile(merged,dbpr.get(id)):sunbiz.has(id)?stampSunbizProfile(merged,sunbiz.get(id)):merged;
-  profiles.push({id,path,html:profileDetails(stamped,name,city,path)});
+  trails.set(path,breadcrumbs(directory,[['industries','Industries'],['industries/'+slug(industry),industry],[path,name]]));
+  const details=profileDetails(stamped,name,city,path)
+    .replace(/<title>[^<]*<\/title>/,()=>'<title>'+escape(name+' in '+city+', FL')+' | Sentinel</title>');
+  profiles.push({id,path,html:details,industry});
 }
 // Profiles that share an identical <title> (chain kiosks, branches) get the street address added,
 // plus a short ID when the street is missing or shared, so every profile title is unique.
@@ -263,7 +305,11 @@ for(const [name,id,city,,industry] of rows){
   }
   assert.equal(new Set(profiles.map(p=>titleOf(p.html))).size,profiles.length,'Duplicate profile titles remain');
 }
-for(const {path,html} of profiles)page(path,html);
+for(const {path,html,industry} of profiles){
+  const label=html.match(/<title>([^<]+) \| Sentinel<\/title>/)[1];
+  page(path,html.replace(/<meta name="description" content="[^"]*">/,()=>
+    '<meta name="description" content="'+label+' — '+escape(industry)+'. View public listing details and sources in the Marion County directory.">'));
+}
 put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>id)));
 // Equine hub and Equine filter: existing Marion records only, grouped into the hub sections.
 {
@@ -289,16 +335,15 @@ put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>i
   }).join('\n');
   const title='Equine Businesses in Ocala & Marion County';
   const description=fmt(equine.length)+' Marion County equine listings: horse boarding, trainers and lessons, equine veterinarians, feed and tack, equestrian facilities and farms, and horse transport and services.';
-  const canonical=origin+base+'/equine';
+  const canonical=publicUrl('equine');
+  trails.set('equine',breadcrumbs(directory,[['equine',title]]));
   page('equine','<!doctype html><html lang="en"><head><meta charset="utf-8">'+
     '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow">'+
-    '<title>'+title+' | Sentinel Business Index</title><meta name="description" content="'+escape(description)+'">'+
-    '<link rel="canonical" href="'+canonical+'"><meta property="og:type" content="website"><meta property="og:url" content="'+canonical+'">'+
-    '<meta property="og:title" content="'+title+' | Sentinel Business Index"><meta property="og:description" content="'+escape(description)+'">'+
+    '<title>'+escape(title)+' | Sentinel Business Index</title><meta name="description" content="'+escape(description)+'">'+
     '<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:title,url:canonical,description})+'</script>'+
     '<link rel="stylesheet" href="'+base+'/assets/modern-search.css"></head><body>'+header+
     '<main><section class="hero"><p class="eyebrow">Marion County, Florida</p><h1>'+title+'</h1><p class="lede">'+escape(description)+'</p></section>'+
-    categoryGuide('equine')+
+    categoryGuide('equine')+related('equine')+
     '<p><a href="'+base+'/?local=equine">Open the Equine filter in directory search</a> · '+link(county,'All Marion County businesses')+'</p>'+
     '<nav aria-label="Equine sections"><ul class="directory-links">'+equineSections.map(section=>'<li><a href="#'+sectionSlug(section)+'">'+escape(section)+'<span>'+
       fmt(equine.filter(e=>e.section===section).length)+'</span></a></li>').join('')+'</ul></nav>'+
@@ -307,7 +352,9 @@ put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>i
 }
 const xml='<?xml version="1.0" encoding="UTF-8"?>\n';
 const ns=' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
-put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(paths,p=>'<url><loc>'+origin+base+(p?'/'+p:'/')+'</loc></url>').join('\n')+'</urlset>');
+const priority=new Set(['','equine',...categoryGuides.keys(),dunnellon,...cities.map(g=>g.path),
+  ...[...dbpr.keys(),...sunbiz.keys()].map(id=>'profiles/'+id),...paths]);
+assert.equal(priority.size,paths.size,'Unknown priority URL');
+put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(priority,p=>'<url><loc>'+publicUrl(p)+'</loc></url>').join('\n')+'</urlset>');
 put('sitemap.xml',xml+'<sitemapindex'+ns+'><sitemap><loc>'+origin+base+'/sitemaps/marion.xml</loc></sitemap></sitemapindex>');
 console.log({profiles:ids.size,removedDuplicates:removedIds.size,sunbizAdditions:sunbiz.size,cities:cities.length,industries:industries.length,pages:paths.size,equine:equineListings.filter(([id])=>!removedIds.has(id)).length,categoryFixes:categoryFixes.size,dbprStamps:dbpr.size,carriedContacts});
-

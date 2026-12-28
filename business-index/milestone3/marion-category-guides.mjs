@@ -1,3 +1,4 @@
+import {faq} from './marion-seo.mjs';
 // Marion County Hiring & Verification Guide cards for the top high-intent category pages.
 // Plain-English resident guidance only. No statistics, rankings, or claims about any listed business.
 // Fairness rule: trades that do not need a Florida DBPR construction license (fence, landscaping,
@@ -134,8 +135,7 @@ export function categoryGuide(path) {
     '<p class="hiring-guide-kicker">Marion County Hiring &amp; Verification Guide</p>' +
     '<h2 id="hiring-guide-title">' + escape(guide.heading) + '</h2>' +
     '<p>' + guide.body + '</p>' +
-    '<h3>What to verify before hiring</h3>' +
-    '<ul>' + guide.checks.map(item => '<li>' + item + '</li>').join('') + '</ul>' +
+    faq('What should I check before '+guide.heading.toLowerCase().replace('marion county','Marion County').replace('hvac','HVAC')+'?', guide.checks) +
     '</aside>';
 }
 
