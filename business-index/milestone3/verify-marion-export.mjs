@@ -45,6 +45,7 @@ for(const r of expected)for(const [field,folder] of [[2,'locations/fl/12083/'],[
   groups.get(path).add(r[1]);
 }
 const counts=new Map([...groups].map(([p,m])=>[p,m.size]));
+const verificationUrl='https://www.ocalaassetsecurity.com/business';
 const linked=new Map();
 for(const p of pages){
   const h=read((p||'index')+'.html');
@@ -53,9 +54,45 @@ for(const p of pages){
   for(const l of links)assert(files.has(l)||pages.has(l),p+' -> '+l);
   linked.set(p,links);
   if(p.startsWith('profiles/')){
-    assert(ids.has(p.slice(9)),p);
+    const [name]=ids.get(p.slice(9));
+    assert(h.includes('href="'+verificationUrl+'?business='+encodeURIComponent(name)+'">Claim or verify this listing</a>'),p);
+    const data=[...h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+      .flatMap(match=>JSON.parse(match[1])).filter(item=>item['@type']==='LocalBusiness');
+    assert.equal(data.length,1,p);
+    const [business]=data;
+    assert.equal(business.name,name,p);
+    assert.equal(business.url,base+'/'+p,p);
+    assert(business.address && business.areaServed,p);
+    if(h.includes('href="tel:'))assert(business.telephone,p);
     assert(h.includes('class="profile-actions"')&&h.includes('marion-actions.js')&&h.includes('Marion County'),p);
     continue;
+  }
+  if(!p){
+    const verified=h.split('href="'+verificationUrl+'">Get Verified</a>').length-1;
+    assert(verified>=2,'Home page must show Get Verified in desktop and mobile navigation');
+  }
+  const seoCopy={
+    'industries/legal-service':{
+      title:'Attorneys and Legal Services in Ocala and Marion County, FL',
+      description:'Find Ocala law firms, attorneys and legal services across Marion County, Florida. Browse office locations and available phone numbers before you call.',
+      intro:'Looking for legal help in Ocala or elsewhere in Marion County? Open a listing for office details, then ask whether the firm handles your type of case.'
+    },
+    'industries/attorney-or-law-firm':{
+      title:'Attorneys and Legal Services in Ocala and Marion County, FL',
+      description:'Find Ocala law firms, attorneys and legal services across Marion County, Florida. Browse office locations and available phone numbers before you call.',
+      intro:'Looking for legal help in Ocala or elsewhere in Marion County? Open a listing for office details, then ask whether the firm handles your type of case.'
+    },
+    'industries/contractor':{
+      title:'Contractors in Ocala and Marion County, FL',
+      description:'Find contractors in Ocala and across Marion County, Florida. Browse local businesses by city and check contact details to request a project estimate.',
+      intro:'Planning a repair or renovation in Marion County? Browse contractors in Ocala and nearby communities, then contact them to confirm service areas and request estimates.'
+    }
+  };
+  const seo=seoCopy[p];
+  if(seo){
+    assert(h.includes('<title>'+seo.title+' | Sentinel Business Index</title>'),p+' title');
+    assert(h.includes('<meta name="description" content="'+seo.description+'">'),p+' description');
+    assert(h.includes('<p class="lede">'+seo.intro+'</p>'),p+' intro');
   }
   if(!p||p.startsWith('locations')||p.startsWith('industries')){
     assert(!/Explore states|\/locations\/(?:ga|fl\/(?:12057|12095))|>\s*(?:Tampa|Orlando|Savannah)\s*</i.test(h),p);
@@ -71,6 +108,7 @@ for(const p of pages){
     }else assert(['','locations','locations/fl','industries'].includes(p),p);
   }
 }
+for(const required of ['industries/legal-service','industries/attorney-or-law-firm','industries/contractor'])assert(pages.has(required),'Required SEO page missing: '+required);
 for(const [name,remaining] of groups)assert.equal(remaining.size,0,name);
 const reached=new Set(['']);
 // Equine hub, Equine filter data and corrected profile categories.

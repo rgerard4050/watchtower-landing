@@ -70,18 +70,41 @@ page('',template.replace('<!-- county-browse -->',cityLinks+'<h2>Browse industri
   '<p>'+link('equine','Equine businesses in Marion County')+'</p>'));
 const header=template.match(/<header>.*?<\/header>/s)[0];
 assert(header.includes('/business-index/equine'),'Equine navigation link');
+const industryCopy=new Map([
+  ['industries/legal',{
+    title:'Attorneys and Legal Services in Ocala and Marion County, FL',
+    description:'Find Ocala law firms, attorneys and legal services across Marion County, Florida. Browse office locations and available phone numbers before you call.',
+    intro:'Looking for legal help in Ocala or elsewhere in Marion County? Open a listing for office details, then ask whether the firm handles your type of case.'
+  }],
+  ['industries/legal-service',{
+    title:'Attorneys and Legal Services in Ocala and Marion County, FL',
+    description:'Find Ocala law firms, attorneys and legal services across Marion County, Florida. Browse office locations and available phone numbers before you call.',
+    intro:'Looking for legal help in Ocala or elsewhere in Marion County? Open a listing for office details, then ask whether the firm handles your type of case.'
+  }],
+  ['industries/attorney-or-law-firm',{
+    title:'Attorneys and Legal Services in Ocala and Marion County, FL',
+    description:'Find Ocala law firms, attorneys and legal services across Marion County, Florida. Browse office locations and available phone numbers before you call.',
+    intro:'Looking for legal help in Ocala or elsewhere in Marion County? Open a listing for office details, then ask whether the firm handles your type of case.'
+  }],
+  ['industries/contractor',{
+    title:'Contractors in Ocala and Marion County, FL',
+    description:'Find contractors in Ocala and across Marion County, Florida. Browse local businesses by city and check contact details to request a project estimate.',
+    intro:'Planning a repair or renovation in Marion County? Browse contractors in Ocala and nearby communities, then contact them to confirm service areas and request estimates.'
+  }]
+]);
 function browse(path,title,total,body){
   const canonical=origin+base+'/'+path;
-  const heading=escape(title);
+  const copy=industryCopy.get(path.replace(/\/page\/\d+$/,''));
+  const heading=escape(copy?.title??title);
   const count=fmt(total)+' Marion County '+(total===1?'business':'businesses');
   page(path,'<!doctype html><html lang="en"><head><meta charset="utf-8">'+
     '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow">'+
-    '<title>'+heading+' | Sentinel Business Index</title><meta name="description" content="'+heading+' | '+count+'">'+
+    '<title>'+heading+' | Sentinel Business Index</title><meta name="description" content="'+(copy?escape(copy.description):heading+' | '+count)+'">'+
     '<link rel="canonical" href="'+canonical+'"><meta property="og:url" content="'+canonical+'">'+
     '<meta property="og:title" content="'+heading+' | Sentinel Business Index">'+
-    '<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:title,url:canonical})+'</script>'+
+    '<script type="application/ld+json">'+JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name:copy?.title??title,url:canonical})+'</script>'+
     '<link rel="stylesheet" href="'+base+'/assets/modern-search.css"></head><body>'+header+
-    '<main><section class="hero"><p class="eyebrow">Marion County, Florida</p><h1>'+heading+'</h1><p class="lede">'+count+'</p></section>'+
+    '<main><section class="hero"><p class="eyebrow">Marion County, Florida</p><h1>'+heading+'</h1><p class="lede">'+count+'</p>'+(copy?'<p class="lede">'+escape(copy.intro)+'</p>':'')+'</section>'+
     body+'</main><footer>'+link('sources','Sources and verification')+'</footer></body></html>');
 }
 browse('locations','Browse cities',rows.length,links(cities)+'<p>'+link(county,'All Marion County businesses')+'</p>');
@@ -131,7 +154,30 @@ function branded(html){
 for(const name of ['sources','developers'])page(name,branded(read(name+'.html')));
 const streets=new Map();
 const profiles=[];
-for(const [,id,city,,industry] of rows){
+function profileDetails(html,name,city,path){
+  const url=origin+base+'/'+path;
+  const claim='https://www.ocalaassetsecurity.com/business?business='+encodeURIComponent(name);
+  const actions='<div class="profile-actions">';
+  assert(html.includes(actions),path);
+  html=html.replace(actions,()=>actions+'<a class="cta" href="'+claim+'">Claim or verify this listing</a>');
+  // Keep the release's postal address, public contact data and breadcrumb list.
+  let updated=false;
+  html=html.replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g,(tag,json)=>{
+    const data=JSON.parse(json);
+    const business=[data].flat().find(item=>['Place','LocalBusiness'].includes(item['@type']));
+    if(!business)return tag;
+    updated=true;
+    Object.assign(business,{'@type':'LocalBusiness','@id':url,name,url,areaServed:'Marion County, FL'});
+    business.address??={'@type':'PostalAddress',addressLocality:city,addressRegion:'FL',addressCountry:'US'};
+    const phone=business.telephone||html.match(/href="tel:([^"]+)"/)?.[1];
+    if(phone)business.telephone=phone;
+    else delete business.telephone;
+    return '<script type="application/ld+json">'+JSON.stringify(data).replaceAll('<','\\u003c')+'</script>';
+  });
+  assert(updated,'Missing profile structured data for '+path);
+  return html;
+}
+for(const [name,id,city,,industry] of rows){
   assert(/^place-[a-f0-9-]+$/.test(id));
   const path='profiles/'+id;
   const html=enhance(id,branded(read(path+'.html'))).replace(/href="\/business-index\/industries\/[^"]+"/g,
@@ -146,7 +192,8 @@ for(const [,id,city,,industry] of rows){
     }
   }
   const fix=categoryFixes.get(id);
-  profiles.push({id,path,html:fix?correctProfileCategory(html,...fix):html});
+  const corrected=fix?correctProfileCategory(html,...fix):html;
+  profiles.push({id,path,html:profileDetails(corrected,name,city,path)});
 }
 // Profiles that share an identical <title> (chain kiosks, branches) get the street address added,
 // plus a short ID when the street is missing or shared, so every profile title is unique.
