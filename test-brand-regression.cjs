@@ -109,7 +109,7 @@ if (indexHtml) {
   assert(indexHtml.includes('--paper:#F6F4EF') && indexHtml.includes('--green:#1F4D3A') && indexHtml.includes('--brass:#B38A3B'), 'index.html uses Ocala Heritage palette');
 
   // Hero copy
-  assert(indexHtml.includes('Find verified local businesses across Ocala &amp; Marion County.'), 'index.html hero introduces the Business Index');
+  assert(indexHtml.includes('Find local businesses across Ocala &amp; Marion County.'), 'index.html hero introduces the Business Index');
   assert(!indexHtml.includes('Field System 000'), 'index.html has no Field System 000');
   assert(!indexHtml.includes('signupCount'), 'index.html has no join counter');
   assert(!indexHtml.includes('neighbors have already joined'), 'index.html has no neighbors joined counter');
