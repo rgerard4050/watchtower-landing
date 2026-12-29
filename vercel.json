@@ -91,6 +91,7 @@
   "git": {
     "deploymentEnabled": {
       "chore/dependabot-security-audit": false,
+      "main": false,
       "work/business-index-milestone-3": false
     }
   }
