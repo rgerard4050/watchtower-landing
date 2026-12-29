@@ -276,3 +276,10 @@ body.discovery { background: var(--paper) }
 .sentinel-popup-meta{margin:0;color:#55625b;font-size:.9rem}
 .sentinel-popup-cta{display:inline-block;margin-top:2px;padding:.4rem .8rem;border-radius:8px;background:#1f4d3a;color:#fffcf6!important;font-weight:700;text-decoration:none!important}
 .sentinel-popup-cta:hover,.sentinel-popup-cta:focus-visible{background:#8a5a12;color:#fffcf6!important}
+
+/* Fit the longer directory headline while leaving search results accessible. */
+.summary { container-type: inline-size; }
+.summary h1 { text-wrap: balance; }
+@media (min-width: 801px) {
+  .summary h1 { font-size: min(21px, 4.65cqi); line-height: 26.25px; }
+}
