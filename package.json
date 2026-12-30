@@ -41,7 +41,10 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@playwright/test": "1.62.1",
-    "miniflare": "^5.20261210.1"
+    "ipaddr.js": "2.5.0",
+    "miniflare": "^5.20261210.1",
+    "parse5": "7.3.0",
+    "tldts": "7.6.10"
   },
   "overrides": {
     "axios": "1.19.0"

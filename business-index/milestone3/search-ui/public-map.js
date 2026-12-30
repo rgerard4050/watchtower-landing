@@ -23,7 +23,7 @@ export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup,onHover}
  const gl=window.maplibregl;
  const map=new gl.Map({container:'map',style:style(false),center,zoom:11.4,minZoom:6,maxZoom:19,
   attributionControl:false,dragRotate:false,pitchWithRotate:false,renderWorldCopies:false});
- map.addControl(new gl.AttributionControl({compact:false}));
+ map.addControl(new gl.AttributionControl({compact:false,customAttribution:'Business data from <a href="/business-index/sources">Overture Maps Foundation and its contributors</a> (CDLA-Permissive-2.0, Apache 2.0, CC0); map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL)'}));
  const source='public-businesses';
  let dark=false,data={type:'FeatureCollection',features:[]},user,focus,ready=false;
  const pinImages=Promise.all(Object.entries(palette).map(async ([name,color])=>{

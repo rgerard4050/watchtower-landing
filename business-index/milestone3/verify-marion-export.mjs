@@ -9,6 +9,8 @@ import {addCoverageListings,serviceAreaDbpr,irsNonprofits,dbprLicenseLabel,playb
 const [root,release]=process.argv.slice(2);
 assert(root && release,'Provide public output and original release');
 const read=(file,dir=root)=>readFileSync(join(dir,'business-index',file),'utf8');
+const attribution='Business data from <a href="/business-index/sources">Overture Maps Foundation and its contributors</a> (CDLA-Permissive-2.0, Apache 2.0, CC0); map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL)';
+assert(read('assets/public-map.js').includes(attribution),'Map attribution missing');
 const rows=JSON.parse(read('assets/search-fl.json'));
 const expected=JSON.parse(read('assets/search-fl.json',release)).filter(r=>r[3]==='Marion County');
 // The build applies deterministic equine category corrections; mirror them on the independent release copy.
@@ -389,6 +391,12 @@ function pagedIndustryHas(p,id){
     const h=read(f);
     assert(h.includes(favicon),'Sentinel favicon tag missing on '+f);
     const footer=h.match(/<footer>[\s\S]*?<\/footer>/)?.[0]||'';
+    if(f==='index.html')assert(h.indexOf('<footer>')>h.indexOf('id="scroll"') &&
+      h.indexOf('</footer>')<h.indexOf('id="detail"'),'Footer must scroll with search results');
+    for(const required of [attribution,'Sentinel is not a government agency, and a listing is not a government or Sentinel endorsement','<a href="mailto:contact.watchtowerer@gmail.com?subject=Correct%20or%20remove%20a%20Sentinel%20listing">Correct or remove a listing</a>',
+      "Only some records have been checked against FL DBPR or FL Sunbiz; see each listing's verification status"])
+      assert(footer.includes(required),'Missing footer disclosure on '+f);
+    assert(!h.includes('Verified against FL DBPR'),'Overstated verification on '+f);
     assert(footer.includes('<a href="https://www.ocalaassetsecurity.com/privacy">Privacy Policy</a>'),'Privacy Policy footer link missing on '+f);
     assert(footer.includes('<a href="https://www.ocalaassetsecurity.com/terms">Terms of Use</a>'),'Terms of Use footer link missing on '+f);
     assert(h.includes('class="audit-log"')&&h.includes('class="footer-nonprofits"'),'Existing footer markup lost on '+f);

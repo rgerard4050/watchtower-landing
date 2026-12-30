@@ -36,7 +36,7 @@ assert.equal(rows.length,RELEASE_COUNT);
 assert.equal(releaseIds.size,rows.length);
 import {presentation} from '../ingestion/intelligence/presentation.mjs';
 import {equineListings,equineSections,correctCategories,correctProfileCategory} from './equine-directory.mjs';
-import {RELEASE_COUNT,removedIds,applyHygiene,applyListingOverrides,correctListingProfile,dbprStamps,stampProfile,listBadge,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter,addSunbizListings,sunbizProfile,stampSunbizProfile,sunbizListBadge} from './marion-hygiene.mjs';
+import {overrides,RELEASE_COUNT,removedIds,applyHygiene,applyListingOverrides,correctListingProfile,dbprStamps,stampProfile,listBadge,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter,addSunbizListings,sunbizProfile,stampSunbizProfile,sunbizListBadge} from './marion-hygiene.mjs';
 import {categoryGuides,categoryGuide,categoryGuideCss} from './marion-category-guides.mjs';
 import {addCoverageListings,contractorProfile,contractorListBadge,nonprofitProfile,nonprofitListBadge,badgeExistingNonprofit,coverageCss,isListingCity,streetLike} from './marion-coverage.mjs';
 const enhance=presentation(rows,put,process.argv[4]);
@@ -77,7 +77,8 @@ import {metadata,breadcrumbs,relatedTrades} from './marion-seo.mjs';
 const paths=new Set();
 // Sentinel helmet-and-shield favicons on every generated directory page.
 const faviconTags='<link rel="icon" type="image/svg+xml" href="/business-index/assets/sentinel-mark.svg"><link rel="icon" type="image/png" sizes="192x192" href="/business-index/assets/sentinel-logo.png"><link rel="apple-touch-icon" href="/business-index/assets/sentinel-logo.png">';
-const legalFooter='<p class="footer-legal"><a href="https://www.ocalaassetsecurity.com/privacy">Privacy Policy</a> · <a href="https://www.ocalaassetsecurity.com/terms">Terms of Use</a></p>';
+const legalFooter='<p>Business data from <a href="/business-index/sources">Overture Maps Foundation and its contributors</a> (CDLA-Permissive-2.0, Apache 2.0, CC0); map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL)</p><p>Sentinel is not a government agency, and a listing is not a government or Sentinel endorsement. <a href="mailto:contact.watchtowerer@gmail.com?subject=Correct%20or%20remove%20a%20Sentinel%20listing">Correct or remove a listing</a></p>'+
+  '<p class="footer-legal"><a href="https://www.ocalaassetsecurity.com/privacy">Privacy Policy</a> · <a href="https://www.ocalaassetsecurity.com/terms">Terms of Use</a></p>';
 function brandChrome(html){
   if(!html.includes('sentinel-mark.svg')){
     assert(html.includes('</head>'),'Page without </head>');
@@ -286,6 +287,8 @@ function relatedBusinessesHtml(id,industry,isServiceArea){
   return '<section class="related-businesses" aria-label="More in '+escape(industry)+' in Marion County"><h2>More in '+escape(industry)+' in Marion County</h2><ul class="directory-links">'+items+'</ul><p>'+link('industries/'+slug(industry),'View all '+fmt(pool.length)+' '+escape(industry)+' listings in Marion County')+'</p></section>';
 }
 const freeWebsiteOfferHtml='<section class="free-website-offer"><h2>No website listed yet?</h2><p>Sentinel builds a free basic one-page website for verified Marion County businesses — built for fast mobile calls, with zero monthly hosting trap.</p><p><a href="/business-index/free-website">See a live example &amp; why local competitors win calls with one</a></p></section>';
+// A reviewed URL removal applies only while the listing still links to that exact URL.
+const websiteClears=new Map((overrides.websiteClears||[]).map(r=>[r.id,r.listed_url]));
 function profileDetails(html,name,city,path,industry,id){
   const url=publicUrl(path);
   const claim='https://www.ocalaassetsecurity.com/business?business='+encodeURIComponent(name);
@@ -310,6 +313,14 @@ function profileDetails(html,name,city,path,industry,id){
   const actions='<div class="profile-actions">';
   assert(html.includes(actions),path);
   html=html.replace(actions,()=>actions+'<a class="cta" href="'+claim+'">Claim or verify this listing</a> <a class="cta-secondary" href="'+correction+'">Suggest a correction</a>');
+  const cleared=websiteClears.get(id);
+  if(cleared){
+    const before=html;
+    html=html.replace(/<a\b[^>]*>Visit business website<\/a>/g,tag=>
+      tag.includes('href="'+escape(cleared)+'"')?'':tag);
+    assert(html!==before&&!html.includes('Visit business website</a>'),'Stale website override '+id);
+    websiteClears.delete(id);
+  }
   if(!html.includes('Visit business website</a>')){
     html=html.replace(/<div class="profile-actions">[\s\S]*?<\/div>/,m=>m+freeWebsiteOfferHtml);
   }
@@ -329,6 +340,10 @@ function profileDetails(html,name,city,path,industry,id){
     updated=true;
     Object.assign(business,{'@type':'LocalBusiness','@id':url,name,url,areaServed:'Marion County, FL'});
     business.address??={'@type':'PostalAddress',addressLocality:city,addressRegion:'FL',addressCountry:'US'};
+    if(cleared && business.sameAs){
+      business.sameAs=[business.sameAs].flat().filter(value=>value!==cleared);
+      if(!business.sameAs.length)delete business.sameAs;
+    }
     const phone=business.telephone||html.match(/href="tel:([^"]+)"/)?.[1];
     if(phone)business.telephone=phone;
     else delete business.telephone;
@@ -367,6 +382,7 @@ for(const [name,id,city,,industry] of rows){
     .replace(/<title>[^<]*<\/title>/,()=>'<title>'+escape(name+' in '+city+', FL')+' | Sentinel</title>');
   profiles.push({id,path,html:details,industry});
 }
+assert.equal(websiteClears.size,0,'Unmatched website override');
 // Profiles that share an identical <title> (chain kiosks, branches) get the street address added,
 // plus a short ID when the street is missing or shared, so every profile title is unique.
 {

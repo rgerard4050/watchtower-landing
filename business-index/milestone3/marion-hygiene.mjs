@@ -1,4 +1,4 @@
-﻿// Marion County hygiene overrides from the read-only Dec 28, 2026 DBPR and data-hygiene audit.
+// Marion County hygiene overrides from the read-only Dec 28, 2026 DBPR and data-hygiene audit.
 // The decisions live in marion-hygiene-overrides.json; this module only applies and renders them.
 // It never edits the release input. Every entry is checked against the release row before it is applied.
 import {readFileSync} from 'node:fs';
@@ -10,7 +10,7 @@ export const removedIds=new Set(overrides.duplicates.map(d=>d.remove.id));
 export const sunbizAdditions=overrides.sunbizAdditions??[];
 export const expectedCount=RELEASE_COUNT-removedIds.size;
 export const publishedCount=expectedCount+sunbizAdditions.length;
-export const auditLogLine='Last audited '+overrides.audit.label+' · Verified against FL DBPR & FL Sunbiz · Unpaid verification';
+export const auditLogLine='Last audited '+overrides.audit.label+' · Only some records have been checked against FL DBPR or FL Sunbiz; see each listing\'s verification status · Unpaid verification';
 
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 
