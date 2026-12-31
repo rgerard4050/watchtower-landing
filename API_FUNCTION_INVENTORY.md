@@ -1,5 +1,12 @@
 # Watchtower API Function Inventory
 
+## Business intake routing update
+
+The current brand checkout has 21 API JavaScript files. Nine are excluded by `.vercelignore`, leaving 12 function entries. The inventory below describes an earlier deployment audit.
+
+`POST /api/commercial-inquiry` uses the existing `vercel.json` rewrite to `/api/marketplace?resource=commercial-inquiry`. The handler delegates directly to `server/commercial-inquiry.js` before marketplace authentication. The private retry worker runs separately. Keep the API root free of an additional inquiry function. See [activation and smoke test](docs/BUSINESS_INTAKE_ACTIVATION.md).
+
+
 Audit date: 2026-08-04  
 Scope: repository inspection only; no files or deployments changed  
 Trigger: Vercel preview failure — `No more than 12 Serverless Functions can be added to a Deployment on the Hobby plan.`

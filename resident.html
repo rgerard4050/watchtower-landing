@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Watchtower — My Account</title>
+<title>Sentinel — My Account</title>
 <meta name="theme-color" content="#060a0d">
 <link rel="manifest" href="/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Watchtower">
+<meta name="apple-mobile-web-app-title" content="Sentinel">
 <script src="/pwa.js" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
@@ -58,7 +58,7 @@ nav button{background:transparent;border:1px solid var(--border);color:var(--mut
 </head>
 <body>
 <nav>
-  <div class="nav-logo"><div class="pulse"></div>WATCHTOWER</div>
+  <div class="nav-logo"><div class="pulse"></div>SENTINEL</div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
     <a href="index.html" style="color:var(--muted);text-decoration:none;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;">Home</a>
     <a href="business.html" style="color:var(--muted);text-decoration:none;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;">Businesses</a>
@@ -73,12 +73,12 @@ nav button{background:transparent;border:1px solid var(--border);color:var(--mut
 
   <div id="accountView">
     <div class="hello">Welcome back, <span id="userName">neighbor</span>.</div>
-    <p class="sub">Your Watchtower account</p>
+    <p class="sub">Your Sentinel account</p>
     <div class="tier-badge" id="subBadge">FREE ACCOUNT</div>
 
     <div class="stat-row">
       <div class="stat"><div class="v" id="walletId">&mdash;</div><div class="l">Wallet ID</div></div>
-      <div class="stat"><div class="v" id="wtwrBalance">0.00</div><div class="l">Recorded WTWR Balance</div></div>
+      <div class="stat"><div class="v" id="wtwrBalance">0.00</div><div class="l">Recorded balance</div></div>
     </div>
 
     <div class="info-note"><strong>Redemption is not currently available.</strong> Historical balances remain recorded. No cash value or redemption eligibility is confirmed here.</div>
@@ -97,7 +97,7 @@ nav button{background:transparent;border:1px solid var(--border);color:var(--mut
 
     <a class="action-card" href="learn.html">
       <div class="action-icon">&#128218;</div>
-      <div><div class="action-title">Learn How It Works</div><div class="action-desc">Sorting tips, safety notes, and the Watchtower story.</div></div>
+      <div><div class="action-title">Learn How It Works</div><div class="action-desc">Sorting tips, safety notes, and the Sentinel story.</div></div>
       <div class="action-arrow">&#8594;</div>
     </a>
 
@@ -139,7 +139,7 @@ async function loadAccount(){
   }
 }
 
-// Live-bound, real-time WTWR balance. Keyed on residents.user_id -> auth.users.id,
+// Live-bound, real-time balance. Keyed on residents.user_id -> auth.users.id,
 // which is also what the "residents select own row" RLS policy matches on, so the
 // query and the policy agree. This replaces the old email match, which was
 // case-fragile and broke if a resident ever changed their email.

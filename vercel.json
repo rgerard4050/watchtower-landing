@@ -1,8 +1,49 @@
 {
+  "headers": [
+    {
+      "source": "/scanner",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/scanner.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ],
   "version": 2,
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/business-index",
+      "destination": "https://directory.ocalaassetsecurity.com/business-index/",
+      "permanent": true
+    },
+    {
+      "source": "/business-index/",
+      "destination": "https://directory.ocalaassetsecurity.com/business-index/",
+      "permanent": true
+    },
+    {
+      "source": "/business-index/:path*",
+      "destination": "https://directory.ocalaassetsecurity.com/business-index/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
+    {
+      "source": "/api/commercial-inquiry",
+      "destination": "/api/marketplace?resource=commercial-inquiry"
+    },
     {
       "source": "/agents",
       "destination": "/agent-api"

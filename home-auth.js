@@ -36,7 +36,7 @@ async function createResident(subscriber) {
   // table to be readable by anon, which exposed every resident's name, email,
   // home address and Stripe customer id to anyone holding the publishable key.
   //
-  // wallet_id is only ever generated on first insert, so a resident's WTWR
+  // wallet_id is only ever generated on first insert, so a resident's balance
   // history is never disconnected by a repeat signup.
   const inNow = !!auth.session;
   let walletId = null;
@@ -186,13 +186,4 @@ function formatExp(el){let v=el.value.replace(/\D/g,'');if(v.length>=2)v=v.subst
   });
 
   window.enterBusiness=function(){ location.href='business.html'; };
-  try{
-    // Via RPC, not a table count: residents is no longer readable by anon, and
-    // this definer function exposes the count without exposing any rows.
-    sb.rpc('resident_signup_count').then(function(r){
-      var el=document.getElementById('signupCount');
-      if(!el)return;
-      el.textContent=(!r.error && typeof r.data==='number')?r.data:'0';
-    });
-  }catch(e){}
 })();

@@ -1,11 +1,12 @@
 <!DOCTYPE html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Watchtower — How It Works</title><meta name="theme-color" content="#060a0d">
+<title>Sentinel — How It Works</title><meta name="theme-color" content="#060a0d">
 <link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/assets/sentinel/brand.css">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Watchtower">
+<meta name="apple-mobile-web-app-title" content="Sentinel">
 <script src="/pwa.js" defer></script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='18' y='18' width='64' height='64' rx='10' fill='none' stroke='%2300ff88' stroke-width='8'/><rect x='34' y='34' width='32' height='32' rx='5' fill='none' stroke='%2300ff88' stroke-width='8'/><rect x='44' y='44' width='12' height='12' fill='%2300ff88'/></svg>">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
@@ -37,14 +38,26 @@ footer{border-top:1px solid var(--border);text-align:center;padding:24px;font-fa
 .learn-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:22px 0 30px}.learn-card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px}.learn-card b{display:block;color:var(--green);font-family:var(--mono);font-size:11px;letter-spacing:.1em;margin-bottom:7px}.learn-card span{font-size:14px;color:var(--muted)}
 @media(max-width:560px){.learn-grid{grid-template-columns:1fr}}
 </style><link rel="canonical" href="https://www.ocalaassetsecurity.com/learn">
-<meta name="description" content="Learn how Watchtower identifies, records and routes recoverable materials.">
+<meta name="description" content="Learn how Sentinel identifies, records and routes recoverable materials.">
 <script src="/public-metrics.js" defer></script>
 </head><body>
-<nav><a href="index.html"><svg class="logo" viewBox="0 0 100 100"><rect x="18" y="18" width="64" height="64" rx="10" fill="none" stroke="#00ff88" stroke-width="7"/><rect x="34" y="34" width="32" height="32" rx="5" fill="none" stroke="#00ff88" stroke-width="7"/><rect x="44" y="44" width="12" height="12" fill="#00ff88"/></svg>&#8592; WATCHTOWER</a></nav>
+<a href="/" class="sentinel-brand" style="cursor:pointer" title="Sentinel home">
+  <img src="/assets/sentinel/sentinel-logo.png" alt="Sentinel logo" width="32" height="32">
+  <span>SENTINEL</span>
+</a>
+<nav class="sentinel-nav" aria-label="Sentinel navigation">
+  <a href="resident.html">Residents</a>
+  <a href="business.html">Businesses</a>
+  <a href="https://directory.ocalaassetsecurity.com/business-index/">Business Index</a>
+  <a href="marketplace.html">Marketplace</a>
+  <a href="terminal.html">Operators</a>
+  <a href="learn.html" style="color:var(--sentinel-gold);">Learn</a>
+  <button class="sentinel-nav-cta">Business &#8594;</button>
+</nav>
 <div class="wrap">
   <div class="eyebrow">The trade, in plain English</div>
   <h1>Start with the material <span>in your hand.</span></h1>
-  <p class="lead">What is it? Is it clean? Who might want it? What makes it more useful? What should never enter an ordinary load? Learn the physical trade first&mdash;then see where Watchtower fits.</p>
+  <p class="lead">What is it? Is it clean? Who might want it? What makes it more useful? What should never enter an ordinary load? Learn the physical trade first&mdash;then see where Sentinel fits.</p>
   <div class="learn-grid">
     <div class="learn-card"><b>PREPARE IT</b><span>Keep it clean, dry, safe, and separated when the material calls for it.</span></div>
     <div class="learn-card"><b>RECORD IT</b><span>Capture what you know without pretending an estimate is a guaranteed offer.</span></div>
@@ -62,7 +75,7 @@ footer{border-top:1px solid var(--border);text-align:center;padding:24px;font-fa
       <li><a href="#bill-payers">The unglamorous stuff that pays the bills</a></li>
       <li><a href="#bundle-sell-auction">How to bundle, sell, and auction material</a></li>
       <li><a href="#crinkler">Buying a crinkler: packing filler as a side income</a></li>
-      <li><a href="#ledger">Ledgers, alternative coins, and what Watchtower is building</a></li>
+      <li><a href="#ledger">How material records trace custody</a></li>
       <li><a href="#smart-nodes">Smart nodes, and why we're talking to HOAs</a></li>
       <li><a href="#earn-referrals">How anyone can earn by referring</a></li>
     </ol>
@@ -87,7 +100,7 @@ footer{border-top:1px solid var(--border);text-align:center;padding:24px;font-fa
     <h2>What a circular economy is, and why it matters here</h2>
     <p>A circular economy just means material gets used, recovered, and used again — instead of being dug up or manufactured new every single time and used only once. Metal, glass, and many plastics can cycle through that loop again and again without losing much quality.</p>
     <p>Here's why that matters locally and not just as a slogan: every pound of material pulled back into that loop from an Ocala driveway is a pound that didn't need to be mined, drilled, or manufactured from scratch somewhere else. That's real, physical value sitting in a garage or a bin right now — not an abstraction.</p>
-    <p class="m">Watchtower exists to make capturing that value easy for a regular person, not just for industrial buyers with a loading dock and a scale.</p>
+    <p class="m">Sentinel exists to make capturing that value easy for a regular person, not just for industrial buyers with a loading dock and a scale.</p>
   </section>
 
   <section id="plastics">
@@ -138,7 +151,6 @@ footer{border-top:1px solid var(--border);text-align:center;padding:24px;font-fa
     <div class="tag">THE RECORD</div>
     <h2>Why the lifecycle needs a ledger</h2>
     <p>A useful material record connects identity, evidence, custody, receiving, and the final outcome. That history matters whether the storage layer is an ordinary database or a future distributed ledger.</p>
-    <p class="m">WTWR settlement and blockchain functionality are product direction, not a live promise. The current demo creates no token, payment, or financial obligation.</p>
   </section>
 
   <section id="smart-nodes">
@@ -150,9 +162,9 @@ footer{border-top:1px solid var(--border);text-align:center;padding:24px;font-fa
 
   <section id="earn-referrals">
     <div class="tag">BUILD THE MAP</div>
-    <h2>Who should Watchtower learn from next?</h2>
+    <h2>Who should Sentinel learn from next?</h2>
     <p>Residents know the garages. Employees know the backrooms. Contractors know the swap-outs. Operators know what can move safely and what needs special handling.</p>
-    <p class="m">Referral rewards are not active yet. For now, introductions help Watchtower learn which real material streams and local partners deserve the next pilot.</p>
+    <p class="m">Referral rewards are not active yet. For now, introductions help Sentinel learn which real material streams and local partners deserve the next pilot.</p>
   </section>
 
   <a class="cta" href="index.html">Ready? Join free &#8594;</a>

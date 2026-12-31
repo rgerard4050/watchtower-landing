@@ -3,782 +3,221 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Watchtower | For Business</title>
-<meta name="theme-color" content="#060a0d">
-<link rel="manifest" href="/manifest.json">
-<link rel="apple-touch-icon" href="/icon-192.png">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Watchtower">
-<script src="/pwa.js" defer></script>
-<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<style>
-*{margin:0;padding:0;box-sizing:border-box;}
-:root{--black:#060a0d;--panel:#0e1820;--panel2:#131f28;--border:#1a2a38;--green:#00ff88;--green-dim:#00cc6a;--green-glow:rgba(0,255,136,0.10);--amber:#ffaa00;--red:#ff4455;--text:#c8d8e8;--muted:#5a7a8a;--mono:'Share Tech Mono',monospace;--sans:'Inter',sans-serif;}
-body{background:var(--black);color:var(--text);font-family:var(--sans);min-height:100vh;font-size:16px;line-height:1.6;}
-a{color:var(--green);text-decoration:underline;text-decoration-color:rgba(0,255,136,0.35);text-underline-offset:3px;transition:text-decoration-color .15s ease,color .15s ease;}
-a:hover{text-decoration-color:var(--green);color:#fff;}
-
-nav{position:sticky;top:0;background:rgba(6,10,13,.96);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:14px 20px;display:flex;justify-content:space-between;align-items:center;z-index:100;gap:10px;flex-wrap:wrap;}
-.nav-logo{font-family:var(--mono);font-size:13px;color:var(--green);letter-spacing:.14em;display:flex;align-items:center;gap:8px;text-decoration:none;}
-.pulse{width:7px;height:7px;background:var(--green);border-radius:50%;animation:blink 2s infinite;flex-shrink:0;}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
-.nav-links{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:flex-end;}
-.nav-links a{color:var(--muted);text-decoration:none;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;}
-.nav-links a:hover{color:var(--green);}
-.nav-links button{background:transparent;border:1px solid var(--border);color:var(--muted);padding:8px 14px;border-radius:6px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;cursor:pointer;text-transform:uppercase;}
-.nav-links button:hover{border-color:var(--green);color:var(--green);}
-
-.wrap{max-width:720px;margin:0 auto;padding:32px 18px 80px;}
-section{margin-bottom:44px;}
-h1{font-size:clamp(28px,6vw,40px);font-weight:800;color:#fff;line-height:1.25;margin-bottom:14px;}
-h1 span{color:var(--green);}
-h2{font-family:var(--mono);font-size:13px;color:var(--green);letter-spacing:.1em;text-transform:uppercase;margin-bottom:16px;}
-.lede{font-size:18px;color:var(--text);margin-bottom:10px;}
-.sub{font-size:15px;color:var(--muted);line-height:1.7;}
-
-.angle-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px;}
-@media (max-width:560px){.angle-grid{grid-template-columns:1fr;}}
-.angle-card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;}
-.angle-card .t{font-weight:700;color:#fff;font-size:14px;margin-bottom:4px;}
-.angle-card .d{font-size:13px;color:var(--muted);line-height:1.5;}
-
-.model-box{background:var(--panel2);border:1px dashed var(--border);border-radius:14px;padding:20px;margin-top:16px;}
-.model-tag{display:inline-block;font-family:var(--mono);font-size:10px;color:var(--amber);letter-spacing:.1em;text-transform:uppercase;background:rgba(255,170,0,.08);border:1px solid rgba(255,170,0,.3);padding:3px 8px;border-radius:6px;margin-bottom:10px;}
-.model-box p{font-size:14px;line-height:1.65;color:var(--text);}
-.model-box p+p{margin-top:10px;}
-
-.pricing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:20px;}
-@media (max-width:700px){.pricing-grid{grid-template-columns:1fr;}}
-.tier-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px;display:flex;flex-direction:column;}
-.tier-card.featured{border-color:var(--green);box-shadow:0 0 0 1px var(--green),0 0 24px var(--green-glow);position:relative;}
-.tier-card.featured::before{content:"INVENTORY PILOT";position:absolute;top:-11px;left:16px;background:var(--green);color:#000;font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.08em;padding:3px 8px;border-radius:5px;}
-.tier-name{font-family:var(--mono);font-size:14px;color:#fff;letter-spacing:.05em;text-transform:uppercase;margin-bottom:8px;}
-.tier-price{font-size:26px;font-weight:800;color:var(--green);}
-.tier-price small{font-size:13px;color:var(--muted);font-weight:500;}
-.tier-annual{font-size:12px;color:var(--muted);margin-top:2px;margin-bottom:14px;}
-.tier-pick{margin-top:auto;background:transparent;border:1px solid var(--border);color:var(--text);padding:10px;border-radius:8px;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;}
-.tier-card.featured .tier-pick{border-color:var(--green);color:var(--green);}
-.tier-pick:hover{border-color:var(--green);color:var(--green);}
-
-.addon-row{display:flex;gap:12px;margin-top:14px;flex-wrap:wrap;}
-.addon-chip{background:var(--panel2);border:1px solid var(--border);border-radius:20px;padding:8px 14px;font-size:13px;color:var(--muted);}
-.addon-chip b{color:var(--text);}
-
-.form-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:22px;}
-.input-group{margin-bottom:14px;}
-label{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;}
-input[type=text],input[type=email],input[type=password],input[type=tel],textarea{width:100%;background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:12px;border-radius:8px;font-family:var(--sans);font-size:15px;outline:none;}
-input:focus,textarea:focus{border-color:var(--green);}
-.segmented{display:flex;gap:8px;flex-wrap:wrap;}
-.seg-btn{flex:1;min-width:100px;background:var(--panel2);border:1px solid var(--border);color:var(--muted);padding:10px;border-radius:8px;font-family:var(--mono);font-size:12px;cursor:pointer;text-align:center;}
-.seg-btn.active{border-color:var(--green);color:var(--green);background:var(--green-glow);}
-.checkbox-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:14px;color:var(--text);}
-.checkbox-row input{width:auto;}
-.submit-btn{width:100%;background:var(--green);color:#000;border:none;padding:14px;border-radius:8px;font-family:var(--mono);font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;margin-top:6px;}
-.submit-btn:disabled{opacity:.6;cursor:default;}
-.msg{margin-top:12px;font-size:13px;min-height:16px;}
-.msg.error{color:var(--red);}
-.msg.ok{color:var(--green);}
-
-.contact-line{font-size:14px;color:var(--muted);margin-top:30px;text-align:center;}
-
-.banner{background:var(--panel2);border:1px solid var(--green);border-radius:10px;padding:14px 16px;font-size:14px;margin-bottom:24px;}
-.banner.cancelled{border-color:var(--red);}
-
-/* ===== WORKSPACE ===== */
-#workspaceView{display:none;}
-.ws-header{margin-bottom:20px;}
-.ws-hello{font-size:22px;font-weight:800;color:#fff;}
-.ws-tier{display:inline-block;background:var(--panel2);border:1px solid var(--green);border-radius:20px;padding:5px 14px;font-family:var(--mono);font-size:11px;color:var(--green);letter-spacing:.08em;margin-top:8px;}
-
-.tab-bar{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--border);margin-bottom:22px;scrollbar-width:none;}
-.tab-bar::-webkit-scrollbar{display:none;}
-.tab-btn{flex-shrink:0;background:transparent;border:none;color:var(--muted);padding:10px 14px;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;}
-.tab-btn.active{color:var(--green);border-bottom-color:var(--green);}
-
-.tab-panel{display:none;}
-.tab-panel.active{display:block;}
-
-.stat-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;}
-.stat{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;}
-.stat .v{font-family:var(--mono);font-size:22px;color:var(--green);font-weight:700;}
-.stat .l{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:4px;}
-
-.empty-state{background:var(--panel2);border:1px dashed var(--border);border-radius:12px;padding:18px;font-size:14px;color:var(--muted);line-height:1.6;margin-top:10px;}
-.empty-state strong{color:var(--text);}
-
-.stub-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:22px;}
-.stub-card h3{font-size:16px;color:#fff;margin-bottom:8px;}
-.stub-card p{font-size:14px;color:var(--muted);line-height:1.6;}
-.stub-tag{display:inline-block;font-family:var(--mono);font-size:10px;color:var(--amber);letter-spacing:.08em;text-transform:uppercase;background:rgba(255,170,0,.08);border:1px solid rgba(255,170,0,.3);padding:3px 8px;border-radius:6px;margin-bottom:12px;}
-
-.rdm-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:16px;}
-.rdm-card h3{font-size:15px;color:#fff;margin-bottom:14px;}
-#rdmScanner{width:100%;max-width:320px;margin:0 auto 12px;border-radius:10px;overflow:hidden;background:#000;}
-#rdmScanner:empty{display:none;}
-.scan-btn{width:100%;background:transparent;border:1px solid var(--border);color:var(--text);padding:12px;border-radius:8px;font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;}
-.scan-btn:hover{border-color:var(--green);color:var(--green);}
-.scan-btn.scanning{border-color:var(--red);color:var(--red);}
-textarea#rdmManualCode{width:100%;background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:12px;border-radius:8px;font-family:var(--sans);font-size:14px;outline:none;resize:vertical;}
-input[type=number]{width:100%;background:var(--panel2);border:1px solid var(--border);color:var(--text);padding:12px;border-radius:8px;font-family:var(--sans);font-size:15px;outline:none;}
-input[type=number]:focus,textarea#rdmManualCode:focus{border-color:var(--green);}
-
-.toggle-btn{background:var(--panel2);border:1px solid var(--border);color:var(--muted);padding:10px 16px;border-radius:20px;font-family:var(--mono);font-size:12px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;}
-.toggle-btn.on{border-color:var(--green);color:var(--green);background:var(--green-glow);}
-
-.stepper{display:flex;align-items:center;gap:14px;}
-.stepper button{width:40px;height:40px;border-radius:8px;background:var(--panel2);border:1px solid var(--border);color:var(--text);font-size:18px;cursor:pointer;}
-.stepper button:hover{border-color:var(--green);color:var(--green);}
-.stepper span{font-family:var(--mono);font-size:18px;color:var(--green);min-width:60px;text-align:center;}
-
-.log-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);font-size:14px;}
-.log-row:last-child{border-bottom:none;}
-.log-row .amt{font-family:var(--mono);color:var(--green);font-weight:700;}
-.log-row .when{color:var(--muted);font-size:12px;}
-</style>
+<title>Get Verified — Sentinel Business Index</title>
+<meta name="description" content="Verify or feature your business in the Sentinel Business Index for Ocala and Marion County, Florida. Send an inquiry to join the Founding Cohort, get verified, or be featured.">
 <link rel="canonical" href="https://www.ocalaassetsecurity.com/business">
-<meta name="description" content="Commercial asset recovery assessments, surplus equipment identification and market intelligence for Ocala businesses.">
+<meta name="theme-color" content="#F6F4EF">
+<link rel="icon" type="image/svg+xml" href="/assets/sentinel/sentinel-mark.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Sentinel">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#F6F4EF;--card:#FFFFFF;--ink:#1A2226;--muted:#4F5B60;--green:#1F4D3A;--green-dark:#173B2C;--brass:#B38A3B;--line:#E2DCCF;--serif:'Source Serif 4',Georgia,'Times New Roman',serif;--sans:'Source Sans 3','Segoe UI',system-ui,sans-serif;}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.6;}
+a{color:var(--green);}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--brass);outline-offset:2px;}
+.site-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px clamp(18px,5vw,56px);background:var(--card);border-bottom:1px solid var(--line);}
+.brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);}
+.brand img{width:40px;height:40px;border-radius:50%;}
+.brand span{font-family:var(--serif);font-size:22px;font-weight:600;letter-spacing:.02em;line-height:1.1;}
+.brand small{display:block;font-family:var(--sans);font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--brass);}
+.site-nav{display:flex;align-items:center;gap:clamp(14px,2.5vw,30px);flex-wrap:wrap;}
+.site-nav a{color:var(--ink);text-decoration:none;font-weight:600;font-size:16px;padding:6px 0;border-bottom:2px solid transparent;}
+.site-nav a:hover{color:var(--green);border-bottom-color:var(--brass);}
+.site-nav a.nav-cta{background:var(--green);color:#fff;padding:9px 18px;border-radius:8px;border-bottom:0;}
+.site-nav a.nav-cta:hover{background:var(--green-dark);color:#fff;}
+main{max-width:1120px;margin:0 auto;padding:0 clamp(18px,5vw,40px) clamp(48px,7vw,80px);}
+.hero{padding:clamp(44px,7vw,80px) 0 clamp(28px,4vw,44px);max-width:860px;}
+.eyebrow{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--brass);margin-bottom:16px;}
+h1{font-family:var(--serif);font-weight:600;font-size:clamp(32px,4.8vw,52px);line-height:1.14;letter-spacing:-.01em;margin-bottom:18px;}
+.lede{font-size:clamp(18px,2vw,21px);color:var(--muted);max-width:740px;}
+.section-title{font-family:var(--serif);font-weight:600;font-size:clamp(24px,3vw,32px);margin-bottom:8px;}
+.section-sub{color:var(--muted);margin-bottom:22px;max-width:720px;}
+.pricing-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;}
+.tier-card{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--brass);border-radius:12px;padding:26px 24px;display:flex;flex-direction:column;gap:10px;}
+.tier-card.featured{border-color:var(--green);border-top-color:var(--green);}
+.tier-name{font-family:var(--serif);font-weight:600;font-size:24px;color:var(--green);}
+.tier-card p{color:var(--muted);font-size:16px;}
+.tier-card ul{margin:4px 0 8px 20px;color:var(--ink);font-size:16px;}
+.tier-pick{margin-top:auto;background:var(--card);border:2px solid var(--green);color:var(--green);padding:11px 16px;border-radius:8px;font-family:var(--sans);font-size:16px;font-weight:700;cursor:pointer;}
+.tier-card.featured .tier-pick,.tier-pick:hover{background:var(--green);color:#fff;}
+.note{margin-top:22px;padding:16px 18px;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--brass);border-radius:8px;color:var(--muted);font-size:16px;}
+.contact-line{margin-top:28px;text-align:center;color:var(--muted);}
+.site-footer{background:var(--card);border-top:1px solid var(--line);padding:28px clamp(18px,5vw,56px);display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;font-size:15px;color:var(--muted);}
+.site-footer nav{display:flex;gap:20px;flex-wrap:wrap;}
+.site-footer a{color:var(--green);text-decoration:none;font-weight:600;}
+.site-footer a:hover{text-decoration:underline;}
+@media (max-width:820px){.pricing-grid{grid-template-columns:1fr;}}
+@media (max-width:560px){.site-header{justify-content:center;}.site-footer{justify-content:center;text-align:center;}}
+</style>
 </head>
 <body>
 
-<nav>
-  <a class="nav-logo" href="index.html"><div class="pulse"></div>WATCHTOWER</a>
-  <div class="nav-links" id="navLinksLoggedOut">
-    <a href="index.html">Home</a>
-    <a href="resident.html">Resident</a>
-    <a href="terminal.html">Operators</a>
-    <a href="learn.html">Learn</a>
-  </div>
-  <div class="nav-links" id="navLinksWorkspace" style="display:none;">
-    <a href="index.html">Home</a>
-    <a href="resident.html">Resident</a>
-    <a href="learn.html">Learn</a>
-    <button id="signOutBtn">Sign Out</button>
-  </div>
-</nav>
+<header class="site-header">
+  <a href="/" class="brand" title="Sentinel home">
+    <img src="/assets/sentinel/sentinel-mark.svg" alt="Sentinel logo" width="40" height="40">
+    <span>Sentinel<small>Business Index</small></span>
+  </a>
+  <nav class="site-nav" aria-label="Primary">
+    <a href="https://directory.ocalaassetsecurity.com/business-index/">Business Index</a>
+    <a href="https://directory.ocalaassetsecurity.com/business-index/equine">Equine Hub</a>
+    <a href="/business" class="nav-cta" aria-current="page">Get Verified</a>
+  </nav>
+</header>
 
-<div class="wrap">
+<main>
+  <section class="hero">
+    <span class="eyebrow">For Ocala &amp; Marion County businesses</span>
+    <h1>Verify &amp; Feature Your Business in the Sentinel Business Index</h1>
+    <p class="lede">Help local customers find you with confidence. Tell us about your business, and Sentinel will review your listing, confirm your details, and follow up by email.</p>
+  </section>
 
-  <!-- ============ LOGGED-OUT PITCH ============ -->
-  <div id="pitchView">
+  <section aria-labelledby="options-title">
+    <h2 class="section-title" id="options-title">How can we help your business?</h2>
+    <p class="section-sub">Pick an option to open the inquiry form. Nothing is charged on this site.</p>
+    <div class="pricing-grid">
 
-    <div id="checkoutBanner"></div>
-
-
-    <section>
-      <h1>Discover value <span>before disposal.</span></h1>
-      <p class="lede">Watchtower Commercial Asset Intelligence</p>
-      <p class="sub">Ocala Asset Security helps businesses identify,
-      document and evaluate surplus equipment before it becomes waste.</p>
-
-      <div class="angle-grid">
-        <div class="angle-card">
-          <div class="t">Asset Identification</div>
-          <div class="d">Photo-based equipment identification and visible condition observations.</div>
-        </div>
-        <div class="angle-card">
-          <div class="t">Market Intelligence</div>
-          <div class="d">Documented pricing evidence where available, with uncertainty clearly identified.</div>
-        </div>
-        <div class="angle-card">
-          <div class="t">Recovery Planning</div>
-          <div class="d">Practical options for reuse, resale and recycling.</div>
-        </div>
-        <div class="angle-card">
-          <div class="t">Commercial Inventory</div>
-          <div class="d">Structured asset records and photographic documentation.</div>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <h2>Commercial Services</h2>
-      <div class="pricing-grid">
-
-        <div class="tier-card">
-          <div class="tier-name">Photo Assessment</div>
-          <div class="tier-price">$149</div>
-          <div class="tier-annual">Up to 3 assets or lots</div>
-          <p>Identification, visible condition and recovery recommendations. Two business days.</p>
-          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Commercial%20Photo%20Assessment" style="display:block;text-align:center;text-decoration:none;">Request Assessment</a>
-        </div>
-
-        <div class="tier-card">
-          <div class="tier-name">Asset Intelligence</div>
-          <div class="tier-price">$350</div>
-          <div class="tier-annual">Up to 10 lots</div>
-          <p>Identification, market research and pricing evidence. Three business days.</p>
-          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Surplus%20Asset%20Intelligence" style="display:block;text-align:center;text-decoration:none;">Request Report</a>
-        </div>
-
-        <div class="tier-card featured">
-          <div class="tier-name">Inventory Pilot</div>
-          <div class="tier-price">$500</div>
-          <div class="tier-annual">Up to 25 asset records</div>
-          <p>Structured inventory, image references and disposition questions. Four business days.</p>
-          <a class="tier-pick" href="mailto:contact.watchtowerer@gmail.com?subject=Commercial%20Inventory%20Pilot" style="display:block;text-align:center;text-decoration:none;">Request Pilot</a>
-        </div>
-
+      <div class="tier-card">
+        <div class="tier-name">Founding Cohort</div>
+        <p>For local businesses that want to be among the first reviewed listings in the Business Index.</p>
+        <ul>
+          <li>Listing details reviewed by Sentinel</li>
+          <li>Early placement while the directory grows</li>
+        </ul>
+        <button type="button" class="tier-pick" data-plan="photo">Request Founding Cohort</button>
       </div>
 
-      <div class="model-box">
-        <span class="model-tag">CLEAR SCOPE. VERIFIED EVIDENCE.</span>
-        <p>All services are one-time remote engagements.
-        Scope is confirmed before payment. Delivery begins after payment
-        and receipt of complete customer inputs.</p>
-        <p>No certified appraisal, guaranteed resale value or physical
-        pickup is included. No subscription required.</p>
-        <p>Contact: <a href="mailto:contact.watchtowerer@gmail.com">contact.watchtowerer@gmail.com</a></p>
-      </div>
-    </section>
-
-    <section id="signupSection" style="display:none;" inert>
-      <h2>Initialize Node</h2>
-      <div class="form-card">
-        <div class="input-group">
-          <label>Business Name</label>
-          <input type="text" id="biz" placeholder="Ocala Hardware Co." required>
-        </div>
-        <div class="input-group">
-          <label>Contact Name</label>
-          <input type="text" id="contact" placeholder="Primary Operator" required>
-        </div>
-        <div class="input-group">
-          <label>Node Email (Login ID)</label>
-          <input type="email" id="email" placeholder="you@yourbusiness.com" required>
-        </div>
-        <div class="input-group">
-          <label>Node Passkey</label>
-          <input type="password" id="password" placeholder="Min. 6 characters" required>
-        </div>
-        <div class="input-group">
-          <label>Contact Phone</label>
-          <input type="tel" id="phone" placeholder="(352) 555-0199">
-        </div>
-
-        <div class="input-group">
-          <label>Tier</label>
-          <div class="segmented" id="tierSeg">
-            <button type="button" class="seg-btn active" data-tier="Signal" onclick="setTier(this)">Signal</button>
-            <button type="button" class="seg-btn" data-tier="Enforcer" onclick="setTier(this)">Enforcer</button>
-            <button type="button" class="seg-btn" data-tier="Sentinel" onclick="setTier(this)">Sentinel</button>
-          </div>
-        </div>
-
-        <div class="input-group">
-          <label>Billing</label>
-          <div class="segmented" id="intervalSeg">
-            <button type="button" class="seg-btn active" data-interval="monthly" onclick="setInterval_(this)">Monthly</button>
-            <button type="button" class="seg-btn" data-interval="annual" onclick="setInterval_(this)">Annual (save 2mo)</button>
-          </div>
-        </div>
-
-        <div class="input-group">
-          <label>Ad Add-ons (optional)</label>
-          <div class="checkbox-row"><input type="checkbox" id="addonBoost"> <label for="addonBoost" style="margin:0;text-transform:none;">Boost — $25/mo</label></div>
-          <div class="checkbox-row"><input type="checkbox" id="addonFeatured"> <label for="addonFeatured" style="margin:0;text-transform:none;">Featured — $75/mo</label></div>
-        </div>
-
-        <div class="input-group">
-          <label>Notes</label>
-          <textarea id="notes" rows="3" placeholder="Anything about your material streams or logistics we should know."></textarea>
-        </div>
-
-        <button class="submit-btn" id="submitBtn" onclick="handleSubmit()">Provision Node &amp; Continue to Payment</button>
-        <div class="msg" id="formMsg"></div>
-      </div>
-    </section>
-
-    <p class="contact-line">Questions? <a href="mailto:contact.watchtowerer@gmail.com">contact.watchtowerer@gmail.com</a></p>
-  </div>
-
-  <!-- ============ LOGGED-IN WORKSPACE ============ -->
-  <div id="workspaceView">
-    <div id="loadingState" style="text-align:center;padding:60px 0;color:var(--muted);font-family:var(--mono);font-size:13px;">LOADING NODE&hellip;</div>
-    <div id="workspaceBody" style="display:none;">
-      <div class="ws-header">
-        <div class="ws-hello">Welcome back, <span id="wsBizName" style="color:var(--green);"></span></div>
-        <div class="ws-tier" id="wsTier"></div>
+      <div class="tier-card">
+        <div class="tier-name">Verified</div>
+        <p>For businesses that want their listing checked and clearly labeled as verified.</p>
+        <ul>
+          <li>Business details confirmed with you</li>
+          <li>Verification label on your listing</li>
+        </ul>
+        <button type="button" class="tier-pick" data-plan="intelligence">Request Verification</button>
       </div>
 
-      <div class="tab-bar" id="tabBar">
-        <button class="tab-btn active" data-tab="overview">Overview</button>
-        <button class="tab-btn" data-tab="redemptions" disabled hidden>Redemptions</button>
-        <button class="tab-btn" data-tab="pickups">Pickups</button>
-        <button class="tab-btn" data-tab="streams">My Streams</button>
-        <button class="tab-btn" data-tab="marketing">Marketing</button>
-        <button class="tab-btn" data-tab="support">Support</button>
-        <button class="tab-btn" data-tab="billing">Billing</button>
+      <div class="tier-card featured">
+        <div class="tier-name">Featured</div>
+        <p>For businesses that want added visibility alongside a verified listing.</p>
+        <ul>
+          <li>Everything in Verified</li>
+          <li>Featured placement in the directory</li>
+        </ul>
+        <button type="button" class="tier-pick" data-plan="inventory">Request Featured Listing</button>
       </div>
 
-      <div class="tab-panel active" data-panel="overview">
-        <div class="stat-row">
-          <div class="stat"><div class="v" id="statWtwr">&mdash;</div><div class="l">WTWR Redeemed</div></div>
-          <div class="stat"><div class="v" id="statOffset">&mdash;</div><div class="l">AP&rarr;AR Flip Value</div></div>
-        </div>
-        <div id="overviewEmpty" class="empty-state" style="display:none;">
-          <strong>Historical account records are preserved.</strong> New redemption activity is currently unavailable — these numbers update automatically the moment it happens.
-        </div>
-        <div class="empty-state">
-          <strong>Material diverted:</strong> not shown yet. Sharing intake/diversion data with business accounts needs an operator sign-off on data access before this can be wired up honestly.
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="redemptions" inert>
-        <div class="stat-row" style="grid-template-columns:1fr;">
-          <div class="stat"><div class="v" id="rdmAllTimeTotal">&mdash;</div><div class="l">All-Time WTWR Redeemed</div></div>
-        </div>
-
-        <div class="rdm-card">
-          <h3>Redeem a Customer's Code</h3>
-          <div id="rdmScanner"></div>
-          <button class="scan-btn" id="rdmScanToggle" onclick="toggleScanner()">Start Camera Scan</button>
-
-          <div class="input-group" style="margin-top:16px;">
-            <label>Or Paste Code Manually</label>
-            <textarea id="rdmManualCode" rows="2" placeholder="If the scan fails, ask the customer to read you the code from their app"></textarea>
-          </div>
-          <div class="input-group">
-            <label>WTWR Amount to Redeem</label>
-            <input type="number" id="rdmAmount" min="0.01" step="0.01" placeholder="e.g. 25.00">
-          </div>
-          <button class="submit-btn" id="rdmSubmitBtn" onclick="submitRedemption()">Redeem</button>
-          <div class="msg" id="rdmMsg"></div>
-        </div>
-
-        <div class="rdm-card">
-          <h3>Redemption Settings</h3>
-          <div class="input-group">
-            <label>Accepting WTWR Right Now</label>
-            <button class="toggle-btn" id="acceptingToggle" onclick="toggleAccepting()">&mdash;</button>
-          </div>
-          <div class="input-group">
-            <label>Multiplier (1.00&ndash;3.00&times;)</label>
-            <div class="stepper">
-              <button type="button" onclick="adjustMultiplier(-0.1)">&minus;</button>
-              <span id="multiplierValue">1.00&times;</span>
-              <button type="button" onclick="adjustMultiplier(0.1)">+</button>
-            </div>
-          </div>
-          <div class="input-group">
-            <label>Monthly Redemption Cap (WTWR, blank = uncapped)</label>
-            <input type="number" id="capInput" min="0.01" step="0.01" placeholder="e.g. 500">
-          </div>
-          <button class="submit-btn" onclick="saveRedemptionSettings()">Save Settings</button>
-          <div class="msg" id="settingsMsg"></div>
-        </div>
-
-        <div class="rdm-card">
-          <h3>Recent Redemptions</h3>
-          <div id="rdmLog"></div>
-          <div class="empty-state" id="rdmLogEmpty" style="display:none;">
-            <strong>No redemptions yet.</strong> This list fills in the moment a customer redeems WTWR at your register.
-          </div>
-        </div>
-      </div>
-      <div class="tab-panel" data-panel="pickups">
-        <div class="stub-card"><span class="stub-tag">Not built yet</span>
-        <h3>Pickups</h3>
-        <p>Upcoming pickup schedule, history, and a way to request an extra a-la-carte pickup. Coming in the next build pass.</p></div>
-      </div>
-      <div class="tab-panel" data-panel="streams">
-        <div class="stub-card"><span class="stub-tag">Not built yet</span>
-        <h3>My Streams</h3>
-        <p>Edit the material types your business generates (cardboard, metals, plastics, e-waste, etc.) — this drives routing and payout. Coming in the next build pass.</p></div>
-      </div>
-      <div class="tab-panel" data-panel="marketing">
-        <div class="stub-card"><span class="stub-tag">Not built yet</span>
-        <h3>Marketing</h3>
-        <p>Ad creative uploads for Boost/Featured holders, where your ads currently appear, and your referral link + credit earned. Coming in the next build pass.</p></div>
-      </div>
-      <div class="tab-panel" data-panel="support">
-        <div class="stub-card"><span class="stub-tag">Not built yet</span>
-        <h3>Support</h3>
-        <p>One intake for maintenance/service tickets, suggestions, complaints, and staff education requests, with status tracking. Coming in the next build pass.</p></div>
-      </div>
-      <div class="tab-panel" data-panel="billing">
-        <div class="stub-card"><span class="stub-tag">Not built yet</span>
-        <h3>Billing</h3>
-        <p>Current tier, renewal date, upgrade/downgrade and monthly/annual switching via the Stripe Customer Portal, ad add-ons, and invoice history. Coming in the next build pass.</p></div>
-      </div>
     </div>
-  </div>
 
-</div>
-
-<script>
-const SUPABASE_URL = 'https://eypovuxuddiqgncjdpkq.supabase.co';
-const SUPABASE_ANON = 'sb_publishable_ZlykauNc-3YY80w6nxzsKw_Z2lgAgU1';
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
-
-let selectedTier = 'Signal';
-let selectedInterval = 'monthly';
-let currentBusinessId = null;
-let currentMultiplier = 1.00;
-let currentAccepting = true;
-let scannerRunning = false;
-let html5QrCode = null;
-
-function setTier(btn){
-  document.querySelectorAll('#tierSeg .seg-btn').forEach(b=>b.classList.remove('active'));
-  btn.classList.add('active');
-  selectedTier = btn.dataset.tier;
-}
-function setInterval_(btn){
-  document.querySelectorAll('#intervalSeg .seg-btn').forEach(b=>b.classList.remove('active'));
-  btn.classList.add('active');
-  selectedInterval = btn.dataset.interval;
-}
-function pickTier(btn){
-  const seg = document.querySelector(`#tierSeg .seg-btn[data-tier="${btn.dataset.tier}"]`);
-  if (seg) setTier(seg);
-  document.getElementById('signupSection').scrollIntoView({behavior:'smooth'});
-}
-
-async function handleSubmit(){
-  return; // Legacy operation disabled pending release approval.
-
-  const bizName = document.getElementById('biz').value.trim();
-  const contactName = document.getElementById('contact').value.trim();
-  const email = document.getElementById('email').value.trim();
-  const password = document.getElementById('password').value;
-  const phone = document.getElementById('phone').value.trim();
-  const notes = document.getElementById('notes').value.trim();
-  const btn = document.getElementById('submitBtn');
-  const msg = document.getElementById('formMsg');
-
-  msg.className = 'msg';
-  msg.textContent = '';
-
-  if (!bizName || !contactName || !email || !password) {
-    msg.className = 'msg error';
-    msg.textContent = 'Business name, contact name, email, and passkey are required.';
-    return;
-  }
-  if (password.length < 6) {
-    msg.className = 'msg error';
-    msg.textContent = 'Passkey must be at least 6 characters.';
-    return;
-  }
-
-  btn.disabled = true;
-  btn.textContent = 'Creating account…';
-
-  const { data: authData, error: authError } = await sb.auth.signUp({ email, password });
-  if (authError) {
-    msg.className = 'msg error';
-    msg.textContent = authError.message;
-    btn.disabled = false;
-    btn.textContent = 'Provision Node & Continue to Payment';
-    return;
-  }
-
-  if (!authData.user) {
-    msg.className = 'msg error';
-    msg.textContent = 'Account created — check your email to confirm, then sign back in.';
-    btn.disabled = false;
-    btn.textContent = 'Provision Node & Continue to Payment';
-    return;
-  }
-
-  btn.textContent = 'Linking ledger…';
-  const { error: dbError } = await sb.from('businesses').insert([{
-    auth_id: authData.user.id,
-    business_name: bizName,
-    contact_name: contactName,
-    email,
-    phone,
-    tier: selectedTier,
-    notes,
-  }]);
-
-  if (dbError) {
-    console.error('Ledger error:', dbError);
-    msg.className = 'msg error';
-    msg.textContent = 'Account created, but we could not save your business profile. Contact contact.watchtowerer@gmail.com.';
-    btn.disabled = false;
-    btn.textContent = 'Provision Node & Continue to Payment';
-    return;
-  }
-
-  btn.textContent = 'Redirecting to payment…';
-  const { data: sessionData } = await sb.auth.getSession();
-  const accessToken = sessionData && sessionData.session ? sessionData.session.access_token : null;
-
-  const addons = [];
-  if (document.getElementById('addonBoost').checked) addons.push('boost');
-  if (document.getElementById('addonFeatured').checked) addons.push('featured');
-
-  try {
-    const res = await fetch('/api/create-business-checkout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ access_token: accessToken, tier: selectedTier, interval: selectedInterval, addons }),
-    });
-    const out = await res.json();
-    if (!res.ok || !out.url) {
-      throw new Error(out.error || 'Checkout could not be started.');
-    }
-    window.location.href = out.url;
-  } catch (err) {
-    console.error('Checkout error:', err);
-    msg.className = 'msg error';
-    msg.textContent = 'Your node is set up, but payment setup failed. Contact contact.watchtowerer@gmail.com and we will get billing sorted manually.';
-    btn.disabled = false;
-    btn.textContent = 'Provision Node & Continue to Payment';
-  }
-}
-
-function showCheckoutBanner(status){
-  const el = document.getElementById('checkoutBanner');
-  if (!el) return;
-  if (status === 'success') {
-    el.innerHTML = '<div class="banner">Payment received — sign in to reach your workspace.</div>';
-  } else if (status === 'cancelled') {
-    el.innerHTML = '<div class="banner cancelled">Checkout was cancelled. Your node is saved — pick a tier below whenever you\'re ready.</div>';
-  }
-}
-
-function initTabs(){
-  document.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-      btn.classList.add('active');
-      document.querySelector(`.tab-panel[data-panel="${btn.dataset.tab}"]`).classList.add('active');
-    });
-  });
-}
-
-function signOut(){
-  sb.auth.signOut().then(() => { window.location.href = 'business.html'; });
-}
-
-// ===== Redemptions tab =====
-
-function toggleScanner(){
-  return; // Legacy operation disabled pending release approval.
-
-  const btn = document.getElementById('rdmScanToggle');
-  if (scannerRunning) {
-    html5QrCode.stop().then(() => {
-      html5QrCode.clear();
-      scannerRunning = false;
-      btn.textContent = 'Start Camera Scan';
-      btn.classList.remove('scanning');
-    }).catch(() => {});
-    return;
-  }
-
-  if (!html5QrCode) html5QrCode = new Html5Qrcode('rdmScanner');
-
-  html5QrCode.start(
-    { facingMode: 'environment' },
-    { fps: 10, qrbox: 220 },
-    (decodedText) => {
-      document.getElementById('rdmManualCode').value = decodedText;
-      toggleScanner();
-    },
-    () => {}
-  ).then(() => {
-    scannerRunning = true;
-    btn.textContent = 'Stop Camera';
-    btn.classList.add('scanning');
-  }).catch((err) => {
-    console.error('Camera scan failed to start:', err);
-    const msg = document.getElementById('rdmMsg');
-    msg.className = 'msg error';
-    msg.textContent = 'Could not access the camera. Paste the code manually instead.';
-  });
-}
-
-async function submitRedemption(){
-  return; // Legacy operation disabled pending release approval.
-
-  const code = document.getElementById('rdmManualCode').value.trim();
-  const amount = parseFloat(document.getElementById('rdmAmount').value);
-  const msg = document.getElementById('rdmMsg');
-  msg.className = 'msg';
-  msg.textContent = '';
-
-  if (!code) {
-    msg.className = 'msg error';
-    msg.textContent = 'Scan or paste a redemption code first.';
-    return;
-  }
-  if (!amount || amount <= 0) {
-    msg.className = 'msg error';
-    msg.textContent = 'Enter a WTWR amount greater than zero.';
-    return;
-  }
-
-  const btn = document.getElementById('rdmSubmitBtn');
-  btn.disabled = true;
-  btn.textContent = 'Processing…';
-
-  const { data, error } = await sb.rpc('redeem_wtwr', {
-    p_token: code,
-    p_business_id: currentBusinessId,
-    p_amount: amount,
-  });
-
-  btn.disabled = false;
-  btn.textContent = 'Redeem';
-
-  if (error) {
-    msg.className = 'msg error';
-    msg.textContent = error.message || 'Redemption failed.';
-    return;
-  }
-
-  msg.className = 'msg ok';
-  msg.textContent = `Redeemed ${amount.toFixed(2)} WTWR ($${(amount / 100).toFixed(2)}).`;
-  document.getElementById('rdmManualCode').value = '';
-  document.getElementById('rdmAmount').value = '';
-
-  await refreshRedemptionData();
-}
-
-function renderAcceptingToggle(){
-  const btn = document.getElementById('acceptingToggle');
-  btn.textContent = currentAccepting ? 'Accepting — tap to pause' : 'Paused — tap to resume';
-  btn.classList.toggle('on', currentAccepting);
-}
-
-async function toggleAccepting(){
-  return; // Legacy operation disabled pending release approval.
-
-  currentAccepting = !currentAccepting;
-  renderAcceptingToggle();
-
-  const { error } = await sb.from('businesses').update({ accepting_wtwr: currentAccepting }).eq('id', currentBusinessId);
-  const msg = document.getElementById('settingsMsg');
-  if (error) {
-    currentAccepting = !currentAccepting;
-    renderAcceptingToggle();
-    msg.className = 'msg error';
-    msg.textContent = 'Could not save — try again.';
-    return;
-  }
-  msg.className = 'msg ok';
-  msg.textContent = currentAccepting ? 'Now accepting WTWR redemptions.' : 'Paused — redemptions will be rejected until you resume.';
-}
-
-function renderMultiplier(){
-  document.getElementById('multiplierValue').textContent = currentMultiplier.toFixed(2) + '×';
-}
-
-function adjustMultiplier(delta){
-  const next = Math.round((currentMultiplier + delta) * 100) / 100;
-  currentMultiplier = Math.min(3.00, Math.max(1.00, next));
-  renderMultiplier();
-}
-
-async function saveRedemptionSettings(){
-  return; // Legacy operation disabled pending release approval.
-
-  const capRaw = document.getElementById('capInput').value.trim();
-  const cap = capRaw === '' ? null : parseFloat(capRaw);
-  const msg = document.getElementById('settingsMsg');
-
-  if (capRaw !== '' && (!Number.isFinite(cap) || cap <= 0)) {
-    msg.className = 'msg error';
-    msg.textContent = 'Monthly cap must be a positive number, or blank for uncapped.';
-    return;
-  }
-
-  const { error } = await sb.from('businesses')
-    .update({ multiplier: currentMultiplier, redemption_cap_monthly: cap })
-    .eq('id', currentBusinessId);
-
-  if (error) {
-    msg.className = 'msg error';
-    msg.textContent = error.message || 'Could not save settings.';
-    return;
-  }
-  msg.className = 'msg ok';
-  msg.textContent = 'Settings saved.';
-}
-
-async function refreshRedemptionData(){
-  const { data: business } = await sb.from('businesses').select('wtwr_redeemed').eq('id', currentBusinessId).maybeSingle();
-  if (business) {
-    document.getElementById('rdmAllTimeTotal').textContent = Number(business.wtwr_redeemed || 0).toFixed(2);
-    document.getElementById('statWtwr').textContent = Number(business.wtwr_redeemed || 0).toFixed(2);
-    document.getElementById('overviewEmpty').style.display = Number(business.wtwr_redeemed || 0) === 0 ? 'block' : 'none';
-  }
-
-  const { data: log } = await sb.from('redemptions')
-    .select('id, wtwr_amount, usd_value, created_at')
-    .eq('business_id', currentBusinessId)
-    .order('created_at', { ascending: false })
-    .limit(25);
-
-  const logEl = document.getElementById('rdmLog');
-  const emptyEl = document.getElementById('rdmLogEmpty');
-
-  if (!log || log.length === 0) {
-    logEl.innerHTML = '';
-    emptyEl.style.display = 'block';
-    return;
-  }
-
-  emptyEl.style.display = 'none';
-  logEl.innerHTML = log.map((r) => `
-    <div class="log-row">
-      <div><span class="amt">${Number(r.wtwr_amount).toFixed(2)} WTWR</span> ($${Number(r.usd_value).toFixed(2)})</div>
-      <div class="when">${new Date(r.created_at).toLocaleString()}</div>
+    <div class="other-requests" aria-label="Other business requests" role="group">
+      <button type="button" class="tier-pick" data-request="claim">Claim my listing</button>
+      <button type="button" class="tier-pick" data-request="correction">Listing Correction</button>
+      <button type="button" class="tier-pick" data-request="free-website">Free Basic Website</button>
     </div>
-  `).join('');
-}
+    <p class="section-sub">For a correction, tell us what needs to change. For a free basic website, tell us what customers should know. We’ll follow up to confirm the details.</p>
 
-async function showWorkspace(business){
-  document.getElementById('pitchView').style.display = 'none';
-  document.getElementById('workspaceView').style.display = 'block';
-  document.getElementById('navLinksLoggedOut').style.display = 'none';
-  document.getElementById('navLinksWorkspace').style.display = 'flex';
-  document.getElementById('signOutBtn').addEventListener('click', signOut);
+      <form id="inquiry" hidden method="post" action="/api/commercial-inquiry">
+        <h2>Send a business inquiry</h2>
+        <label>Service<select name="plan_tier" required>
+          <option value="claim">Claim my listing</option>
+          <option value="correction">Listing Correction</option>
+          <option value="free-website">Free Basic Website</option>
+          <option value="photo">Founding Cohort</option>
+          <option value="intelligence">Verified</option>
+          <option value="inventory">Featured</option>
+        </select></label>
+        <label>Name<input name="name" autocomplete="name" required maxlength="100"></label>
+        <label>Business name<input name="business_name" autocomplete="organization" required maxlength="160"></label>
+        <label>Work email<input type="email" name="email" autocomplete="email" required maxlength="254"></label>
+        <label>Request details (at least 10 characters)<textarea name="message" required minlength="10" maxlength="2000" rows="4"></textarea></label>
+        <input name="website" tabindex="-1" aria-hidden="true" autocomplete="off" style="position:absolute;left:-9999px">
+        <label><input type="checkbox" name="consent" required> I agree that Sentinel may store my inquiry and contact me about this request.</label>
+        <button type="submit" class="tier-pick">Send inquiry</button>
+        <p role="status" aria-live="polite"></p>
+      </form>
+      <style>
+        .other-requests{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin:24px 0 14px}
+        #inquiry{max-width:38rem;margin:2rem auto;padding:1.4rem;border:1px solid #E2DCCF;border-top:4px solid #B38A3B;border-radius:12px;background:#FFFFFF;color:#1A2226;scroll-margin-top:6rem}
+        #inquiry h2{font-family:'Source Serif 4',Georgia,serif;font-weight:600;font-size:24px;color:#1F4D3A;margin-bottom:.4rem}
+        #inquiry label{display:block;margin:1rem 0;line-height:1.5}
+        #inquiry :is(input:not([type=checkbox]),select,textarea){display:block;width:100%;margin-top:.35rem;background:#F6F4EF;color:inherit;border:1px solid #CFC6B4;border-radius:8px;padding:.75rem;font:inherit}
+        #inquiry input[type=checkbox]{width:auto;accent-color:#1F4D3A}
+        #inquiry button{background:#1F4D3A;color:#FFFFFF;font-weight:bold;border-color:#1F4D3A}
+        #inquiry [role=status]{overflow-wrap:anywhere;color:#1F4D3A}
+      </style>
+      <script>
+      (()=>{
+        const form=document.querySelector('#inquiry'), status=form.querySelector('[role=status]'), fields=form.elements;
+        let started, key, busy=false;
+        const types={photo:'founding',intelligence:'verify',inventory:'featured',
+          claim:'claim',correction:'correction','free-website':'free-website'};
+        function openInquiry(choice,focus){
+          if(busy)return;
+          if(form.hidden)started=Date.now();
+          form.hidden=false;
+          if(fields.plan_tier.value!==choice){key=null;status.textContent=''}
+          fields.plan_tier.value=choice;
+          form.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+          if(focus)fields.namedItem('name').focus({preventScroll:true});
+        }
+        document.querySelectorAll('[data-plan],[data-request]').forEach(button=>{
+          button.onclick=()=>openInquiry(button.dataset.plan||button.dataset.request,true);
+        });
+        const query=new URLSearchParams(location.search);
+        if(query.has('business')||query.has('type')){
+          fields.business_name.value=(query.get('business')||'').trim().slice(0,160);
+          const choice=Object.keys(types).find(k=>types[k]===query.get('type'));
+          openInquiry(choice||'claim',false);
+        }
+        form.oninput=()=>{key=null;status.textContent=''};
+        form.onsubmit=async event=>{
+          event.preventDefault();
+          if(busy)return;
+          const data=Object.fromEntries(new FormData(form));
+          data.request_type=types[data.plan_tier];
+          if(!['photo','inventory','intelligence'].includes(data.plan_tier))data.plan_tier='intelligence';
+          Object.assign(data,{source:'business',started,consent:fields.consent.checked});
 
-  document.getElementById('wsBizName').textContent = business.business_name;
-  document.getElementById('wsTier').textContent = (business.tier || 'UNASSIGNED').toUpperCase() + ' TIER';
+          busy=true; for(const field of fields) field.disabled=true;status.textContent='Sending…';
+          try {
+            key ||= crypto.randomUUID();
+            const res=await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(data),signal:AbortSignal.timeout(22000)});
+            const result=await res.json();
+            if(res.ok && ['queued','delivered'].includes(result.status) && /^[a-f0-9-]{36}$/i.test(result.receipt)){
+              status.textContent='Inquiry received. Reference '+result.receipt;
+              const choice=fields.plan_tier.value;
+              form.reset();fields.plan_tier.value=choice;key=null;started=Date.now();
+            }else if(res.status===409){key=null;status.textContent='Review your details and submit again.'}
+            else if(res.status===429)status.textContent='Please wait 15 minutes before trying again.';
+            else if(res.status===400){status.textContent='Check your details and retry in a few seconds.';started=Date.now()}
+            else throw Error();
+          }catch{status.textContent='Confirmation unavailable. Retry here or use the email option below.'}
+          finally{busy=false;for(const field of fields) field.disabled=false}
+        };
+      })();
+      </script>
 
-  const wtwr = Number(business.wtwr_redeemed || 0);
-  const offset = Number(business.disposal_cost_saved || 0);
-  document.getElementById('statWtwr').textContent = wtwr.toFixed(2);
-  document.getElementById('statOffset').textContent = '$' + offset.toFixed(2);
-  document.getElementById('overviewEmpty').style.display = wtwr === 0 ? 'block' : 'none';
+    <div class="note">Inquiries are reviewed by a person. Online payments are not open, and sending an inquiry does not commit you to anything. Sentinel will reply by email to confirm details before any listing change.</div>
+  </section>
 
-  currentBusinessId = business.id;
-  currentMultiplier = Number(business.multiplier || 1.00);
-  currentAccepting = business.accepting_wtwr !== false;
-  document.getElementById('rdmAllTimeTotal').textContent = wtwr.toFixed(2);
-  document.getElementById('capInput').value = business.redemption_cap_monthly != null ? business.redemption_cap_monthly : '';
-  renderAcceptingToggle();
-  renderMultiplier();
-  refreshRedemptionData();
+  <p class="contact-line">Questions? <a href="mailto:contact.watchtowerer@gmail.com">Contact Sentinel</a></p>
+</main>
 
-  initTabs();
-  document.getElementById('loadingState').style.display = 'none';
-  document.getElementById('workspaceBody').style.display = 'block';
-}
+<footer class="site-footer">
+  <div>Sentinel · Ocala, FL</div>
+  <nav aria-label="Footer">
+    <a href="https://directory.ocalaassetsecurity.com/business-index/">Business Index</a>
+    <a href="https://directory.ocalaassetsecurity.com/business-index/equine">Equine Hub</a>
+    <a href="/business">Get Verified</a>
+    <a href="/privacy">Privacy Policy</a>
+    <a href="/terms">Terms of Use</a>
+    <a href="mailto:contact.watchtowerer@gmail.com">Contact Sentinel</a>
+  </nav>
+</footer>
 
-async function initPage(){
-  const params = new URLSearchParams(window.location.search);
-  // Legacy checkout status banner disabled.
-
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) return;
-
-  const { data: business } = await sb.from('businesses').select('*').eq('auth_id', session.user.id).maybeSingle();
-  if (!business) return;
-
-  showWorkspace(business);
-}
-
-initPage();
-</script>
 </body>
 </html>

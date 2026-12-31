@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Watchtower — Listing Detail</title>
+    <title>Sentinel — Listing Detail</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@400;500;600;700&display=swap');
@@ -46,7 +46,7 @@
 <body>
 
     <div class="terminal-header">
-        <span>WATCHTOWER // LISTING</span>
+        <span>SENTINEL // LISTING</span>
         <a href="marketplace.html">&#8592; MARKETPLACE</a>
     </div>
 
@@ -80,7 +80,7 @@
 
             content.innerHTML = `
                 <div class="card">
-                    ${l.is_verified ? '<span class="verified-badge">✓ WATCHTOWER VERIFIED</span>' : ''}
+                    ${l.is_verified ? '<span class="verified-badge">✓ SENTINEL VERIFIED</span>' : ''}
                     <div class="card-top">
                         <div class="card-title">${l.material_type || 'Recovered material'}${l.grade ? ' · ' + l.grade : ''}</div>
                         <div class="card-value">${fmtMoney(l.asking_price)}</div>
@@ -113,7 +113,7 @@
                         : '<div class="card-sub">No timeline events on file.</div>'}
                 </div>
 
-                <div class="card-sub" style="margin-top:10px">To make an offer on this material, contact Watchtower directly — offers are coordinated by our team.</div>
+                <div class="card-sub" style="margin-top:10px">To make an offer on this material, contact Sentinel directly — offers are coordinated by our team.</div>
             `;
         }
 

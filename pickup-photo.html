@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Watchtower — Pickup Spot</title>
+    <title>Sentinel — Pickup Spot</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/lite.umd.js"></script>
     <style>
@@ -97,7 +97,7 @@
 <body>
 
     <div class="terminal-header">
-        <span>WATCHTOWER // PICKUP SPOT</span>
+        <span>SENTINEL // PICKUP SPOT</span>
         <a href="index.html">&#8592; HOME</a>
     </div>
 
@@ -364,12 +364,12 @@
             if (!updated || updated.length === 0) {
                 // Either already submitted once, or the bounty moved on somehow.
                 printLog("NO ROWS UPDATED -- ALREADY SAVED OR BOUNTY CHANGED.");
-                showSuccess("This pickup spot looks like it's already saved. Watchtower will collect from here.");
+                showSuccess("This pickup spot looks like it's already saved. Sentinel will collect from here.");
                 return;
             }
 
             printLog("PICKUP SPOT SAVED. BOUNTY IS NOW LIVE.");
-            showSuccess("Pickup spot saved. Watchtower will collect from here.");
+            showSuccess("Pickup spot saved. Sentinel will collect from here.");
         });
 
         (async function init() {
@@ -390,7 +390,7 @@
                 return;
             }
             if (bounty.bounty_status !== null) {
-                showSuccess("This pickup spot is already saved. Watchtower will collect from here.");
+                showSuccess("This pickup spot is already saved. Sentinel will collect from here.");
                 return;
             }
 

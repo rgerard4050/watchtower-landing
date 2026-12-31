@@ -1,0 +1,139 @@
+/* Sentinel brand design tokens and shared navigation */
+:root {
+  --sentinel-paper: #060b10;
+  --sentinel-ink: #eaf1ed;
+  --sentinel-muted: #b5c9c7;
+  --sentinel-gold: #e6bf76;
+  --sentinel-mint: #77ddc2;
+  --sentinel-rule: #395057;
+  --sentinel-card: #101c21;
+  --sentinel-font: "Segoe UI", system-ui, sans-serif;
+}
+
+.sentinel-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--sentinel-ink);
+  text-decoration: none;
+}
+
+.sentinel-brand img {
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+}
+
+.sentinel-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.9rem, 3vw, 2.4rem);
+  font-weight: 600;
+  font-family: var(--sentinel-font);
+  flex-wrap: wrap;
+}
+
+.sentinel-nav a {
+  color: var(--sentinel-ink);
+  text-decoration: none;
+  font-size: 0.875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding-block: 0.6rem;
+}
+
+.sentinel-nav a:hover {
+  color: var(--sentinel-gold);
+}
+
+/* Scoped header */
+.sentinel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(0.8rem, 2vw, 1.25rem) clamp(1rem, 4vw, 2rem);
+  background: var(--sentinel-paper);
+  border-bottom: 1px solid var(--sentinel-rule);
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.sentinel-header .sentinel-brand {
+  font-size: 1.125rem;
+}
+
+.sentinel-header .sentinel-nav {
+  gap: clamp(0.75rem, 2.5vw, 1.5rem);
+}
+
+.sentinel-header .sentinel-nav a {
+  font-size: 0.8125rem;
+}
+
+/* Scoped footer */
+.sentinel-footer {
+  padding: clamp(1.5rem, 4vw, 2.5rem) clamp(1rem, 4vw, 2rem);
+  border-top: 1px solid var(--sentinel-rule);
+  background: var(--sentinel-paper);
+  color: var(--sentinel-ink);
+  text-align: center;
+  font-family: var(--sentinel-font);
+}
+
+.sentinel-footer .legal {
+  font-size: 0.875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sentinel-ink);
+}
+
+.sentinel-footer .legal::before {
+  content: 'Sentinel \00b7 Ocala Asset Security';
+}
+
+/* Responsive: narrow viewports */
+@media (max-width: 390px) {
+  .sentinel-header {
+    padding: 0.75rem 1rem;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .sentinel-header .sentinel-brand {
+    font-size: 1rem;
+  }
+  .sentinel-header .sentinel-nav {
+    order: 2;
+    width: 100%;
+    justify-content: center;
+    gap: clamp(0.6rem, 4vw, 1rem);
+    margin-top: 0.5rem;
+    border-top: 1px solid var(--sentinel-rule);
+    padding-top: 0.5rem;
+  }
+  .sentinel-header .sentinel-nav a {
+    font-size: 0.75rem;
+    padding-block: 0.5rem;
+  }
+  .sentinel-footer {
+    padding: 1.25rem 1rem;
+    font-size: 0.8125rem;
+  }
+}
+
+/* Responsive: desktop 1440px */
+@media (min-width: 1440px) {
+  .sentinel-header .sentinel-brand {
+    font-size: 1.5rem;
+  }
+  .sentinel-header .sentinel-nav a {
+    font-size: 1rem;
+  }
+  .sentinel-footer {
+    font-size: 1rem;
+  }
+}
