@@ -5,17 +5,53 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Regional Commodity Index | Watchtower</title>
+<title>Regional Commodity Index | Sentinel</title>
 <link rel="stylesheet" href="/ticket-scanner.css">
 <link rel="stylesheet" href="/commodity-index.css">
+<script defer src="/receipt-check.js"></script>
 <script defer src="/ticket-scanner.js"></script>
 <script defer src="/commodity-index.js"></script>
 </head>
 <body data-commodity-index="true">
-<header class="mast"><a href="/commodity-index" class="brand"><img src="/icon-192.png" alt="" width="34" height="34"> Watchtower</a><span>Central Florida</span></header>
+<header class="mast"><a href="/commodity-index" class="brand"><img src="/icon-192.png" alt="" width="34" height="34"> Sentinel</a><span>Materials &amp; recovery</span></header>
 <main class="index-main">
-  <section class="intro"><p class="kicker">COMMODITY INDEX</p><h1>Know the value of what you recover.</h1><p>Independent local evidence, practical preparation guidance, and private receipt bookkeeping.</p><nav class="index-nav" aria-label="On this page" hidden id="index-nav"><a href="#regional">Regional prices</a><a href="#upload-heading">Check a payout</a><a href="#bookkeeping">Bookkeeping</a></nav></section>
+  <section class="intro"><p class="kicker">CENTRAL FLORIDA</p><h1>Commodity Index</h1>
+    <p>Check a scale ticket against the rate you were quoted. Compare local payouts when verified prices are available.</p>
+    <nav class="index-nav" aria-label="On this page" hidden id="index-nav"><a href="#regional">Regional prices</a><a href="#upload-heading">Ticket scanner</a><a href="#bookkeeping">Bookkeeping</a><a href="#local-check">Manual check</a></nav>
+  </section>
   <p id="index-status" role="status" aria-live="polite">Checking regional index availability…</p>
+  <details id="local-check" class="panel" open>
+    <summary>Check a payout by hand</summary>
+    <p class="small">Private to this tab. You enter the numbers. No receipt is sent or saved by this tool.</p>
+    <div class="ticket-viewer">
+      <label class="button secondary">View ticket photo<input id="local-photo" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <button type="button" class="button secondary" id="remove-photo" hidden>Remove photo</button>
+      <p id="photo-note" class="small" role="status">Optional · JPEG, PNG or WebP</p>
+      <img id="local-image" alt="Your ticket for manual entry" hidden>
+    </div>
+    <form id="receipt-math" autocomplete="off">
+      <div id="ticket-lines"></div>
+      <template id="line-template">
+        <fieldset class="ticket-line">
+          <legend></legend>
+          <div class="line-grid">
+            <label>Net quantity<input class="field" inputmode="decimal" required maxlength="18" data-qty></label>
+            <label>Unit<select class="field" data-unit><option value="lb">lb</option><option value="kg">kg</option><option value="short ton">US ton</option><option value="each">each</option></select></label>
+            <label><span data-rate-label>USD per lb</span><input class="field" inputmode="decimal" required maxlength="19" data-rate></label>
+            <button type="button" class="button secondary" data-remove>Remove</button>
+          </div>
+        </fieldset>
+      </template>
+      <button type="button" class="button secondary" id="add-line">+ Add another grade</button>
+      <div class="date-grid ticket-totals">
+        <label>Deductions in USD (optional)<input id="ticket-fee" class="field" inputmode="decimal" maxlength="17"></label>
+        <label>Amount paid in USD<input id="ticket-paid" class="field" inputmode="decimal" required maxlength="17"></label>
+      </div>
+      <button type="submit" class="button primary">Check payout</button>
+      <p id="math-answer" role="status" aria-live="polite" hidden></p>
+      <div class="math-footer"><span>Each line rounds to the nearest cent before deductions.</span><button class="button secondary" type="reset">Clear all</button></div>
+    </form>
+  </details>
   <div id="index-content" hidden>
   <section id="regional" class="panel" aria-labelledby="regional-title">
     <div class="section-head"><h2 id="regional-title">Regional commodity benchmark</h2><span id="as-of" class="counter"></span></div>
@@ -26,9 +62,9 @@
     <p id="index-period" class="small"></p>
     <details><summary>Operator-approved local facilities</summary><ul id="facility-links" class="facility-list"></ul><p class="small">Directory links identify approved facilities, not endorsements or current price quotes.</p></details>
   </section>
-  <p class="small">OCR speed varies with connection and receipt legibility. Complete the security check first.</p>
+  <p class="small">Automatic reading requires the security check. Check each result against your printed receipt.</p>
   <section class="panel" aria-labelledby="upload-heading">
-    <div class="section-head"><h2 id="upload-heading">10-Second Payout Check</h2><span class="counter" id="selection-count">0 / 30</span></div>
+    <div class="section-head"><h2 id="upload-heading">Scan scale tickets</h2><span class="counter" id="selection-count">0 / 30</span></div>
     <p id="session-message" role="status" aria-live="polite">Checking scanner availability…</p>
     <div id="challenge" hidden></div>
     <div id="drop-zone" class="drop">
@@ -42,7 +78,7 @@
       <input class="visually-hidden" id="camera-input" type="file" accept="image/*" capture="environment">
       <input class="visually-hidden" id="file-input" type="file" multiple accept="image/jpeg,image/png,application/pdf,image/*">
     </div>
-    <p class="small">Keep the whole receipt visible. Cover seller ID, address and any payment details before taking the photo. Photos are processed by an approved OCR service; Watchtower does not retain raw documents.</p>
+    <p class="small">Keep the whole receipt visible. Cover seller ID, address and any payment details before taking the photo. Photos are processed by an approved OCR service; Sentinel stores the extracted records separately from the photo.</p>
     <ul id="queue" class="queue" aria-label="Selected receipts"></ul>
     <label class="consent"><input id="process-consent" type="checkbox"> <span>I consent to processing these receipts and storing redacted private bookkeeping for this guest session.</span></label>
     <label class="consent"><input id="anonymous-consent" autocomplete="off" type="checkbox"> <span>Allow Sentinel to keep stripped, anonymous commodity/weight/price/date stats for local Ocala market benchmarks (my raw ticket photo and personal details are still deleted after 24 hours if unclaimed).</span></label>
@@ -70,6 +106,6 @@
   </section>
   </div>
 </main>
-<footer>Watchtower Commodity Intelligence · historical evidence only · no live payments</footer>
+<footer>Sentinel Commodity Index · historical evidence only · no live payments</footer>
 </body>
 </html>

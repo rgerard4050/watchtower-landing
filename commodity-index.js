@@ -28,12 +28,21 @@ function region(){
 async function load(){
   try{
     const res=await fetch('/api/resident?resource=commodity-index',{cache:'no-store',credentials:'same-origin'});
-    if(!res.ok)throw Error(res.status===403?'Commodity Index is not enabled.':'Regional index temporarily unavailable.');
+    if(!res.ok)throw Error();
     index=await res.json();
+    if(!Array.isArray(index.counties)||!index.counties.length||!index.counties.every(c=>typeof c==='string'&&c.trim())||
+       !Array.isArray(index.facilities)||!Array.isArray(index.benchmarks)||!index.as_of)throw Error();
     for(const county of index.counties){const option=el('option',county);option.value=county;$('region').append(option);}
-    $('as-of').textContent='As of '+index.as_of;$('index-status').hidden=true;$('index-content').hidden=false;$('index-nav').hidden=false;region();
+    region();
+    $('as-of').textContent='As of '+index.as_of;
+    $('index-status').hidden=true;$('index-content').hidden=false;$('index-nav').hidden=false;
+    if(!$('local-check').contains(document.activeElement)&&!$('local-image').src&&
+       ![...$('receipt-math').querySelectorAll('input')].some(input=>input.value))$('local-check').open=false;
     document.dispatchEvent(new CustomEvent('watchtower-commodity-index-ready'));
-  }catch(e){$('index-status').textContent=e.message||'Regional index unavailable.';}
+  }catch{
+    $('index-content').hidden=$('index-nav').hidden=true;
+    $('index-status').textContent='Regional prices and online scanning are unavailable. You can still check a receipt below.';
+  }
 }
 $('region').addEventListener('change',region);
 const today=new Date().toISOString().slice(0,10);$('book-from').value=today.slice(0,4)+'-01-01';$('book-to').value=today;
@@ -45,7 +54,7 @@ async function book(action){
   if(!sessionActive||scannerBusy||working)return;
   const from=$('book-from').value,to=$('book-to').value;
   if(!from||!to||from>to){$('book-status').textContent='Choose a valid date range.';return;}
-  working=true;buttons();$('book-status').textContent='Reading private receipt records…';
+  working=true;buttons();$('book-from').disabled=$('book-to').disabled=true;$('book-status').textContent='Reading private receipt records…';
   try{
     const result=await window.WatchtowerTicketScanner.request({action,from,to},action==='export');
     if(action==='export'){
@@ -58,9 +67,9 @@ async function book(action){
       $('book-results').hidden=false;$('book-status').textContent=result.receipt_count?'Private bookkeeping totals for selected range.':'No receipts in the selected range.';
     }
   }catch(e){$('book-results').hidden=true;$('book-status').textContent=e.message;}
-  finally{working=false;buttons();}
+  finally{working=false;$('book-from').disabled=$('book-to').disabled=false;buttons();}
 }
 $('book-summary').addEventListener('click',()=>book('bookkeeping'));$('book-export').addEventListener('click',()=>book('export'));
-for(const id of ['book-from','book-to'])$(id).addEventListener('change',()=>{$('book-results').hidden=true;});
+for(const id of ['book-from','book-to'])$(id).addEventListener('input',()=>{$('book-results').hidden=true;if(sessionActive)$('book-status').textContent='Choose a date range for your private records.';});
 load();
 })();

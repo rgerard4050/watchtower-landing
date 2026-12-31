@@ -17,21 +17,27 @@ function update(){
   document.dispatchEvent(new CustomEvent('watchtower-ticket-session',{detail:{active:session,busy}}));
   $('selection-count').textContent=queue.length+' / '+MAX;
   $('queue').replaceChildren();
-  queue.forEach((f,i)=>{const li=text('li','');li.append(text('span','Receipt '+(i+1)+' · '+Math.ceil(f.size/1024)+' KB'));const remove=text('button','Remove');remove.type='button';remove.disabled=busy;remove.addEventListener('click',()=>{queue.splice(i,1);update();});li.append(remove);$('queue').append(li);});
+  queue.forEach((f,i)=>{const li=text('li','');li.append(text('span','Receipt '+(i+1)+' · '+Math.ceil(f.size/1024)+' KB'));const remove=text('button','Remove');remove.type='button';remove.disabled=busy;remove.addEventListener('click',()=>{queue.splice(i,1);resetConsent();update();});li.append(remove);$('queue').append(li);});
   $('scan').disabled=busy||!session||!queue.length||!$('process-consent').checked;
   $('process-consent').disabled=busy;$('anonymous-consent').disabled=busy;
   $('camera-input').disabled=busy;$('file-input').disabled=busy;
   $('export').disabled=busy||!ids.size;
 }
+function resetConsent(){
+  $('process-consent').checked=false;
+  $('anonymous-consent').checked=false;
+}
 function add(files){
   if(busy)return;
-  let invalid=0;
+  let invalid=0;const previous=queue.length;
   for(const f of files){
     if(queue.length>=MAX){invalid++;continue;}
-    if(!f.size||f.size>30_000_000||(!f.type.startsWith('image/')&&f.type!=='application/pdf')){invalid++;continue;}
+    if(!f.size||f.size>(f.type==='application/pdf'?MAX_BYTES:30_000_000)||(!f.type.startsWith('image/')&&f.type!=='application/pdf')){invalid++;continue;}
     queue.push(f);
   }
-  if(invalid)errorMessage('Some files were not added. Choose up to 30 photos or PDFs (PDFs must be under 2.75 MB).');
+  if(queue.length!==previous)resetConsent();
+  if(invalid)errorMessage('Skipped '+invalid+'. Choose up to 30 files. Photos must be 30 MB or less and PDFs 2.75 MB or less.');
+  else if(session)errorMessage('Ready to scan.');
   update();
 }
 for(const id of ['camera-input','file-input'])$(id).addEventListener('change',e=>{add(e.target.files);e.target.value='';});
@@ -107,19 +113,24 @@ function render(result,number){
 }
 $('scan').addEventListener('click',async()=>{
   if(busy||!session||!$('process-consent').checked||!queue.length)return;
-  busy=true;const files=queue.splice(0),share=$('anonymous-consent').checked;update();$('results-section').hidden=false;$('progress-region').hidden=false;
+  busy=true;contributed=0;const files=queue.splice(0),retry=[],share=$('anonymous-consent').checked;update();$('results-section').hidden=false;$('progress-region').hidden=false;
   $('progress').max=files.length;$('progress').value=0;
   for(let i=0;i<files.length;i++){
     $('progress-label').textContent='Processing receipt '+(i+1)+' of '+files.length;
     let result;
     try{const document=await fileData(files[i]);const data=await api({action:'upload',consent_to_process:true,publication_consent:false,anonymous_stats_consent:share,documents:[document]});result=data.results?.[0]||{status:'failed',message:'No receipt response.'};}
     catch(e){result={status:'failed',message:e.message};}
+    if(result.status==='failed')retry.push(files[i]);
     results.push(result);if(result.ticket_id)ids.add(result.ticket_id);render(result,results.length);
     $('progress').value=i+1;$('progress-count').textContent=(i+1)+' / '+files.length;
   }
-  $('progress-label').textContent='Batch complete';const pending=results.filter(r=>r.reward_status==='pending_corroboration').length;
+  queue.push(...retry);
+  $('progress-label').textContent=retry.length?'Batch complete · '+retry.length+' not processed. Review before retrying.':'Batch complete';
+  if(retry.length)errorMessage('Unprocessed receipts are still selected. Remove any you want to replace. Review consent before trying again.');
+  else errorMessage('Ready to scan.');
+  const pending=results.filter(r=>r.reward_status==='pending_corroboration').length;
   $('reward-summary').textContent='WTWR dry-run only · '+pending+' receipt'+(pending===1?'':'s')+' pending independent review · no credits issued';
-  $('anonymous-consent').checked=false;
+  resetConsent();
   busy=false;update();
 });
 $('export').addEventListener('click',async()=>{
@@ -127,6 +138,7 @@ $('export').addEventListener('click',async()=>{
   try{const csv=await api({action:'export',ticket_ids:[...ids]},true);const url=URL.createObjectURL(csv),a=document.createElement('a');a.href=url;a.download='watchtower-ticket-bookkeeping.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   catch(e){errorMessage(e.message);}
 });
+resetConsent();
 if(document.body.dataset.commodityIndex==='true'){
   document.addEventListener('watchtower-commodity-index-ready',initialize,{once:true});
 }else initialize();
