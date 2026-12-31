@@ -129,12 +129,12 @@ export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup,onHover}
   return new gl.Marker({element});
  };
  const ro=new ResizeObserver(()=>map.resize());ro.observe(map.getContainer());
- const kindOf=p=>kinds.nonprofit.has(p.id)?'nonprofit':(kinds.verified.has(p.id)||p.verified||p.featured)?'verified':'standard';
+ const kindOf=p=>kinds.nonprofit.has(p.id)?'nonprofit':(kinds.verified.has(p.id)||p.verified)?'verified':'standard';
  function decorate(fc){
   for(const f of fc.features){
    const k=kindOf(f.properties);
    f.properties.pinKind=k;
-   f.properties.badge=kinds.nonprofit.has(f.properties.id)?'IRS 501(c)(3) Nonprofit':kinds.verified.has(f.properties.id)?'Sentinel Verified':f.properties.verified?'Verified':f.properties.featured?'Featured':'';
+   f.properties.badge=kinds.nonprofit.has(f.properties.id)?'IRS 501(c)(3) Nonprofit':kinds.verified.has(f.properties.id)?'Sentinel Verified':f.properties.verified?'Owner verified':f.properties.featured?'Featured':'';
   }
   return fc;
  }

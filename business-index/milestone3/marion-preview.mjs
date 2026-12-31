@@ -233,19 +233,11 @@ put('assets/dbpr-verified.json',JSON.stringify(Object.fromEntries([
   ...[...dbpr].map(([id,s])=>[id,s.licenses.map(l=>l.license_number)]),
   ...[...contractors].map(([id,p])=>[id,p.licenses.map(l=>l.number)])])));
 put('assets/modern-search.css',ui('search-ui/modern-search.css').toString()+searchStampCss+categoryGuideCss+'\r\na:hover,a:focus-visible{color:#8a5a12;text-decoration:underline;text-underline-offset:.2em}.directory-links li a:hover,.directory-links li a:focus-visible{border-color:#b08d3e;background:#f7efe0;color:#143528;text-decoration:none}'+'\r\n/* Privacy Policy and Terms of Use footer links */\r\n.footer-legal{margin:.6rem 0 0}.footer-legal a{color:#1f4d3a;font-weight:700;text-decoration:underline;text-decoration-color:#c9a14a;text-underline-offset:.2em;padding:.05rem .2rem;border-radius:.25rem}.footer-legal a:hover,.footer-legal a:focus-visible{color:#8a5a12;background:#f7efe0;text-decoration-color:#8a5a12}\r\n');
-{
-  const js=ui('search-ui/modern-search.js').toString();
-  const badgeAnchor=" for(const [key,label] of localLabels)if(r.local?.[key])out+='<span class=\"badge local-badge'";
-  const loadAnchor="load('equine').catch(()=>[])]);";
-  const rowAnchor="city,type,order,n,words:n.split(' '),";
-  const destructure="const [data,points,icons,featured,state,equineIds]=";
-  for(const a of [badgeAnchor,loadAnchor,rowAnchor,destructure])assert.equal(js.split(a).length-1,1,'modern-search.js anchor: '+a);
-  put('assets/modern-search.js',js
-    .replace(badgeAnchor,()=>"  if(r.dbpr?.length)out+='<span class=\"badge dbpr-badge\">Sentinel Verified · FL DBPR '+r.dbpr.map(n=>'#'+escape(n)).join(', ')+'</span>';\n"+badgeAnchor)
-    .replace(loadAnchor,()=>"load('equine').catch(()=>[]),\n   // Build-generated FL DBPR Current/Active license stamps (id -> license numbers).\n   load('dbpr-verified').catch(()=>({}))]);")
-    .replace(destructure,()=>"const [data,points,icons,featured,state,equineIds,dbprStamps]=")
-    .replace(rowAnchor,()=>"dbpr:dbprStamps[id]||null,"+rowAnchor));
-}
+// Source by exception to the Overture release. Only listing IDs leave the build.
+put('assets/listing-sources.json',JSON.stringify({
+  dbpr:[...contractors.keys()].sort(),sunbiz:[...sunbiz.keys()].sort(),
+  irs:[...nonprofits.keys()].sort(),irsMatches:[...nonprofitBadges.keys()].sort()
+}));
 put('assets/search-fl.json',JSON.stringify(rows));
 // Coordinates of removed duplicate copies leave with them; every kept listing keeps its own point.
 const coords=Object.fromEntries(Object.entries(JSON.parse(read('assets/marion-coordinates.json'))).filter(([id])=>!removedIds.has(id)));
@@ -286,7 +278,10 @@ function relatedBusinessesHtml(id,industry,isServiceArea){
   const items=picks.map(([n,pid,c])=>'<li>'+link('profiles/'+pid,escape(n)+'<span>'+escape(c)+'</span>')+'</li>').join('');
   return '<section class="related-businesses" aria-label="More in '+escape(industry)+' in Marion County"><h2>More in '+escape(industry)+' in Marion County</h2><ul class="directory-links">'+items+'</ul><p>'+link('industries/'+slug(industry),'View all '+fmt(pool.length)+' '+escape(industry)+' listings in Marion County')+'</p></section>';
 }
-const freeWebsiteOfferHtml='<section class="free-website-offer"><h2>No website listed yet?</h2><p>Sentinel builds a free basic one-page website for verified Marion County businesses — built for fast mobile calls, with zero monthly hosting trap.</p><p><a href="/business-index/free-website">See a live example &amp; why local competitors win calls with one</a></p></section>';
+const freeWebsiteOfferHtml=claim=>'<section class="free-website-offer"><h2>No website listed yet?</h2>'+
+  '<p>Verified Marion County businesses can request a free one-page site with their services and contact details.</p>'+
+  '<p><a class="cta" href="'+claim+'&amp;type=free-website">Request a free website</a> '+
+  '<a href="/business-index/free-website">See what is included</a></p></section>';
 // A reviewed URL removal applies only while the listing still links to that exact URL.
 const websiteClears=new Map((overrides.websiteClears||[]).map(r=>[r.id,r.listed_url]));
 function profileDetails(html,name,city,path,industry,id){
@@ -322,7 +317,7 @@ function profileDetails(html,name,city,path,industry,id){
     websiteClears.delete(id);
   }
   if(!html.includes('Visit business website</a>')){
-    html=html.replace(/<div class="profile-actions">[\s\S]*?<\/div>/,m=>m+freeWebsiteOfferHtml);
+    html=html.replace(/<div class="profile-actions">[\s\S]*?<\/div>/,m=>m+freeWebsiteOfferHtml(claim));
   }
   const relatedStrip=relatedBusinessesHtml(id,industry,isServiceArea);
   if(relatedStrip&&html.includes('<h2>Source and verification</h2>')){
@@ -495,7 +490,7 @@ put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>i
 // Free Basic Website landing page for Marion County businesses without a website.
 {
   const title='Free Basic Website for Verified Marion County Businesses';
-  const description='Why local Marion County businesses with a fast mobile website win more calls than Facebook-only competitors, plus a live preview of Sentinel\'s free basic one-page site.';
+  const description='Request a free one-page website for a verified Marion County business. Share your services, service area and preferred contact details with customers.';
   const canonical=publicUrl('free-website');
   trails.set('free-website',breadcrumbs(directory,[['free-website','Free Basic Website']]));
   page('free-website','<!doctype html><html lang="en"><head><meta charset="utf-8">'+
@@ -506,28 +501,16 @@ put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>i
     '<header><a class="brand" href="'+base+'/"><img width="44" height="44" src="'+base+'/assets/sentinel-logo.png" alt="" style="vertical-align:middle"> Sentinel Business Index</a><nav><a href="'+base+'/">Directory</a> <a href="'+base+'/locations/fl/12083">Marion County</a> <a href="'+base+'/industries">Industries</a></nav></header>'+
     '<main><article class="profile">'+
     '<nav class="breadcrumb" aria-label="Breadcrumb"><a href="'+base+'/">Directory</a> <span aria-hidden="true">&#8250;</span> <span aria-current="page">Free Basic Website</span></nav>'+
-    '<section class="hero"><p class="eyebrow">Free for Verified Marion County Businesses</p><h1>A Clean One-Page Website That Wins Mobile Calls</h1><p class="lede">No monthly hosting trap, no agency fluff. Just a fast, honest page that shows your license, your service area, and a one-tap call button.</p><p><a class="cta" href="https://www.ocalaassetsecurity.com/business?service=free-website">Claim your listing &amp; request your free site</a></p></section>'+
-    '<h2>Why local competitors with a website win more jobs</h2>'+
-    '<p>Word of mouth and Facebook referrals are great, but when a homeowner or property manager in Ocala, Belleview, or Silver Springs needs work done today, they search Google on their phone. Here is what happens when your competitor has a basic website and you do not:</p>'+
-    '<div class="benefit-grid">'+
-    '<div class="benefit-card"><h3>1. Google Search &amp; Maps visibility</h3><p>Google ranks businesses with a real, fast webpage ahead of Facebook-only pages when locals search for trades, repairs, and services near them.</p></div>'+
-    '<div class="benefit-card"><h3>2. Instant tap-to-call on phones</h3><p>Customers on mobile do not want to log into social media or dig through old posts. A clean one-page site puts your phone number and service area right at the top.</p></div>'+
-    '<div class="benefit-card"><h3>3. Verified license &amp; Sunbiz trust</h3><p>Displaying your active FL DBPR license or Florida Sunbiz registration separates you from unlicensed fly-by-night operators before the customer even dials.</p></div>'+
-    '<div class="benefit-card"><h3>4. You own a clean link</h3><p>Get a dependable URL you can text to customers, print on estimates, and attach to your Google Business Profile without competing ads or algorithm changes.</p></div>'+
-    '</div>'+
-    '<h2>What your free basic one-page site includes</h2>'+
-    '<div class="website-preview-card" aria-label="Example free basic one-page website">'+
-    '<div class="website-preview-bar"><span>Live Layout Preview · One-Page Mobile Site</span><span>Sentinel Verified</span></div>'+
-    '<div class="website-preview-body">'+
-    '<p class="eyebrow">Fence &amp; Gate Service · Ocala / Marion County, FL</p>'+
-    '<h3>Example: Marion County Trade &amp; Service LLC</h3>'+
-    '<p class="dbpr-stamp"><span class="sunbiz-badge">FL Sunbiz Active · Sentinel Verified</span><span class="dbpr-detail">Service-area business · No home address exposed</span></p>'+
-    '<p class="website-preview-meta">Serving Ocala, Belleview, Silver Springs, and Summerfield · Mon–Fri 7:30 AM – 5:30 PM</p>'+
-    '<div class="profile-actions"><a class="cta" href="https://www.ocalaassetsecurity.com/business?service=free-website">Call (352) 555-0199</a> <a class="cta-secondary" href="https://www.ocalaassetsecurity.com/business?service=free-website">Request an estimate</a></div>'+
-    '<ul class="website-preview-services"><li>Wood &amp; Vinyl Fencing</li><li>Farm &amp; Pasture Gates</li><li>Storm &amp; Gate Repair</li><li>Free On-Site Estimates</li></ul>'+
-    '<p class="meta">Built free for verified Marion County businesses. Zero monthly trap — just claim and verify your Sentinel listing.</p>'+
-    '</div></div>'+
-    '<div class="profile-actions"><a class="cta" href="https://www.ocalaassetsecurity.com/business?service=free-website">Claim your listing &amp; request your free basic site</a> <a class="cta-secondary" href="'+base+'/">Back to Business Index</a></div>'+
+    '<section class="hero"><p class="eyebrow">For verified Marion County businesses</p><h1>A free one-page website for your business</h1>'+
+    '<p class="lede">Give customers one link to see what you do, where you work and how to reach you.</p>'+
+    '<p><a class="cta" href="https://www.ocalaassetsecurity.com/business?type=free-website">Request a free website</a></p></section>'+
+    '<h2>What your page includes</h2><div class="benefit-grid">'+
+    '<div class="benefit-card"><h3>Services</h3><p>List the work you do and the kinds of requests you accept.</p></div>'+
+    '<div class="benefit-card"><h3>Coverage</h3><p>Show customers which towns you serve without publishing a home address.</p></div>'+
+    '<div class="benefit-card"><h3>Contact details</h3><p>Let customers call from a phone using the business number you approve.</p></div>'+
+    '<div class="benefit-card"><h3>Business credentials</h3><p>Show the relevant license or registration details after review.</p></div></div>'+
+    '<section class="website-preview-card"><h2>What to send</h2><p>Include your business name, the services you want to highlight, your service area and your preferred contact method. We will follow up to confirm the details.</p></section>'+
+    '<div class="profile-actions"><a class="cta" href="https://www.ocalaassetsecurity.com/business?type=free-website">Claim your listing &amp; request your free basic site</a> <a class="cta-secondary" href="'+base+'/">Back to Business Index</a></div>'+
     '</article></main><footer><a href="'+base+'/">Business Index</a> · '+link('sources','Sources and verification')+'</footer></body></html>');
 }
 const xml='<?xml version="1.0" encoding="UTF-8"?>\n';

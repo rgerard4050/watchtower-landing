@@ -170,7 +170,8 @@ for(const p of pages){
       assert(!h.includes('<dt>County</dt>'),p+' doubled County on service-area profile');
     }
     if(h.includes('<dt>Industry</dt>'))assert(h.includes('<dt>Industry</dt><dd><a href="/business-index/industries/'),p+' industry not clickable');
-    if(!h.includes('Visit business website</a>'))assert(h.includes('class="free-website-offer"')&&h.includes('/business-index/free-website'),p+' missing free website offer');
+    if(!h.includes('Visit business website</a>'))assert(h.includes('class="free-website-offer"')&&h.includes('/business-index/free-website')&&
+      h.includes('href="'+verificationUrl+'?business='+encodeURIComponent(name)+'&amp;type=free-website"'),p+' missing free website offer');
     continue;
   }
   if(!p){
@@ -245,6 +246,10 @@ for(const path of reached)for(const link of linked.get(path))if(pages.has(link))
 assert.deepEqual([...pages].filter(p=>!reached.has(p)),[]);
 // DBPR stamps, search-card badge wiring and the public audit log line.
 {
+  assert.deepEqual(JSON.parse(read('assets/listing-sources.json')),{
+    dbpr:[...contractors.keys()].sort(),sunbiz:[...sunbiz.keys()].sort(),
+    irs:[...nonprofits.keys()].sort(),irsMatches:[...nonprofitBadges.keys()].sort()
+  },'Search source tags must match the public records');
   const stamps=JSON.parse(read('assets/dbpr-verified.json'));
   assert.deepEqual(Object.keys(stamps).sort(),[...dbpr.keys(),...contractors.keys()].sort(),'dbpr-verified.json must list exactly the audited Current/Active licensed matches plus the service-area licensed contractors');
   for(const [id,stamp] of dbpr){
@@ -370,8 +375,9 @@ function pagedIndustryHas(p,id){
   assert(pages.has('free-website'),'free-website page missing');
   const fw=read('free-website.html');
   assert(fw.includes('<link rel="canonical" href="'+base+'/free-website">'),'free-website canonical');
-  assert(fw.includes('https://www.ocalaassetsecurity.com/business?service=free-website'),'free-website CTA');
-  assert(fw.includes('class="website-preview-card"'),'free-website preview card');
+  assert(fw.includes('https://www.ocalaassetsecurity.com/business?type=free-website'),'free-website CTA');
+  assert(!/service=free-website|555-0199|Marion County Trade &amp; Service LLC/.test(fw),'Wrong form or fictitious contact');
+  assert(fw.includes('class="website-preview-card"'),'free-website request instructions');
   assert(sitemapUrls.includes(base+'/free-website'),'free-website missing from sitemap');
   const css=read('assets/directory.css');
   assert(css.includes('a:hover')&&css.includes('.cta:hover'),'hover highlight styles missing from directory.css');
