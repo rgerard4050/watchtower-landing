@@ -7,7 +7,7 @@ const {chromium}=createRequire(import.meta.url)('playwright');
 const dir=join(process.argv[2],'business-index');
 const data=name=>JSON.parse(readFileSync(join(dir,'assets',name+'.json'),'utf8'));
 const names=new Map(data('search-fl').map(row=>[row[1],row[0]]));
-const sources=data('listing-sources'),coords=data('marion-coordinates'),dbpr=data('dbpr-verified');
+const sources=data('listing-sources'),coords=data('marion-coordinates');
 const site='https://directory.test/business-index/';
 const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
 try{
@@ -27,10 +27,10 @@ try{
   const type={'.html':'text/html','.js':'text/javascript','.json':'application/json','.css':'text/css'};
   return route.fulfill({path:file,contentType:type[extname(path)]||'application/octet-stream'});
  });
- const mapped=Object.keys(dbpr).find(id=>coords[id]&&existsSync(join(dir,'profiles',id+'.html')));
+ const mapped=Object.keys(coords).find(id=>names.get(id)==='Exxon'&&!sources.irsMatches.includes(id));
  const first=key=>sources[key].find(id=>existsSync(join(dir,'profiles',id+'.html')));
  for(const [id,label,service] of [[first('dbpr'),'FL DBPR',true],[first('sunbiz'),'FL Sunbiz',true],
-   [first('irs'),'IRS 501(c)(3)',true],[first('irsMatches'),'IRS 501(c)(3)',false],[mapped,'FL DBPR',false]]){
+   [first('irs'),'IRS 501(c)(3)',true],[first('irsMatches'),'IRS 501(c)(3)',false],[mapped,'Overture Maps',false]]){
   assert(names.has(id),'Expected a public profile for '+label);
   await page.goto(site+'?q='+encodeURIComponent(names.get(id)));
   const card=page.locator('.wt-card[data-id="'+id+'"]');
@@ -58,5 +58,5 @@ try{
  await page.locator('#facts .actions').waitFor({state:'attached'});
  assert.doesNotMatch(await page.locator('#facts').textContent(),/Directions|Copy address/);
  assert.deepEqual(errors,[]);
- console.log('PASS directory sources, registry badges, address actions and source outage');
+ console.log('PASS directory sources, owner separation, address actions and source outage');
 }finally{await browser.close()}

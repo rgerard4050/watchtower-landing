@@ -14,23 +14,11 @@ from research_registry import reviewed_national_sources
 
 
 class NationalRegistryTest(unittest.TestCase):
-    def test_resume_third_page_and_preserve_checkpoint_bounds(self):
-        provider = "ny-dos-active-corporations"
-        with tempfile.TemporaryDirectory() as tmp, patch(
-            "national_registry.snapshot", return_value=(1, "test")
-        ), patch("national_registry.fetch", return_value=(b"test", "text/csv", None)) as fetch:
-            dest = Path(tmp)
-            result = download(None, provider, dest, 3000, 1, 2)
-            fetch.assert_called_once_with(None, SOURCES[provider].data_url(3000, 6000))
-            self.assertEqual(result[0][1]["offset"], 6000)
-            self.assertEqual(download(None, provider, dest, 3000, 1, 2), result)
-            self.assertEqual(fetch.call_count, 1)
-            with self.assertRaises(ValueError):
-                download(None, provider, dest, 3000, 1)
-            with self.assertRaises(ValueError):
-                download(None, provider, dest, 3000, 2, 7)
-            with self.assertRaises(ValueError):
-                download(None, "us-sec-company-tickers", dest, 3000, 1, 1)
+    def test_registry_transport_cannot_resume(self):
+        with patch("national_registry.fetch") as fetch:
+            with self.assertRaisesRegex(ValueError, "Marion DBPR"):
+                download(None, "ny-dos-active-corporations", None, 3000, 1, 2)
+            fetch.assert_not_called()
 
     def test_state_and_sec_observations_keep_registration_identity_separate(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -124,9 +112,9 @@ class NationalRegistryTest(unittest.TestCase):
                     jurisdiction=None, authority=None, layout=receipt_file,
                     county_code=None, inventory=None, reconciliation=None, batch01_json=None,
                 )
-                summary = prepare(args, out)
-            self.assertEqual(summary["prepared"], {"legal_registration": 1})
-            self.assertIn('"entity_kind":"registration"', sql_path.read_text(encoding="utf-8"))
+                with self.assertRaisesRegex(ValueError, "Marion DBPR"):
+                    prepare(args, out)
+            self.assertEqual(sql_path.stat().st_size, 0)
 
     def test_redirect_handler_rejects_cross_origin_and_http(self):
         handler = PublisherRedirects()

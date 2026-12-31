@@ -1,7 +1,6 @@
-﻿"""Bounded public HTTPS refresh. Never authenticate, bypass restrictions or infer closure from transport."""
+"""Offline page parsing only. Network discovery is retired."""
 from engine import *
 from html.parser import HTMLParser
-import http.client, ipaddress, socket, ssl, urllib.robotparser
 from urllib.parse import urlunsplit
 from time import sleep
 AGENT='SentinelDirectory/1.0 (+https://directory.ocalaassetsecurity.com/business-index/sources)'
@@ -80,69 +79,8 @@ def parse(body,url,d):
     media=[clean(x,url) for x in page.images if isinstance(x,str)]
     if any(media):e['media']=sorted(set(filter(None,media)))[:10]
     return e
-def request(url,etag=None,limit=1500000):
-    p=urlsplit(url)
-    if not domain(url) or p.scheme!='https' or p.port not in (None,443) or p.username or p.password or '\\' in url:raise ValueError('HTTPS only')
-    host=p.hostname.encode('idna').decode()
-    ips=socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)
-    if not ips or any(not ipaddress.ip_address(x[4][0]).is_global for x in ips):raise ValueError('Non-public address')
-    con=http.client.HTTPSConnection(host,timeout=9,context=ssl.create_default_context())
-    con._create_connection=lambda address,*a,**kw:socket.create_connection((ips[0][4][0],443),timeout=9)
-    try:
-        headers={'User-Agent':AGENT,'Accept':'text/html,text/plain','Accept-Encoding':'identity'}
-        if etag:headers['If-None-Match']=etag
-        con.request('GET',urlunsplit(('','',p.path or '/',p.query,'')),headers=headers)
-        resp=con.getresponse()
-        raw=resp.read(limit+1)
-        if len(raw)>limit or resp.getheader('Content-Encoding','identity')!='identity':raise ValueError('unsupported response')
-        return resp.status,dict((k.lower(),v) for k,v in resp.getheaders()),raw
-    finally:con.close()
-def fetch(url,etag=None):
-    u=urlsplit(url);url=urlunsplit(('https',u.netloc,u.path or '/',u.query,''))
-    if not domain(url):raise ValueError('invalid domain')
-    checked={}
-    for _ in range(4):
-        p=urlsplit(url)
-        if p.netloc not in checked:
-            code,_,body=request('https://'+p.netloc+'/robots.txt',limit=256000)
-            if code not in (200,404,410):return code,{},None,'robots unavailable'
-            rules=urllib.robotparser.RobotFileParser()
-            rules.parse(body.decode(errors='replace').splitlines() if code==200 else [])
-            checked[p.netloc]=rules
-        robot=checked[p.netloc]
-        if not robot.can_fetch(AGENT,url) or robot.request_rate(AGENT) or (robot.crawl_delay(AGENT) or 0)>5:return 0,{},None,'robots restriction'
-        sleep(max(1,robot.crawl_delay(AGENT) or 0))
-        status,headers,raw=request(url,etag)
-        if status in (301,302,303,307,308):
-            target=clean(headers.get('location'),url)
-            if not target.startswith('https://') or domain(target)!=domain(url):return status,headers,None,'redirect review'
-            url=target;continue
-        if status!=200 or 'text/html' not in headers.get('content-type',''):return status,headers,None,'not refreshed'
-        return status,headers,raw.decode('utf-8',errors='replace'),url
-    return 0,{},None,'redirect limit'
-def refresh(c,job):
-    i=job['id'];d=get(c,i);code=0;h={};body=None;ref=job['url'];sig=job['signature'];detail={}
-    if d['website']!=job['url']:return {'id':i,'result':'changed domain held'}
-    try:
-        code,h,body,ref=fetch(job['url'],job['etag'])
-        result='cached' if code==304 else ref if body is None else 'parsed'
-        if body:
-            evidence=parse(body,ref,d)
-            new=digest(evidence)
-            if sig and sig!=new:issue(c,i,'website','structured evidence changed',65,ref)
-            sig=new
-            rank,high=compare(c,d,evidence,'listed public website',ref+'#'+new)
-            detail={'signals':sorted(k for k,v in evidence.items() if v),'corroborated':high,'match_score':rank}
-    except Exception as error:
-        result=type(error).__name__;body=None
-    ok=bool(body) or code==304
-    # attempts stores the consecutive-failure streak; a successful refresh clears it.
-    # Never-run jobs are identified by checked IS NULL, not by attempts.
-    tries=0 if ok else job['attempts']+1
-    due=(datetime.now(timezone.utc)+timedelta(days=30 if ok else min(14,2**tries))).isoformat()
-    if tries>=3:issue(c,i,'website','refresh paused after retries',45,result)
-    c.execute('update jobs set due=?,attempts=?,last_http=?,etag=?,signature=?,checked=? where id=?',(due,min(tries,3),code,h.get('etag') if body else job['etag'],sig,now(),i))
-    entry=dict(id=i,template=d['template'],host=domain(job['url']),http=code,result=result,
-               attempts=min(tries,3),streak_cleared=ok,**detail)
-    event(c,'website',i,pack(entry));return entry
+def request(*args, **kwargs):
+    raise ValueError('Marion DBPR and Sunbiz only. Use a prefiltered input with marion_import.py.')
 
+
+fetch = refresh = request

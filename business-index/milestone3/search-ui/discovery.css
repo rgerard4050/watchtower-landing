@@ -53,7 +53,8 @@ body.discovery{--panel:clamp(386px,31vw,445px);--gap:16px;height:100dvh;overflow
 #matched-businesses li:hover,#matched-businesses li[aria-current]{background:#172d33}
 #matched-businesses a:focus-visible{outline-offset:-4px}
 #matched-businesses strong{display:block;font-size:16px;line-height:1.32;font-weight:650}
-.badge{background:color-mix(in srgb,var(--badge) 35%,#1b2a30);color:color-mix(in srgb,var(--badge),white 66%);width:43px;height:43px;display:grid;place-items:center;border-radius:14px;flex:none}
+.category-icon{background:color-mix(in srgb,var(--badge) 35%,#1b2a30);color:color-mix(in srgb,var(--badge),white 66%);width:43px;height:43px;display:grid;place-items:center;border-radius:14px;flex:none}
+.badge{display:inline-block;max-width:100%;margin:.2rem .25rem .1rem 0;padding:.15rem .5rem;font-size:.78rem;font-weight:600;line-height:1.4;border-radius:14px;overflow-wrap:normal}
 .type,.wt-card-location,#matched-businesses small{display:block;font-size:13px;line-height:1.5}
 .type{color:#89ddc7;margin-top:4px}
 #matched-businesses small{color:var(--gold)}
@@ -202,7 +203,7 @@ body.discovery { background: var(--paper) }
 #matched-businesses li { border-top: 1px solid var(--line) }
 #matched-businesses li:hover, #matched-businesses li[aria-current], #matched-businesses li.map-hover { background: var(--accent-soft) }
 #matched-businesses li.map-hover { box-shadow: inset 3px 0 var(--brass) }
-.badge { background: color-mix(in srgb, var(--badge) 16%, #fffcf6); color: color-mix(in srgb, var(--badge), #000 28%) }
+.category-icon { background: color-mix(in srgb, var(--badge) 16%, #fffcf6); color: color-mix(in srgb, var(--badge), #000 28%) }
 .type { color: var(--gold) }
 #matched-businesses small { color: var(--brass) }
 #detail > p { color: var(--gold) }

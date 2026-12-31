@@ -10,7 +10,7 @@ export const removedIds=new Set(overrides.duplicates.map(d=>d.remove.id));
 export const sunbizAdditions=overrides.sunbizAdditions??[];
 export const expectedCount=RELEASE_COUNT-removedIds.size;
 export const publishedCount=expectedCount+sunbizAdditions.length;
-export const auditLogLine='Last audited '+overrides.audit.label+' · Only some records have been checked against FL DBPR or FL Sunbiz; see each listing\'s verification status · Unpaid verification';
+export const auditLogLine='Directory review · '+overrides.audit.label+' · Source labels identify where information came from. Owner verification requires an approved claim.';
 
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 
@@ -95,49 +95,16 @@ export function correctListingProfile(html,id){
   return html;
 }
 
-// id -> DBPR stamp, only for listings that remain after duplicate removal.
-export function dbprStamps(rows){
-  const byId=new Map(rows.map(r=>[r[1],r])),stamps=new Map();
-  for(const s of overrides.dbprVerified){
-    const row=byId.get(s.id);
-    assert(row&&row[0]===s.name,'DBPR stamp target missing or renamed: '+s.id);
-    assert.equal(s.status,'Current/Active',s.id);
-    assert(s.licenses.length&&s.licenses.every(l=>l.license_number),'DBPR stamp without a license number: '+s.id);
-    assert(!stamps.has(s.id),'Duplicate DBPR stamp '+s.id);
-    stamps.set(s.id,s);
-  }
-  return stamps;
-}
-
-export const stampLabel=s=>'Sentinel Verified · FL DBPR '+s.licenses.map(l=>'#'+l.license_number).join(', ');
-
-// Profile badge placed under the business name, with the license type and audit date as plain facts.
-export function stampProfile(html,s){
-  const types=[...new Set(s.licenses.map(l=>l.license_type_label).filter(Boolean))].join('; ');
-  const badge='<p class="dbpr-stamp"><span class="dbpr-badge">'+escape(stampLabel(s))+'</span>'+
-    '<span class="dbpr-detail">Florida DBPR construction license, Current/Active'+
-    (types?' · '+escape(types):'')+' · Checked '+escape(overrides.audit.label)+' · Unpaid verification</span></p>';
-  const h1=html.match(/<h1>[\s\S]*?<\/h1>/);
-  assert(h1,'Profile heading missing for DBPR stamp '+s.id);
-  return html.replace(h1[0],()=>h1[0]+badge);
-}
-
-// Small badge on static browse-list cards.
-export const listBadge=s=>' <span class="dbpr-badge dbpr-badge-list">'+escape(stampLabel(s))+'</span>';
-
-export const stampCss='\r\n/* Sentinel Verified · FL DBPR stamp (Ocala Heritage green, brass accent) */\r\n'+
+export const stampCss='\r\n/* Source information (Ocala Heritage green, brass accent) */\r\n'+
   '.dbpr-stamp{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .75rem;margin:.25rem 0 1rem}'+
-  '.dbpr-badge{display:inline-block;padding:.15rem .6rem;border-radius:999px;background:#1f4d3a;color:#f6f1e7;border:1px solid #b08d3e;font-size:.85rem;font-weight:600;line-height:1.5}'+
-  '.dbpr-badge-list{margin-left:.35rem;font-size:.75rem;vertical-align:middle}'+
   '.dbpr-detail{color:#55625b;font-size:.9rem}'+
-  '.sunbiz-badge{display:inline-block;padding:.15rem .6rem;border-radius:999px;background:#1f4d3a;color:#f6f1e7;border:1px solid #b08d3e;font-size:.85rem;font-weight:600;line-height:1.5}'+
-  '.sunbiz-badge-list{margin-left:.35rem;font-size:.75rem;vertical-align:middle}'+
+  '.founding-member{display:inline-block;padding:.15rem .6rem;border-radius:999px;background:#1f4d3a;color:#f6f1e7;border:1px solid #b08d3e;font-size:.85rem;font-weight:600;line-height:1.5}'+
   '.community-recognition{margin:.25rem 0 1rem;padding-left:1.2rem}'+
   '.community-recognition li{margin:.2rem 0}'+
   '.audit-log{color:#55625b;font-size:.9rem}\r\n';
 
-export const searchStampCss='\n/* Sentinel Verified · FL DBPR stamp on search cards */\n'+
-  '.badge.dbpr-badge{background:#1f4d3a;color:#f6f1e7;border:1px solid #b08d3e}\n';
+export const searchStampCss='\n/* Source information on search cards */\n'+
+  '.badge.nonprofit-badge{background:#1f4d3a;color:#f6f1e7;border:1px solid #b08d3e}\n';
 
 // Public audit line in the page footer.
 export function auditFooter(html){
@@ -148,7 +115,7 @@ export function auditFooter(html){
 }
 
 
-// Sunbiz-verified listings added after the release (service area only; no street address is published).
+// Keep the existing public service-area projection. Never spread a registry object into the renderer.
 export function addSunbizListings(rows){
   const present=new Set(rows.map(r=>r[1])),added=new Map();
   for(const a of sunbizAdditions){
@@ -156,13 +123,12 @@ export function addSunbizListings(rows){
     assert(!present.has(a.id),'Sunbiz addition id already published: '+a.id);
     assert(!rows.some(r=>r[0].toLowerCase()===a.name.toLowerCase()),'Sunbiz addition name already published: '+a.name);
     assert(['Ocala','Silver Springs','Summerfield','Belleview'].includes(a.city),a.city);
-    assert.equal(a.status,'ACTIVE',a.id);
-    assert(/^[A-Z][0-9]+$/.test(a.documentNumber),a.id);
     assert(a.serviceArea&&!/\d/.test(a.serviceArea),'Service area must not contain a street number: '+a.id);
-    assert(a.stamp.includes(a.documentNumber),a.id);
     rows.push([a.name,a.id,a.city,'Marion County',a.industry]);
     present.add(a.id);
-    added.set(a.id,a);
+    const {id,name,city,industry,serviceArea,foundingMember,website,phone,businessNote,communityRecognition}=a;
+    added.set(id,{id,name,city,industry,serviceArea,foundingMember,website,phone,businessNote,
+      communityRecognition:communityRecognition?.map(({label,url})=>({label,url}))});
   }
   return added;
 }
@@ -182,21 +148,6 @@ function sunbizRecognition(a){
   }
   return out;
 }
-
-const sunbizFact=a=>'Florida Division of Corporations record, Active'+(a.reinstated?' · Reinstated '+escape(a.reinstated):'')+
-  ' · Checked '+escape(overrides.audit.label)+' · Unpaid verification';
-
-// Profile badge placed under the business name.
-export function stampSunbizProfile(html,a){
-  const badge='<p class="dbpr-stamp"><span class="sunbiz-badge">'+escape(a.stamp)+'</span>'+
-    '<span class="dbpr-detail">'+sunbizFact(a)+'</span></p>';
-  const h1=html.match(/<h1>[\s\S]*?<\/h1>/);
-  assert(h1,'Profile heading missing for Sunbiz stamp '+a.id);
-  return html.replace(h1[0],()=>h1[0]+badge);
-}
-
-// Small badge on static browse-list cards.
-export const sunbizListBadge=a=>' <span class="sunbiz-badge sunbiz-badge-list">'+escape(a.stamp)+'</span>';
 
 // Service-area profile page in the same layout as the release profiles, without a street address.
 export function sunbizProfile(a){
@@ -218,18 +169,18 @@ export function sunbizProfile(a){
     contacts.push('<a class="cta" href="tel:'+a.phone+'">Call ('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6)+'</a>');
     data.telephone=a.phone;
   }
-  const status='Entity status Active'+(a.reinstated?'; reinstated '+escape(a.reinstated):'')+'.';
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow">'+
     '<title>'+name+' in '+escape(a.city)+', FL | Sentinel</title><meta name="description" content="'+description+'">'+
     '<link rel="canonical" href="'+url+'">'+
     '<script type="application/ld+json">'+JSON.stringify(data).replaceAll('<','\\u003c')+'</script>'+
     '<link rel="stylesheet" href="/business-index/assets/directory.css"></head><body>'+
     '<header><a class="brand" href="/business-index"><img width="44" height="44" src="/business-index/assets/sentinel-logo.png" alt="" style="vertical-align:middle"> Sentinel Business Index</a><nav><a href="/business-index">Directory</a> <a href="/business-index/locations/fl/12083">Marion County</a></nav></header>'+
-    '<main><article class="profile" data-service-area-only="true"><p class="eyebrow">'+industry+' · FL Sunbiz Active</p><h1>'+name+'</h1>'+
+    '<main><article class="profile" data-service-area-only="true"><p class="eyebrow">'+industry+' · Service area only</p><h1>'+name+'</h1>'+
+    (a.foundingMember==='001'?'<p class="founding-member">Founding Member #001</p>':'')+
     '<p class="lede">'+description+'</p>'+
-    '<dl class="facts"><div><dt>Service area</dt><dd>'+area+'</dd></div><div><dt>Entity status</dt><dd>FL Sunbiz Active</dd></div><div><dt>Industry</dt><dd><a href="/business-index/industries/'+a.industry.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'">'+industry+'</a></dd></div></dl>'+
+    '<dl class="facts"><div><dt>Service area</dt><dd>'+area+'</dd></div><div><dt>Industry</dt><dd><a href="/business-index/industries/'+a.industry.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'">'+industry+'</a></dd></div></dl>'+
     '<div class="profile-actions">'+contacts.join(' ')+'</div>'+
-    sunbizRecognition(a)+'<h2>Source and verification</h2><p>Source: <a href="'+escape(a.source)+'" rel="noopener noreferrer">Florida Division of Corporations (Sunbiz)</a>, document '+escape(a.documentNumber)+'. '+status+' Listed by service area only; no street address is published.</p>'+
+    sunbizRecognition(a)+'<h2>Source and verification</h2><p>Listing source: Florida Division of Corporations (Sunbiz). Listed by service area only. No street address is published.</p>'+
     '</article></main><footer><a href="/business-index">Business Index</a></footer><script type="module" src="/business-index/assets/marion-actions.js"></script></body></html>';
 }
 

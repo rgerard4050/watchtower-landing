@@ -8,9 +8,7 @@ function badges(r){
  let out='';
  if(r.verified)out+='<span class="badge verified-badge">Owner verified</span>';
  if(r.featured)out+='<span class="badge featured-tag">Featured</span>';
- if(r.dbpr?.length)out+='<span class="badge dbpr-badge">Sentinel Verified · FL DBPR '+r.dbpr.map(n=>'#'+escape(n)).join(', ')+'</span>';
- if(r.source==='sunbiz')out+='<span class="badge dbpr-badge">FL Sunbiz registration</span>';
- if(r.nonprofit)out+='<span class="badge dbpr-badge">IRS 501(c)(3)</span>';
+ if(r.nonprofit)out+='<span class="badge nonprofit-badge">IRS 501(c)(3)</span>';
  for(const [key,label] of localLabels)if(r.local?.[key])out+='<span class="badge local-badge'+(key==='equine'?' equine-badge':'')+'">'+label+'</span>';
  return out;
 }
@@ -279,7 +277,7 @@ function draw(){
   list.querySelector('[data-temporary][data-id="'+r.id+'"]')?.remove();
   const li=document.createElement('li');li.className='wt-card';li.dataset.id=r.id;
   const link=document.createElement('a');link.href=base+'profiles/'+r.id;
-  link.innerHTML='<span class="badge" style="--badge:'+palette[r.icon]+'">'+icon(r.icon)+'</span><span><strong>'+escape(r.name)+'</strong>'+badges(r)+
+  link.innerHTML='<span class="category-icon" style="--badge:'+palette[r.icon]+'">'+icon(r.icon)+'</span><span><strong>'+escape(r.name)+'</strong>'+badges(r)+
    '<span class="type">'+escape(r.type)+'</span><span class="wt-card-location">'+escape(r.city)+', FL · Marion County</span>'+
    (r.serviceOnly?'<small>Service area only</small>':r.pt?'':'<small>No map pin</small>')+trustStrip(r)+'</span>'+(r.distance!=null?'<b>'+r.distance.toFixed(1)+' mi</b>':icon('ChevronRight'));
   link.onclick=e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();openDetail(r)}};
@@ -660,9 +658,9 @@ for(const [label,,symbol] of categories){
  },{passive:true});
 }
 async function init(){
-const [data,points,icons,featured,state,equineIds,dbprStamps,registry]=await Promise.all([...['search-fl','marion-coordinates','icons'].map(load),activeFeatured(),directoryState(),
+const [data,points,icons,featured,state,equineIds,registry]=await Promise.all([...['search-fl','marion-coordinates','icons'].map(load),activeFeatured(),directoryState(),
   // Build-generated list of equine listings, so the Equine filter works before any owner tags exist.
-  load('equine').catch(()=>[]),load('dbpr-verified').catch(()=>({})),
+  load('equine').catch(()=>[]),
   load('listing-sources').then(listingSources).catch(()=>null)]);
  const equineSet=new Set(equineIds);
   symbols=icons;coords=points;
@@ -671,7 +669,7 @@ const [data,points,icons,featured,state,equineIds,dbprStamps,registry]=await Pro
   rows=data.filter(r=>r[3]==='Marion County').map(([name,id,city,county,type],order)=>{
    const n=norm(name),s=states.get(id)||{};
    const source=registry?(registry.sources.get(id)||'overture'):null;
-   return {name,id,source,dbpr:dbprStamps[id],serviceOnly:!!source&&source!=='overture',
+   return {name,id,source,serviceOnly:!!source&&source!=='overture',
     nonprofit:source==='irs'||registry?.irsMatches.has(id),featured:Number(s.is_featured)===1||featured.has(id),verified:s.claim_status==='approved',
     claim_status:s.claim_status||null,
     local:{locallyOwned:!!s.is_locally_owned,veteranOwned:!!s.is_veteran_owned,equine:!!s.is_equine||equineSet.has(id),familyOwned:!!s.is_family_owned},

@@ -9,13 +9,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--parquet-url",
         default="",
-        help="Optional HTTPS Parquet URL to smoke-test with read_parquet.",
+        help="Retired. Connections to external Parquet files are prohibited.",
     )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
+    if args.parquet_url:
+        raise ValueError('External Parquet queries are disabled')
     con = duckdb.connect(database=":memory:")
 
     try:
@@ -45,11 +47,6 @@ def main() -> None:
                 f"Extension {name}: installed={installed}, loaded={loaded}, from={source}"
             )
 
-        if args.parquet_url:
-            count_row = con.execute(
-                "SELECT COUNT(*) FROM read_parquet(?);", [args.parquet_url]
-            ).fetchone()
-            print(f"Parquet row count ({args.parquet_url}): {count_row[0]}")
     finally:
         con.close()
 

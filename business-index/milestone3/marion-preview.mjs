@@ -1,18 +1,26 @@
 // Derive a new public tree from the verified, read-only December release.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 import {join,dirname} from 'node:path';
 const [source,out]=process.argv.slice(2);
 assert(source && out && !existsSync(out),'Supply a release root and a NEW output directory');
 const base='/business-index', origin='https://directory.ocalaassetsecurity.com';
 const read=file=>readFileSync(join(source,'business-index',file),'utf8');
-const ui=file=>readFileSync(new URL(file,import.meta.url));
+// The prior release used a Windows checkout. Pin the checked-in UI text bytes
+// across core.autocrlf settings. Preserve vendor files, release inputs and images.
+const releaseText=data=>data.toString('utf8').replace(/\r?\n/g,'\r\n');
+const ui=file=>{
+  const data=readFileSync(new URL(file,import.meta.url));
+  return !file.includes('node_modules/')&&/\.(?:m?js|html|css|svg)$/.test(file)?releaseText(data):data;
+};
 const write=(name,data)=>{
   const path=join(out,name);
   mkdirSync(dirname(path),{recursive:true});
   writeFileSync(path,data);
 };
-const put=(file,data)=>write('business-index/'+file,data);
+const put=(file,data)=>write('business-index/'+file,
+  /^assets\/business-media\.(?:css|js)$/.test(file)?releaseText(data):data);
 import {validate} from './search-ui/coverage.mjs';
 import {createRequire} from 'node:module';
 const lib='search-ui/node_modules/';
@@ -36,21 +44,30 @@ assert.equal(rows.length,RELEASE_COUNT);
 assert.equal(releaseIds.size,rows.length);
 import {presentation} from '../ingestion/intelligence/presentation.mjs';
 import {equineListings,equineSections,correctCategories,correctProfileCategory} from './equine-directory.mjs';
-import {overrides,RELEASE_COUNT,removedIds,applyHygiene,applyListingOverrides,correctListingProfile,dbprStamps,stampProfile,listBadge,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter,addSunbizListings,sunbizProfile,stampSunbizProfile,sunbizListBadge} from './marion-hygiene.mjs';
+import {overrides,RELEASE_COUNT,removedIds,applyHygiene,applyListingOverrides,correctListingProfile,duplicateSource,coalesceContacts,stampCss,searchStampCss,auditFooter,addSunbizListings,sunbizProfile} from './marion-hygiene.mjs';
 import {categoryGuides,categoryGuide,categoryGuideCss} from './marion-category-guides.mjs';
-import {addCoverageListings,contractorProfile,contractorListBadge,nonprofitProfile,nonprofitListBadge,badgeExistingNonprofit,coverageCss,isListingCity,streetLike} from './marion-coverage.mjs';
+import {addCoverageListings,contractorProfile,nonprofitProfile,nonprofitListBadge,badgeExistingNonprofit,coverageCss,isListingCity,streetLike} from './marion-coverage.mjs';
 const enhance=presentation(rows,put,process.argv[4]);
 // Correct clearly miscategorized equine records before cities, industries and profiles are generated.
 const categoryFixes=correctCategories(rows);
 // Audited Dec 28, 2026 hygiene: remove the 26 exact duplicate copies, then apply the audited category fixes.
 for(const [id,fix] of applyHygiene(rows))categoryFixes.set(id,fix);
-const dbpr=dbprStamps(rows);
 applyListingOverrides(rows);
-// Sunbiz-verified service-area listings added after the release (Marion Fence LLC, Peter Built Fence, LLC).
+// Sunbiz-sourced service-area listings added after the release (Marion Fence LLC, Peter Built Fence, LLC).
 const sunbiz=addSunbizListings(rows);
 // Marion Coverage Integration: 920 service-area licensed DBPR contractors and net-new IRS 501(c)(3) nonprofits.
 const coverage=addCoverageListings(rows);
 const {contractors,nonprofits,badges:nonprofitBadges}=coverage;
+// The Dec 29 production projection is frozen. Registry refreshes cannot add or rename
+// listings, alter service localities, or introduce new contacts without a separate review.
+const projectedFields=[
+  [...contractors.values()].map(({id,name,category,city,serviceArea})=>[id,name,category,city,serviceArea]),
+  [...sunbiz.values()].map(({id,name,industry,city,serviceArea,foundingMember,website,phone,businessNote,communityRecognition})=>
+    [id,name,industry,city,serviceArea,foundingMember,website,phone,businessNote,communityRecognition])
+];
+const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+assert.equal(digest(projectedFields),'68b78a83bf3b09fa2467facbe1e873aa4441398eb7553a2a8b7a25194201f4ac',
+  'Public service-area fields changed. Review before releasing.');
 const carriedContacts=[];
 const ids=new Set(rows.map(r=>r[1]));
 const county='locations/fl/12083';
@@ -108,12 +125,11 @@ const cityIntro=new Map([
   ['Silver Springs','Browse Silver Springs listings or check countywide options for trades with limited local coverage.'],
   ['Dunnellon','The directory currently has no listings based in Dunnellon. For work on the Marion County side of Dunnellon, ask county providers whether they serve your address.']
 ]);
-const verified=industries.map(g=>({...g,total:g.members.filter(r=>dbpr.has(r[1])||sunbiz.has(r[1])).length}))
-  .filter(g=>g.total).sort((a,b)=>b.total-a.total).slice(0,5);
+const topTrades=industries.slice(0,5);
 function localGuide(name){
-  return '<section><p>'+escape(cityIntro.get(name))+'</p><h2>Marion County trades with verified listings</h2><p>'+
-    verified.map(g=>link(g.path,escape(g.name.replace('Hvac','HVAC').replace(' Or ',' or ')))+' ('+g.total+')').join(' · ')+
-    '</p><p>Counts cover the county. Check each badge for the license or business registration reviewed.</p></section>';
+  return '<section><p>'+escape(cityIntro.get(name))+'</p><h2>Common categories in Marion County</h2><p>'+
+    topTrades.map(g=>link(g.path,escape(g.name.replace('Hvac','HVAC').replace(' Or ',' or ')))+' ('+fmt(g.members.length)+')').join(' · ')+
+    '</p><p>Counts cover the county. Confirm availability and credentials with the business.</p></section>';
 }
 function page(path,body){
   assert(!paths.has(path),path);
@@ -188,7 +204,7 @@ for(const g of [{path:county,name:'Marion County',members:sorted},...cities,...i
   const route=i=>g.path+(i?'/page/'+(i+1):'');
   for(let i=0;i<pages;i++){
     const list=g.members.slice(i*size,(i+1)*size).map(([name,id,city,,industry])=>
-      '<li>'+link('profiles/'+id,escape(name)+(dbpr.has(id)?listBadge(dbpr.get(id)):'')+(sunbiz.has(id)?sunbizListBadge(sunbiz.get(id)):'')+(contractors.has(id)?contractorListBadge(contractors.get(id)):'')+(nonprofits.has(id)?nonprofitListBadge:'')+(nonprofitBadges.has(id)?nonprofitListBadge:'')+'<span>'+escape(city+' · '+industry)+'</span>')+'</li>').join('\n');
+      '<li>'+link('profiles/'+id,escape(name)+(nonprofits.has(id)?nonprofitListBadge:'')+(nonprofitBadges.has(id)?nonprofitListBadge:'')+'<span>'+escape(city+' · '+industry)+'</span>')+'</li>').join('\n');
     const pager=pages===1?'':'<nav aria-label="Pages">'+(i?link(route(i-1),'Previous'):'')+
       ' Page '+(i+1)+' of '+pages+' '+(i+1<pages?link(route(i+1),'Next'):'')+'</nav>';
     const industry=industries.includes(g);
@@ -228,28 +244,25 @@ put('assets/sentinel-mark.svg',ui('../assets/sentinel-mark.svg'));
 // Browsers request /favicon.ico from the site root.
 write('favicon.ico',ui('favicon.ico'));
 for(const name of ['modern-search.js','modern-search.css'])put('assets/'+name,ui('search-ui/'+name));
-// Search cards read the DBPR stamps from a generated asset and show the same badge as the profile pages.
-put('assets/dbpr-verified.json',JSON.stringify(Object.fromEntries([
-  ...[...dbpr].map(([id,s])=>[id,s.licenses.map(l=>l.license_number)]),
-  ...[...contractors].map(([id,p])=>[id,p.licenses.map(l=>l.number)])])));
 put('assets/modern-search.css',ui('search-ui/modern-search.css').toString()+searchStampCss+categoryGuideCss+'\r\na:hover,a:focus-visible{color:#8a5a12;text-decoration:underline;text-underline-offset:.2em}.directory-links li a:hover,.directory-links li a:focus-visible{border-color:#b08d3e;background:#f7efe0;color:#143528;text-decoration:none}'+'\r\n/* Privacy Policy and Terms of Use footer links */\r\n.footer-legal{margin:.6rem 0 0}.footer-legal a{color:#1f4d3a;font-weight:700;text-decoration:underline;text-decoration-color:#c9a14a;text-underline-offset:.2em;padding:.05rem .2rem;border-radius:.25rem}.footer-legal a:hover,.footer-legal a:focus-visible{color:#8a5a12;background:#f7efe0;text-decoration-color:#8a5a12}\r\n');
 // Source by exception to the Overture release. Only listing IDs leave the build.
 put('assets/listing-sources.json',JSON.stringify({
   dbpr:[...contractors.keys()].sort(),sunbiz:[...sunbiz.keys()].sort(),
   irs:[...nonprofits.keys()].sort(),irsMatches:[...nonprofitBadges.keys()].sort()
 }));
+assert.equal(digest(rows),'6958693656e49128f55797992bb1fe2d152012007b3d4164c85f03c11eb2a4af',
+  'Search rows differ from the retained 832e840 release');
 put('assets/search-fl.json',JSON.stringify(rows));
 // Coordinates of removed duplicate copies leave with them; every kept listing keeps its own point.
 const coords=Object.fromEntries(Object.entries(JSON.parse(read('assets/marion-coordinates.json'))).filter(([id])=>!removedIds.has(id)));
 for(const id of Object.keys(coords))assert(releaseIds.has(id),id);
 put('assets/marion-coordinates.json',JSON.stringify(validate(rows,coords)));
-// Map pin styling only: which mapped listings carry a Sentinel Verified (FL DBPR / FL Sunbiz) or IRS 501(c)(3) badge.
+// Only public nonprofit attribution goes into static map styling. Ownership is dynamic.
 // Service-area listings have no coordinates, so they never appear here and never get a pin.
 {
   const mapped=validate(rows,coords);
-  const verifiedIds=[...new Set([...dbpr.keys(),...contractors.keys(),...sunbiz.keys()])].filter(id=>mapped[id]).sort();
   const nonprofitIds=[...new Set([...nonprofitBadges.keys(),...nonprofits.keys()])].filter(id=>mapped[id]).sort();
-  put('assets/map-pins.json',JSON.stringify({verified:verifiedIds,nonprofit:nonprofitIds}));
+  put('assets/map-pins.json',JSON.stringify({nonprofit:nonprofitIds}));
 }
 put('llms.txt',read('llms.txt').replace('Watchtower','Sentinel').replace('Free U.S.','Marion County, Florida').replaceAll('https://www.ocalaassetsecurity.com/business-index',origin+base));
 function branded(html){
@@ -260,10 +273,16 @@ function branded(html){
     .replace(/<details><summary>(?:Claim this listing|Suggest a correction)<\/summary><form method="post" action="\/business-index\/intake">[\s\S]*?<\/form><\/details>/g,'')
     .replaceAll('>WATCHTOWER BUSINESS INDEX</a>','><img width="44" height="44" src="/business-index/assets/sentinel-logo.png" alt="" style="vertical-align:middle"> Sentinel Business Index</a>');
 }
-for(const name of ['sources','developers'])page(name,branded(read(name+'.html')).replace('How Watchtower attributes','How Sentinel attributes'));
+for(const name of ['sources','developers']){
+  let pageBody=branded(read(name+'.html')).replace('How Watchtower attributes','How Sentinel attributes');
+  if(name==='sources')pageBody=pageBody.replace('Business listings and contact details come from','Most directory listings come from')
+    .replace('See the source, license family and collection date in each machine-readable profile.',
+      'Some service-area listings cite Florida DBPR, Florida Sunbiz or the IRS. Source labels describe the listing’s origin. Check current credentials with the relevant agency. Only an approved owner claim earns the Owner verified label.');
+  page(name,pageBody);
+}
 const streets=new Map();
 const profiles=[];
-const relatedRank=id=>sunbiz.has(id)?0:dbpr.has(id)?1:contractors.has(id)?2:nonprofitBadges.has(id)?3:nonprofits.has(id)?4:5;
+const relatedRank=id=>nonprofitBadges.has(id)?0:nonprofits.has(id)?1:2;
 const relatedPool=new Map(industries.map(g=>[g.name,[...g.members].sort((a,b)=>relatedRank(a[1])-relatedRank(b[1])||a[0].localeCompare(b[0],'en')||a[1].localeCompare(b[1]))]));
 function relatedBusinessesHtml(id,industry,isServiceArea){
   const pool=relatedPool.get(industry)||[];
@@ -296,9 +315,8 @@ function profileDetails(html,name,city,path,industry,id){
   html=html.replace(/<article class="profile"[^>]*>/,m=>m+crumbNav);
   html=html.replace(/<dt>Industry<\/dt><dd>([^<]+)<\/dd>/,(_,label)=>'<dt>Industry</dt><dd><a href="'+base+'/industries/'+slug(industry)+'">'+label+'</a></dd>');
   // QR Code button (wired by marion-actions.js, drawn client-side by the vendored Level-H encoder).
-  const qrSubtitle=html.includes('Founding Member #001')?'SENTINEL VERIFIED · FOUNDING MEMBER #001'
-    :html.includes('nonprofit-badge')?'VERIFIED 501(C)(3) NONPROFIT · MARION COUNTY'
-    :(html.includes('dbpr-badge')||html.includes('Sentinel Verified'))?'SENTINEL VERIFIED · MARION COUNTY'
+  const qrSubtitle=html.includes('Founding Member #001')?'SENTINEL · FOUNDING MEMBER #001'
+    :html.includes('nonprofit-badge')?'IRS 501(C)(3) NONPROFIT · MARION COUNTY'
     :'MARION COUNTY · SENTINEL BUSINESS INDEX';
   const qrButton='<button type="button" class="cta-secondary qr-code-button" data-qr-name="'+escape(name)+'" data-qr-url="'+escape(url)+'" data-qr-subtitle="'+escape(qrSubtitle)+'" data-qr-slug="'+(slug(name)||'profile')+'" aria-haspopup="dialog">QR Code</button>';
   html=html.replace(/<div class="profile-actions">[\s\S]*?<\/div>/,m=>m.slice(0,-6).replace(/\s+$/,'')+' '+qrButton+'</div>');
@@ -370,7 +388,7 @@ for(const [name,id,city,,industry] of rows){
     merged=result.html;
     if(result.carried.length)carriedContacts.push({id,name,carried:result.carried});
   }
-  let stamped=dbpr.has(id)?stampProfile(merged,dbpr.get(id)):sunbiz.has(id)?stampSunbizProfile(merged,sunbiz.get(id)):merged;
+  let stamped=merged;
   if(nonprofitBadges.has(id))stamped=badgeExistingNonprofit(stamped,nonprofitBadges.get(id),id);
   trails.set(path,breadcrumbs(directory,[['industries','Industries'],['industries/'+slug(industry),industry],[path,name]]));
   const details=profileDetails(stamped,name,city,path,industry,id)
@@ -516,8 +534,8 @@ put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>i
 const xml='<?xml version="1.0" encoding="UTF-8"?>\n';
 const ns=' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
 const priority=new Set(['','equine','nonprofits','free-website',...categoryGuides.keys(),dunnellon,...cities.map(g=>g.path),
-  ...[...dbpr.keys(),...sunbiz.keys(),...contractors.keys()].map(id=>'profiles/'+id),...paths]);
+  ...[...sunbiz.keys(),...contractors.keys()].map(id=>'profiles/'+id),...paths]);
 assert.equal(priority.size,paths.size,'Unknown priority URL');
 put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(priority,p=>'<url><loc>'+publicUrl(p)+'</loc></url>').join('\n')+'</urlset>');
 put('sitemap.xml',xml+'<sitemapindex'+ns+'><sitemap><loc>'+origin+base+'/sitemaps/marion.xml</loc></sitemap></sitemapindex>');
-console.log({serviceAreaContractors:contractors.size,nonprofitNetNew:nonprofits.size,nonprofitBadgedListings:nonprofitBadges.size,profiles:ids.size,removedDuplicates:removedIds.size,sunbizAdditions:sunbiz.size,cities:cities.length,industries:industries.length,pages:paths.size,equine:equineListings.filter(([id])=>!removedIds.has(id)).length,categoryFixes:categoryFixes.size,dbprStamps:dbpr.size,carriedContacts});
+console.log({serviceAreaContractors:contractors.size,nonprofitNetNew:nonprofits.size,nonprofitBadgedListings:nonprofitBadges.size,profiles:ids.size,removedDuplicates:removedIds.size,sunbizAdditions:sunbiz.size,cities:cities.length,industries:industries.length,pages:paths.size,equine:equineListings.filter(([id])=>!removedIds.has(id)).length,categoryFixes:categoryFixes.size,carriedContacts});

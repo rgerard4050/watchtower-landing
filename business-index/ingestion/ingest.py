@@ -546,8 +546,10 @@ def sql_literal(value):
 
 
 def prepare(args, output):
+    # Historical offline parser used by the isolated foundation tests only.
+    if args.format in ('registry-evidence', 'overture-places'):
+        raise ValueError('Marion DBPR and Sunbiz only')
     workbook_intake = args.format == "gemini-intelligence-xlsx"
-    national_intake = args.format == "registry-evidence"
     if not workbook_intake and (not url(args.url) or not args.url.startswith("https://")):
         raise ValueError("source URL must be HTTPS")
     observed = iso_date(args.source_date)
@@ -569,13 +571,6 @@ def prepare(args, output):
         jurisdiction, authority, terms = "US", "Overture Maps Foundation", "https://docs.overturemaps.org/attribution/"
     if workbook_intake:
         jurisdiction, authority = "US-FL", "User-supplied Gemini research workbook"
-    if national_intake:
-        from national_registry import SOURCES
-
-        if provider not in SOURCES:
-            raise ValueError("Unknown national registry source")
-        source = SOURCES[provider]
-        jurisdiction, authority, terms = source.jurisdiction, source.authority, source.permission
     original, checksum, size = archive_original(args.input, args.archive)
     source_url = "urn:sha256:" + checksum if workbook_intake else args.url
     layout = json.loads(args.layout.read_text()) if args.layout else None
@@ -617,21 +612,9 @@ def prepare(args, output):
     elif args.format.startswith("dbpr-"):
         rows = dbpr_rows(original, observed, args.url, construction=args.format == "dbpr-construction",
                          county_code=county_code)
-    elif args.format == "overture-places":
-        from overture_places import observations
-        if layout and (layout.get("parquet_sha256") != checksum or layout.get("collection") != args.url):
-            raise ValueError("Places source does not match its acquisition manifest")
-        rows = observations(original, observed, args.url, layout)
     elif workbook_intake:
         from gemini_intelligence import observations
         rows = observations(original, observed, checksum)
-    elif national_intake:
-        from national_registry import observations, verify_receipt
-
-        verify_receipt(provider, layout, source_url, checksum, collected, observed)
-        # Receipt metadata documents retrieval. It does not change how the verified raw bytes are parsed.
-        parser = args.format + ":" + VERSION
-        rows = observations(original, layout)
     elif args.format == "sunbiz-observation":
         from ocala_expansion import sunbiz_observations
         rows = sunbiz_observations(original, observed, args.url)
@@ -673,7 +656,7 @@ def write_chunk(output, acquisition, chunk):
     print(f"SELECT business_index.ingest_append('{acquisition}',{data}::jsonb);", file=output)
 
 
-def main():
+def foundation_test_main():
     os.umask(0o077)
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("format", choices=["batch01", "batch02", "dbpr-construction", "dbpr-electrical", "dbpr-food",
@@ -704,4 +687,5 @@ def main():
 
 
 if __name__ == "__main__":
+    from marion_import import main
     main()
