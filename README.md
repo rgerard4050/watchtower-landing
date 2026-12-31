@@ -1,142 +1,91 @@
-# Watchtower
+# Sentinel / Watchtower — Evidence-First Intelligence for the Physical Economy
 
-**AI-assisted recycling and resource-recovery platform connecting residents, operators, dispatch, and buyers through one auditable workflow.**
+**Identify resources. Verify the evidence. Connect people to useful outcomes.**
 
-[Live demo](https://watchtower-landing-lime.vercel.app)
+Sentinel is the public-facing direction of an evolving collection of software projects led by **Ryan Gerard**. Watchtower is the underlying resource-recovery and custody workflow. Our goal is to help residents, businesses, contractors, and materials buyers make better decisions about physical assets, local services, and commodity recovery — with records that can be checked rather than AI assertions that must be trusted.
 
-## Why this project exists
+**Live public surface:** [Sentinel Business Index](https://directory.ocalaassetsecurity.com/business-index/) · [Project repository](https://github.com/rgerard4050/watchtower-landing)
 
-Most recycling workflows stop at "identify the item." Watchtower is designed around the harder operational problem: turning a real-world material capture into durable state, verified custody, routing, and settlement.
+> **Status note:** This repository contains a mixture of implemented software, active development, and experiments. A documented design is not proof of production readiness, customer adoption, reliable valuation, or commercial revenue. Individual live services may run from different branches or deployments; this README does not certify their current health.
 
-The product combines a camera-first resident experience with backend APIs, persistent records, operator workflows, payment infrastructure, and automated testing.
+## Why we're building this
 
-## What this repository demonstrates
+Useful information about physical assets and local businesses is fragmented. A photo may identify an item, but it rarely tells you what it is worth, who can recover it, who can do the work, whether a quoted price is supported, or what happened afterward.
 
-- Camera/photo capture and AI-assisted material analysis
-- Durable scan / collection records backed by Supabase
-- Resident, operator, dispatch, and marketplace surfaces
-- Server-side API handlers and protected secret configuration
-- Stripe payment integration
-- x402 / USDC payment-gating experiments
-- AI integrations using Gemini and Anthropic
-- PWA behavior for field/mobile use
-- End-to-end browser testing with Playwright
-- Vercel deployment and environment-based configuration
-- Explicit lifecycle and provenance design for real-world assets
-
-## Core workflow
+We want to connect those steps without hiding uncertainty:
 
 ```text
-Capture
-  ↓
-AI-assisted observation
-  ↓
-Persistent collection / scan
-  ↓
-Review + staging evidence
-  ↓
-Operator / dispatch workflow
-  ↓
-Verified asset / routing
-  ↓
-Marketplace or settlement
+Observation (photo, video, document, scale ticket)
+    -> structured identification and evidence
+    -> local business / material / price cross-reference
+    -> human review and authorization
+    -> service request, recovery, offer, or other action
+    -> recorded outcome and auditable history
 ```
 
-The AI layer is advisory. Durable application state and permitted next actions are handled by the product workflow rather than being trusted directly from model output.
+AI is an assistant to this workflow, **not the authority for custody, money, permissions, or truth**.
 
-## Tech stack
+## Project areas
 
-**Frontend / field experience**
-- HTML, CSS, JavaScript
-- Progressive Web App patterns
-- Browser camera and file capture
-- Supabase JavaScript client
+| Area | What it is intended to do | Evidence / limitation |
+| --- | --- | --- |
+| **Sentinel Business Index** | Organize and surface local business information to support discovery and market intelligence. | A public directory has been deployed; coverage, freshness, and record accuracy require ongoing verification. |
+| **Commodity Intelligence** | Combine material grades, scale tickets, regional observations, and source-backed pricing checks. | Extraction, verification, and benchmark design are in development. A dependable live price index has **not** been established here. |
+| **Watchtower Recovery** | Connect collection, scan, pickup, driver custody, intake, material passport, offers, and transaction workflows. | Architecture and application code exist; this README does **not** claim a verified live end-to-end paid transaction. |
+| **Scanner / visual intake** | Turn photos and other field observations into structured reviewable records. | AI recognition can be wrong. Capture, deployment, and workflow availability must be tested per surface. |
+| **Proof / audit layer** | Preserve provenance, explicit approvals, failure states, and reviewable decisions. | Engineering direction, not a claim of independently certified security or a novel cryptographic protocol. |
 
-**Backend / data**
-- Node.js
-- Express
-- Supabase / PostgreSQL
-- Vercel Functions
+The broader ambition is an **economic intelligence network for physical resources**: one authorized observation could help create a documented inventory, identify qualified providers, prepare a scope, request a quote, or connect verified material to a buyer. These are proposed integrated outcomes, **not all currently shipped features**.
 
-**AI / integrations**
-- Google Gemini
-- Anthropic
-- Structured API workflows
+## Engineering principles
 
-**Payments**
-- Stripe
-- Coinbase CDP
-- x402
-- USDC / EVM integration experiments
+- **Evidence before confidence.** Preserve sources, timestamps, grades, and uncertainty; distinguish observed facts from estimates.
+- **Human authority.** Require appropriate authorization before consequential actions; do not let a model invent permissions.
+- **Durable state.** Design for idempotency, transactional consistency, explicit lifecycle changes, and recovery from partial failure.
+- **Traceability.** Record custody, approvals, corrections, and valuation context without silently rewriting history.
+- **Defensive testing.** Challenge assumptions, reproduce bugs, document failures, and verify fixes within authorized systems.
+- **Privacy and security.** Protect credentials, personal data, internal controls, and sensitive operational details.
+- **Accessible value.** Make useful tools available to smaller operators and communities, not just large organizations.
 
-**Testing / deployment**
-- Playwright
-- Node test runner
-- Vercel
+We do not claim a security guarantee, third-party certification, patentable invention, or proven market traction without independent evidence.
 
-## Engineering focus
+## What makes the approach interesting
 
-This repository is intentionally more than a landing page. Current engineering work centers on the reliability boundaries that matter when software touches physical operations:
+None of computer vision, local directories, asset passports, audit logs, or marketplaces is new on its own. The hypothesis worth testing is whether **connecting them into one evidence-backed workflow** can reduce the cost and uncertainty of physical-world decisions.
 
-- idempotent capture and reload recovery
-- durable state instead of browser-only state
-- authenticated database access
-- authoritative policy decisions outside the AI model
-- staging and custody evidence
-- safe server-side secret handling
-- end-to-end workflow verification
-- failure-state handling for camera, network, and API paths
+A breakthrough for this project must be measured by a new demonstrated capability, a reproducible reliability improvement, or an independently useful customer outcome — not merely by shipping another feature.
 
-The repository also includes architecture and convergence documents that record decisions around the scanner, asset lifecycle, API reduction, and deployment boundaries.
+**Near-term validation goal:** deliver a real, authorized customer outcome, document its cost and quality, and test whether anyone will pay for it. This is a goal, not a revenue claim.
 
-## Tests
+## Technology and development
 
-Run the automated suite:
+This repository includes JavaScript/Node.js application code, browser/PWA surfaces, server APIs, Supabase/PostgreSQL-related assets, AI integrations, and automated tests. Some branches or historical files also include experimental payment and web3 integrations. **Their presence does not mean live payments are enabled or recommended.**
+
+To inspect locally:
 
 ```bash
 npm install
 npm test
 ```
 
-Targeted commands include:
+Some integration and browser tests require their own environment or configuration. Review package scripts and example environment files before running services. Never commit credentials or expose privileged database keys in browser code.
 
-```bash
-npm run test:api-marketplace
-npm run test:api-resident
-npm run test:agent-hub
-npm run test:scanner-checkpoint
-```
+## Collaboration and commercial work
 
-The scanner checkpoint uses Playwright for browser-level verification.
+We are interested in practical collaboration around:
 
-## Local development
+- Local market intelligence and business-data quality
+- AI-assisted document and image intake with human verification
+- Asset and material provenance
+- Audit-friendly operational software
+- Workflow automation, API integration, and reliability testing
 
-```bash
-npm install
-npm run dev
-```
+For commercial inquiries: **contact.watchtowerer@gmail.com**
 
-Copy `.env.example` to your local environment configuration and supply only the services you intend to exercise.
+## Transparency, ownership, and safety
 
-**Never expose service-role keys or signing secrets in browser code.**
+Public documentation is intended to make the mission, methods, and limitations inspectable. It does not authorize access to private deployments, data, credentials, or other people's systems. Not all related repositories or data assets are public. Before any additional source publication, we review repository contents **and history** for secrets, personal information, licensing restrictions, and operational risk.
 
-## Selected project surfaces
+**Maintainer:** Ryan Gerard · Sentinel / Ocala Asset Security
 
-- `scanner.html` — resident camera / material capture
-- `resident.html` — resident workflow
-- `operator.html` — operator experience
-- `dispatch.html` — dispatch workflow
-- `terminal.html` — operational console
-- `api/` — server-side application endpoints
-- `supabase/` — database-related project assets
-- `tests/` — API and browser workflow tests
-
-## About the developer
-
-Built by **Ryan Gerard**, a full-stack developer focused on AI-enabled applications, operational software, API integrations, payment flows, and taking partially built products through production-readiness.
-
-Current client-facing focus: **Next.js / React, Supabase / PostgreSQL, AI integrations, Stripe, APIs, automation, debugging, and launch-readiness work.**
-
----
-
-This repository represents an actively developed product and engineering portfolio project. Some product flows may be staged, experimental, or under active hardening.
+**Current positioning:** Active engineering and commercial validation; no claim here of independently verified recurring revenue or complete production readiness.
