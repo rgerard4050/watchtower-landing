@@ -31,12 +31,13 @@ function render(extend=false){
  if(!extend){shown=0;$('rows').replaceChildren()}
  const term=$('filter').value.trim().toLowerCase();
  const matches=entries.filter(r=>r.name.toLowerCase().includes(term)||r.id.includes(term));
- $('status').textContent=matches.length+' '+(view==='claims'?'pending claims':view==='leads'?'leads':'listings');
- if(!extend&&view==='claims')for(const [issuedId,issued] of issuedTokens){
+ $('status').textContent=matches.length+' '+(view==='claims'?'pending claims':view==='edits'?'owner edits':view==='leads'?'leads':'listings');
+ if(!extend)for(const [issuedId,issued] of issuedTokens){
   const note=add($('rows'),'p','');
   note.className='owner-token';
   note.textContent='Approved '+issued.name+' ('+issuedId+'). Owner token to deliver to the verified owner: ';
   add(note,'code',issued.owner_token);
+  const dismiss=add(note,'button','Dismiss after secure delivery');dismiss.onclick=()=>{issuedTokens.delete(issuedId);note.remove()};
  }
  for(const item of matches.slice(shown,shown+25)){
   const {id,name,info,state,lead}=item;
@@ -47,15 +48,26 @@ function render(extend=false){
    add(card,'p',['Claimant: '+(state.claimed_by_name||'Not provided'),'Email: '+(state.claimed_by_email||'Not provided'),
     'Phone: '+(state.claimed_by_phone||'Not provided'),'Submitted: '+(state.claimed_at||'Not provided')].join('\n'));
    add(card,'b','Submitted proof');add(card,'p',state.proof||'None submitted');
+   const verifiedContact=add(card,'label','Verified contact independently '),contact=add(verifiedContact,'input','');contact.type='checkbox';
+   const verifiedAuthority=add(card,'label','Verified authority independently '),authority=add(verifiedAuthority,'input','');authority.type='checkbox';
+   const review=add(card,'label','Private review evidence / decision reason '),evidence=add(review,'textarea','');evidence.rows=3;evidence.maxLength=2000;
    function action(label,kind){
     const button=add(card,'button',label);
     button.className=kind==='reject'?'reject':'save';
     button.onclick=()=>update(async()=>{
-     const result=await api('',{id,revision:state.revision||0,action:kind});
+     const result=await api('',{id,revision:state.revision||0,action:kind,review_evidence:evidence.value,contact_verified:contact.checked,authority_verified:authority.checked});
      if(kind==='approve'&&result.owner_token)issuedTokens.set(id,{name,owner_token:result.owner_token});
     });
    }
    action('Approve','approve');action('Reject','reject');
+  }else if(view==='edits'){
+   const e=item.ownerEdit;add(card,'p',e.status+' · '+e.created_at);
+   add(card,'pre','Before: '+e.before_json+'\nProposed: '+e.proposed_json);
+   const label=add(card,'label','Review evidence / rollback reason '),note=add(label,'textarea','');note.rows=3;note.maxLength=2000;
+   const rightsLabel=add(card,'label','Verified rights and public field evidence '),rights=add(rightsLabel,'input','');rights.type='checkbox';
+   for(const [action,title] of e.status==='pending'?[['approve_edit','Approve edit'],['reject_edit','Reject edit']]:[['rollback_edit','Rollback edit']]){
+    const button=add(card,'button',title);button.onclick=()=>update(async()=>api('',{id,edit_id:e.id,revision:e.status==='approved'?e.applied_revision:e.base_revision,action,review_evidence:note.value,rights_verified:rights.checked}));
+   }
   }else if(view==='leads'){
    add(card,'p',['Business: '+(lead.business_id||id),'Name: '+(lead.name||'Not provided'),'Email: '+(lead.email||'Not provided'),
     'Phone: '+(lead.phone||'Not provided'),'Received: '+(lead.created_at||'Not provided')].join('\n'));
@@ -64,7 +76,11 @@ function render(extend=false){
    add(card,'p',(state.claim_status||'unclaimed')+' · '+(state.is_featured?'Featured':state.featured_until?'Featured until '+state.featured_until:'Standard listing'));
     const marks=badges(state);if(marks)add(card,'p','').append(marks);
    if(state.claim_status==='approved'){
-    if(state.owner_token)ownerTokenLine(card,state.owner_token);
+    const label=add(card,'label','Private credential decision evidence '),evidence=add(label,'textarea','');evidence.rows=2;evidence.maxLength=2000;
+    const checkLabel=add(card,'label','Reverified contact and authority '),checked=add(checkLabel,'input','');checked.type='checkbox';
+    for(const [action,title] of [['rotate','Issue replacement credential'],['revoke','Revoke credential']]){
+     const button=add(card,'button',title);button.onclick=()=>update(async()=>{const result=await api('',{id,revision:state.revision,action,review_evidence:evidence.value,contact_verified:checked.checked,authority_verified:checked.checked});if(result.owner_token)issuedTokens.set(id,{name,owner_token:result.owner_token})});
+    }
     const edit=add(card,'button','Edit listing');
     edit.className='save';
     edit.onclick=()=>openEdit(item);
@@ -114,7 +130,9 @@ async function update(save){
   $('status').textContent='Loading…';
   const states=new Map();
   let cursor='';
-  if(view==='leads'){
+  if(view==='edits'){
+   entries=[];do{const data=await api('?'+new URLSearchParams({view,after:cursor}));today=data.today;entries.push(...data.rows.map(ownerEdit=>({id:ownerEdit.business_id,name:ownerEdit.business_id,info:'Owner edit',state:{},ownerEdit})));cursor=data.next}while(cursor);
+  }else if(view==='leads'){
    const data=await api('?view=leads');
    today=data.today;
    for(const row of data.rows)states.set(row.business_id,row);
@@ -138,7 +156,7 @@ async function update(save){
    entries.sort((a,b)=>Number(b.active)-Number(a.active)||a.name.localeCompare(b.name));
   }
   $('desk').hidden=false;$('login').hidden=true;
-  for(const key of ['claims','features','leads'])$(key).setAttribute('aria-pressed',String(view===key));
+  for(const key of ['claims','features','leads','edits'])$(key).setAttribute('aria-pressed',String(view===key));
   render();
  }catch(e){
   entries=[];$('rows').replaceChildren();$('more').hidden=true;
@@ -146,7 +164,7 @@ async function update(save){
  }finally{busy=false;$('main').inert=false}
 }
 $('login').onsubmit=e=>{e.preventDefault();token=e.target.elements[0].value;e.target.reset();update()};
-for(const key of ['claims','features','leads'])$(key).onclick=()=>{view=key;$('filter').value='';update()};
+for(const key of ['claims','features','leads','edits'])$(key).onclick=()=>{view=key;$('filter').value='';update()};
 $('filter').oninput=()=>render();
 $('refresh').onclick=()=>update();
 $('more').onclick=()=>render(true);
@@ -157,7 +175,7 @@ $('edit-form').onsubmit=async e=>{
  const form=e.target,button=form.querySelector('button[type=submit]');
  button.disabled=true;
  try{
-  await api('',{id:editRow.id,revision:editRow.revision,action:'edit',phone:form.elements.phone.value,
+  await api('',{id:editRow.id,revision:editRow.revision,action:'edit',review_evidence:form.elements.review_evidence.value,rights_verified:form.elements.rights_verified.checked,phone:form.elements.phone.value,
    website:form.elements.website.value,hours:form.elements.hours.value,
    short_description:form.elements.short_description.value,services:form.elements.services.value,
    is_locally_owned:form.elements.is_locally_owned.checked,is_veteran_owned:form.elements.is_veteran_owned.checked,
@@ -167,4 +185,4 @@ $('edit-form').onsubmit=async e=>{
  finally{button.disabled=false}
 };
 $('edit-cancel').onclick=()=>$('edit-dialog').close();
-window.addEventListener('pagehide',()=>{token='';entries=[];$('rows').replaceChildren()});
+window.addEventListener('pagehide',()=>{token='';issuedTokens.clear();entries=[];$('rows').replaceChildren()});

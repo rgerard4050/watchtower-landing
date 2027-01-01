@@ -243,7 +243,7 @@ put('assets/sentinel-logo.png',ui('sentinel-logo.png'));
 put('assets/sentinel-mark.svg',ui('../assets/sentinel-mark.svg'));
 // Browsers request /favicon.ico from the site root.
 write('favicon.ico',ui('favicon.ico'));
-for(const name of ['modern-search.js','modern-search.css'])put('assets/'+name,ui('search-ui/'+name));
+for(const name of ['modern-search.js','modern-search.css','browse-rank.js'])put('assets/'+name,ui('search-ui/'+name));
 put('assets/modern-search.css',ui('search-ui/modern-search.css').toString()+searchStampCss+categoryGuideCss+'\r\na:hover,a:focus-visible{color:#8a5a12;text-decoration:underline;text-underline-offset:.2em}.directory-links li a:hover,.directory-links li a:focus-visible{border-color:#b08d3e;background:#f7efe0;color:#143528;text-decoration:none}'+'\r\n/* Privacy Policy and Terms of Use footer links */\r\n.footer-legal{margin:.6rem 0 0}.footer-legal a{color:#1f4d3a;font-weight:700;text-decoration:underline;text-decoration-color:#c9a14a;text-underline-offset:.2em;padding:.05rem .2rem;border-radius:.25rem}.footer-legal a:hover,.footer-legal a:focus-visible{color:#8a5a12;background:#f7efe0;text-decoration-color:#8a5a12}\r\n');
 // Source by exception to the Overture release. Only listing IDs leave the build.
 put('assets/listing-sources.json',JSON.stringify({
@@ -309,8 +309,9 @@ const websiteChanges=new Map([
 assert.equal(websiteChanges.size,(overrides.websiteClears||[]).length+(overrides.websiteReplacements||[]).length,'Duplicate website correction');
 function profileDetails(html,name,city,path,industry,id){
   const url=publicUrl(path);
-  const claim='https://www.ocalaassetsecurity.com/business?business='+encodeURIComponent(name);
-  const correction=claim+'&amp;type=correction';
+  const claim=base+'/?claim='+encodeURIComponent(id);
+  const inquiry='https://www.ocalaassetsecurity.com/business?business='+encodeURIComponent(name)+'&amp;business_id='+encodeURIComponent(id);
+  const correction=inquiry+'&amp;type=correction';
   const isServiceArea=html.includes('data-service-area-only="true"')||html.includes('<dt>Service area</dt>');
   if(isServiceArea&&!html.includes('data-service-area-only="true"')){
     html=html.replace('<article class="profile">','<article class="profile" data-service-area-only="true">');
@@ -347,7 +348,7 @@ function profileDetails(html,name,city,path,industry,id){
     }
   }
   if(!html.includes('Visit business website</a>')){
-    html=html.replace(/<div class="profile-actions">[\s\S]*?<\/div>/,m=>m+freeWebsiteOfferHtml(claim));
+    html=html.replace(/<div class="profile-actions">[\s\S]*?<\/div>/,m=>m+freeWebsiteOfferHtml(inquiry));
   }
   const relatedStrip=relatedBusinessesHtml(id,industry,isServiceArea);
   if(relatedStrip&&html.includes('<h2>Source and verification</h2>')){

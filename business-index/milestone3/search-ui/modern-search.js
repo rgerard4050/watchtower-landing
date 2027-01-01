@@ -1,4 +1,5 @@
 ﻿import {activeFeatured} from './featured.js';
+import {compareListings} from './browse-rank.js';
 const localLabels=[['locallyOwned','Locally Owned'],['veteranOwned','Veteran-Owned'],['equine','Equine'],['familyOwned','Family-Owned']];
 const localFilters=new Set();
 const ownerToken=id=>{try{return sessionStorage.getItem('bi_owner_'+id)||''}catch{return ''}};
@@ -198,10 +199,10 @@ function run(){
   r.score=score(r,q,terms);
   if(r.score)filtered.push(r);
  }
- filtered.sort((a,b)=>Number(b.featured)-Number(a.featured)||demoted(a,q,terms)-demoted(b,q,terms)||(origin?a.distance-b.distance:0)||b.score-a.score||a.order-b.order);
+ filtered.sort((a,b)=>compareListings(a,b,{query:q,origin,area:box||group,demote:r=>demoted(r,q,terms)}));
  shown=0;list.replaceChildren();scroll.scrollTop=0;
  const mapped=filtered.reduce((n,r)=>n+Number(!!r.pt),0);
- $('#search-status').textContent=fmt(filtered.length)+' Marion County businesses · '+fmt(mapped)+' mapped';
+ $('#search-status').textContent=fmt(filtered.length)+' Marion County businesses · '+fmt(mapped)+' mapped'+(!q&&!origin&&!box&&!group?' · Browse by name':'');
  $('#scope')?.remove();
  if(box||group){
   const reset=document.createElement('button');reset.id='scope';reset.textContent=group?'Clear pin selection':'Clear area';
@@ -355,7 +356,7 @@ function renderAction(r,requested){
  else if(r.verified)note.textContent='Owner verified. Contact the owner, or edit your listing with the owner token shared after approval.';
  else if(r.claim_status==='pending')note.textContent='Claim received. This listing is pending review.';
  else if(r.featured)note.textContent='Featured listing.';
- else note.textContent='Not yet claimed. Confirm the business details to request a claim.';
+ else note.textContent='Not yet claimed. Provide authorization evidence to request private owner review.';
  panel.append(note);
  const actions=document.createElement('div');actions.className='business-actions';
  function button(label,kind){
@@ -392,11 +393,13 @@ function claimForm(panel,r){
  form.innerHTML='<label>Your name <input name="name" required maxlength="120" autocomplete="name"></label>'+
   '<label>Email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>'+
   '<label>Phone <input name="phone" type="tel" maxlength="40" autocomplete="tel"></label>'+
-  '<label>Proof (optional) <textarea name="proof" rows="3" maxlength="2000" placeholder="License, permit or website evidence"></textarea></label>'+
+  '<label>Authorization evidence <textarea name="proof" rows="3" required minlength="12" maxlength="2000" placeholder="Public authority or website-control evidence; do not include passwords or sensitive documents"></textarea></label>'+
+  '<label>Private admission code <input type="password" name="admission" required autocomplete="off" maxlength="200"></label>'+
+  '<label><input type="checkbox" name="consent" required> I am authorized to act for this business and consent to private review of this information.</label>'+
   '<button class="cta" type="submit">Submit claim</button>';
  form.addEventListener('submit',async e=>{
   e.preventDefault();
-  const data=Object.fromEntries(new FormData(form));data.id=r.id;
+  const data=Object.fromEntries(new FormData(form));data.id=r.id;data.consent=form.elements.consent.checked;
   const result=await postForm(form,'/api/directory-claim',data);
   if(!result)return;
   r.claim_status='pending';
@@ -446,7 +449,8 @@ function editForm(panel,r){
   '<label>Hours <input name="hours" maxlength="200"></label>'+
   '<label>Short description <textarea name="short_description" rows="3" maxlength="1000"></textarea></label>'+
   '<label>Services <textarea name="services" rows="3" maxlength="2000"></textarea></label>'+
-  '<button class="cta" type="submit">Save changes</button>';
+  '<label><input type="checkbox" name="consent" required> I authorize review of these details and confirm they may be published if approved.</label>'+
+  '<button class="cta" type="submit">Request review</button>';
  form.elements.phone.value=r.phone||'';
  form.elements.website.value=r.website||'';
  form.elements.hours.value=r.hours||'';
@@ -454,13 +458,10 @@ function editForm(panel,r){
  form.elements.services.value=r.services||'';
  form.addEventListener('submit',async e=>{
   e.preventDefault();
-  const data=Object.fromEntries(new FormData(form));data.id=r.id;data.token=ownerToken(r.id);
+  const data=Object.fromEntries(new FormData(form));data.id=r.id;data.token=ownerToken(r.id);data.consent=form.elements.consent.checked;
   const result=await postForm(form,'/api/directory-owner',data);
   if(!result)return;
-  Object.assign(r,{phone:data.phone,website:data.website,hours:data.hours,short_description:data.short_description,services:data.services,lastUpdated:result.last_updated});
-  const stampEl=$('#detail .listing-stamp');
-  if(stampEl)stampEl.textContent=stamp(r);
-  message(panel,'Saved. Updated just now.');
+  message(panel,'Submitted for private review. Public details are unchanged until approved.');
  });
  panel.append(form);
 }
@@ -702,6 +703,9 @@ const [data,points,icons,featured,state,equineIds,registry]=await Promise.all([.
    onGroup:keys=>{closeDetail();group=new Set(keys);body.classList.remove('closed');sheet('partial');run()},
    onHover:id=>highlightRow(id)});
  }catch(e){console.error(e);mapFailed=true;showMap(false);geoError='WebGL unavailable. Use list view.';$('#view').hidden=true}
- run();performance.mark('directory-ready');
+ run();
+ const claimId=params.get('claim');
+ if(claimId&&ids.has(claimId)){openDetail(ids.get(claimId),false,'claim');if(!submissionsEnabled)message($('#facts .business-panel'),'Owner claims are currently closed. No information has been submitted.',false);}
+ performance.mark('directory-ready');
 }
 init().catch(e=>{console.error(e);$('#search-status').textContent='Directory unavailable. Please reload.'});
