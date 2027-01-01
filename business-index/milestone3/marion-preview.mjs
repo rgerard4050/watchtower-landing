@@ -301,8 +301,12 @@ const freeWebsiteOfferHtml=claim=>'<section class="free-website-offer"><h2>No we
   '<p>Verified Marion County businesses can request a free one-page site with their services and contact details.</p>'+
   '<p><a class="cta" href="'+claim+'&amp;type=free-website">Request a free website</a> '+
   '<a href="/business-index/free-website">See what is included</a></p></section>';
-// A reviewed URL removal applies only while the listing still links to that exact URL.
-const websiteClears=new Map((overrides.websiteClears||[]).map(r=>[r.id,r.listed_url]));
+// Apply approved website corrections only to matching visible or structured values.
+const websiteChanges=new Map([
+  ...(overrides.websiteClears||[]).map(r=>[r.id,{...r,replacement_url:null}]),
+  ...(overrides.websiteReplacements||[]).map(r=>[r.id,r])
+]);
+assert.equal(websiteChanges.size,(overrides.websiteClears||[]).length+(overrides.websiteReplacements||[]).length,'Duplicate website correction');
 function profileDetails(html,name,city,path,industry,id){
   const url=publicUrl(path);
   const claim='https://www.ocalaassetsecurity.com/business?business='+encodeURIComponent(name);
@@ -326,13 +330,21 @@ function profileDetails(html,name,city,path,industry,id){
   const actions='<div class="profile-actions">';
   assert(html.includes(actions),path);
   html=html.replace(actions,()=>actions+'<a class="cta" href="'+claim+'">Claim or verify this listing</a> <a class="cta-secondary" href="'+correction+'">Suggest a correction</a>');
-  const cleared=websiteClears.get(id);
-  if(cleared){
-    const before=html;
-    html=html.replace(/<a\b[^>]*>Visit business website<\/a>/g,tag=>
-      tag.includes('href="'+escape(cleared)+'"')?'':tag);
-    assert(html!==before&&!html.includes('Visit business website</a>'),'Stale website override '+id);
-    websiteClears.delete(id);
+  const websiteChange=websiteChanges.get(id);
+  if(websiteChange){
+    const {listed_url,replacement_url,structured_only}=websiteChange;
+    const tags=[...html.matchAll(/<a\b[^>]*>Visit business website<\/a>/g)].map(m=>m[0]);
+    if(structured_only){
+      assert(!replacement_url&&!tags.length,'Unexpected visible website on structured-only correction '+id);
+    }else{
+      const oldHref='href="'+escape(listed_url)+'"';
+      assert(tags.length===1&&tags[0].includes(oldHref),'Stale website correction '+id);
+      if(replacement_url){
+        const target=new URL(replacement_url);
+        assert(['http:','https:'].includes(target.protocol)&&!target.username&&!target.password&&!/[\s"<>]/.test(replacement_url),'Invalid replacement website '+id);
+        html=html.replace(tags[0],()=>tags[0].replace(oldHref,()=> 'href="'+escape(replacement_url)+'"'));
+      }else html=html.replace(tags[0],()=> '');
+    }
   }
   if(!html.includes('Visit business website</a>')){
     html=html.replace(/<div class="profile-actions">[\s\S]*?<\/div>/,m=>m+freeWebsiteOfferHtml(claim));
@@ -353,9 +365,13 @@ function profileDetails(html,name,city,path,industry,id){
     updated=true;
     Object.assign(business,{'@type':'LocalBusiness','@id':url,name,url,areaServed:'Marion County, FL'});
     business.address??={'@type':'PostalAddress',addressLocality:city,addressRegion:'FL',addressCountry:'US'};
-    if(cleared && business.sameAs){
-      business.sameAs=[business.sameAs].flat().filter(value=>value!==cleared);
-      if(!business.sameAs.length)delete business.sameAs;
+    if(websiteChange){
+      const prior=[business.sameAs??[]].flat();
+      assert(prior.includes(websiteChange.listed_url),'Stale structured website correction '+id);
+      const same=prior.filter(value=>value!==websiteChange.listed_url);
+      if(websiteChange.replacement_url&&!same.includes(websiteChange.replacement_url))same.push(websiteChange.replacement_url);
+      if(same.length)business.sameAs=same;
+      else delete business.sameAs;
     }
     const phone=business.telephone||html.match(/href="tel:([^"]+)"/)?.[1];
     if(phone)business.telephone=phone;
@@ -363,6 +379,7 @@ function profileDetails(html,name,city,path,industry,id){
     return '<script type="application/ld+json">'+JSON.stringify(data).replaceAll('<','\\u003c')+'</script>';
   });
   assert(updated,'Missing profile structured data for '+path);
+  if(websiteChange)websiteChanges.delete(id);
   return html;
 }
 for(const [name,id,city,,industry] of rows){
@@ -395,7 +412,7 @@ for(const [name,id,city,,industry] of rows){
     .replace(/<title>[^<]*<\/title>/,()=>'<title>'+escape(name+' in '+city+', FL')+' | Sentinel</title>');
   profiles.push({id,path,html:details,industry});
 }
-assert.equal(websiteClears.size,0,'Unmatched website override');
+assert.equal(websiteChanges.size,0,'Unmatched website correction');
 // Profiles that share an identical <title> (chain kiosks, branches) get the street address added,
 // plus a short ID when the street is missing or shared, so every profile title is unique.
 {

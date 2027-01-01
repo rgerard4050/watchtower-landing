@@ -283,17 +283,37 @@ assert.deepEqual([...pages].filter(p=>!reached.has(p)),[]);
   const releaseProfile=id=>read('profiles/'+id+'.html',release);
   const phone=h=>h.match(/href="tel:([^"]+)"/)?.[1]||null;
   const website=h=>/Visit business website<\/a>/.test(h);
+  const clearedWebsiteIds=new Set((overrides.websiteClears||[]).map(r=>r.id));
   const social=h=>h.includes('>Social profile</a>');
   for(const d of overrides.duplicates){
     const kept=read('profiles/'+d.keep.id+'.html'),removed=releaseProfile(d.remove.id);
     if(phone(removed))assert(phone(kept),'Kept duplicate lost a phone number: '+d.keep.id);
-    if(website(removed))assert(website(kept),'Kept duplicate lost a website: '+d.keep.id);
+    if(website(removed)&&!clearedWebsiteIds.has(d.keep.id))assert(website(kept),'Kept duplicate lost a website: '+d.keep.id);
     if(social(removed))assert(social(kept),'Kept duplicate lost a social profile: '+d.keep.id);
     if(phone(kept)){
       const data=[...kept.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(x=>JSON.parse(x[1])).find(x=>x['@type']==='LocalBusiness');
       assert.equal(data.telephone,phone(kept),'Structured-data phone mismatch on '+d.keep.id);
     }
   }
+}
+// Reviewed website corrections: exact visible and structured-data acceptance.
+{
+  const corrections=[...(overrides.websiteClears||[]).map(r=>({...r,replacement_url:null})),...(overrides.websiteReplacements||[])];
+  const escaped=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  assert.equal(new Set(corrections.map(r=>r.id)).size,corrections.length,'Duplicate website correction ID');
+  for(const r of corrections){
+    assert(ids.has(r.id),'Website correction lost profile '+r.id);
+    const h=read('profiles/'+r.id+'.html');
+    const tags=[...h.matchAll(/<a\b[^>]*>Visit business website<\/a>/g)].map(m=>m[0]);
+    if(r.replacement_url)assert(tags.length===1&&tags[0].includes('href="'+escaped(r.replacement_url)+'"'),'Replacement link missing '+r.id);
+    else assert.equal(tags.length,0,'Cleared website action still visible '+r.id);
+    const ld=[...h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(m=>JSON.parse(m[1])).find(v=>v['@type']==='LocalBusiness');
+    assert(ld,'Missing LocalBusiness '+r.id);
+    const same=[ld.sameAs??[]].flat();
+    assert(!same.includes(r.listed_url),'Stale structured website '+r.id);
+    if(r.replacement_url)assert(same.includes(r.replacement_url),'Replacement structured website missing '+r.id);
+  }
+  console.log('Reviewed website corrections:',corrections.length,'exact profile checks');
 }
 // Sunbiz-sourced additions: source attributed, service area shown, and no street address anywhere on the profile.
 {
