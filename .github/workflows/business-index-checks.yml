@@ -44,6 +44,10 @@ jobs:
       - name: Install locked code dependencies
         if: steps.scope.outputs.run == 'true'
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Audit public map dependencies
+        if: steps.scope.outputs.run == 'true'
+        working-directory: business-index/milestone3/search-ui
+        run: npm audit --package-lock-only --omit=dev --audit-level=high
       - name: Syntax and isolated safety checks
         if: steps.scope.outputs.run == 'true'
         shell: bash

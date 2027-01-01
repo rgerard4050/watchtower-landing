@@ -122,6 +122,18 @@ try{
   assert(!page.url().includes('29.1872')&&!page.url().includes('82.1401'));
   await click('#reset');
   await context.clearPermissions();
+  // The native WebKit permission prompt is not answerable in this headless
+  // environment. Exercise the actual watchPosition denial callback after
+  // positive geolocation, and report native-prompt coverage separately.
+  if(engine==='webkit'){
+    await page.evaluate(()=>Object.defineProperty(navigator.geolocation,'watchPosition',{
+      configurable:true,value:(_success,denied)=>{
+        queueMicrotask(()=>denied({code:1,message:'User denied geolocation'}));
+        return -1;
+      }
+    }));
+    console.log(width,'WebKit denial callback emulated (native prompt not exercised)');
+  }
   await click('.wt-near');
   await el('#manual-form').waitFor();
   assert.match(await el('.wt-hints').textContent(),/denied|unavailable/i);
