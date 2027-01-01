@@ -1,0 +1,57 @@
+name: Business Index checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: business-index-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code-checks:
+    name: Business Index code checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identify Business Index changes
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "$BASE" HEAD | grep -E '^(business-index/|package(-lock)?\.json$|\.github/workflows/business-index-checks\.yml$)' >/dev/null; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+            echo 'No Business Index or shared dependency changes.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: steps.scope.outputs.run == 'true'
+        with:
+          node-version: '26.5.0'
+          package-manager-cache: false
+      - name: Install locked code dependencies
+        if: steps.scope.outputs.run == 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Syntax and isolated safety checks
+        if: steps.scope.outputs.run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check business-index/milestone3/marion-preview.mjs
+          node --check business-index/milestone3/verify-marion-export.mjs
+          node --check business-index/milestone3/search-ui/maintenance.browser.mjs
+          node --check business-index/milestone3/search-ui/listing-sources.browser.mjs
+          node --test --test-concurrency=1 business-index/milestone3/test_worker.mjs business-index/milestone3/cloudflare/worker.safety.test.mjs business-index/milestone3/audit-marion-websites.test.mjs business-index/milestone3/generate-website-hygiene-patch.test.mjs
+          echo 'Code tests passed. Complete the separate local release-data and browser acceptance gates before publication.' >> "$GITHUB_STEP_SUMMARY"

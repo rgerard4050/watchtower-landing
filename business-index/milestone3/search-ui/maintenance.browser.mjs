@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {join,resolve,extname,sep} from 'node:path';
-import {chromium} from 'playwright';
+import {chromium,firefox,webkit} from 'playwright';
 import worker from './listings-worker.mjs';
 
 const root=resolve(process.argv[2]), form=readFileSync(process.argv[3],'utf8');
@@ -20,16 +20,22 @@ const boundary=JSON.parse(readFileSync(new URL('marion-rings.json',import.meta.u
 const style={version:8,sources:{marion:{type:'geojson',data:{type:'Polygon',coordinates:boundary}}},
  layers:[{id:'county',type:'fill',source:'marion',paint:{'fill-color':'#f6f1e7'}}]};
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript','.json':'application/json','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'};
-const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
+const engines={chromium,firefox,webkit,edge:chromium};
+const engine=process.env.BI_BROWSER||'chromium';
+if(!Object.hasOwn(engines,engine))throw Error('Unsupported BI_BROWSER: '+engine);
+const browser=await engines[engine].launch(engine==='edge'?{channel:'msedge',args:['--enable-unsafe-swiftshader']}:engine==='chromium'?{args:['--enable-unsafe-swiftshader']}:engine==='firefox'?{firefoxUserPrefs:{'permissions.default.geo':2}}:{});
+console.log('Browser:',engine);
 try{
  for(const [width,height] of [[1440,960],[390,844]]){
   const mobile=width<500;
-  const context=await browser.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile,
+  const context=await browser.newContext({viewport:{width,height},...(engine==='firefox'?{}:{isMobile:mobile}),hasTouch:mobile,
    serviceWorkers:'block',permissions:['geolocation'],geolocation:{latitude:29.1872,longitude:-82.1401}});
   const errors=[], writes=[], missing=[];
   await context.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());
    if(req.method()!=='GET'){writes.push(req.method());return route.abort()}
+   // MapLibre workers use a browser-local blob URL; WebKit exposes it to routing.
+   if(u.protocol==='blob:'&&u.origin===site)return route.continue();
    if(u.origin+u.pathname===business)return route.fulfill({contentType:mime['.html'],body:form});
    if(u.origin==='https://tiles.openfreemap.org'&&u.pathname.startsWith('/styles/'))return route.fulfill({json:style,headers:{'access-control-allow-origin':'*'}});
    if(u.origin!==site)return route.abort();
@@ -60,7 +66,15 @@ try{
   await el('.wt-card').first().waitFor();
   await noOverflow();
   assert.match(await el('#search-status').textContent(),/^10,464 .*7,462 mapped/);
-  await page.waitForFunction(()=>window.realMap?.getLayer('places')&&realMap.isSourceLoaded('public-businesses')&&realMap.queryRenderedFeatures({layers:['groups']}).length>0);
+  try {
+    await page.waitForFunction(()=>window.realMap?.getLayer('places')&&realMap.isSourceLoaded('public-businesses')&&realMap.queryRenderedFeatures({layers:['groups']}).length>0);
+  } catch (error) {
+    console.error('Map diagnostic',JSON.stringify(await page.evaluate(()=>{
+      const m=window.realMap;
+      return {mapLibrary:!!window.maplibregl,map:!!m,places:!!m?.getLayer('places'),source:!!m?.getSource('public-businesses'),loaded:m?.loaded(),groups:m?.getLayer('groups')?m.queryRenderedFeatures({layers:['groups']}).length:null};
+    })),{errors,missing});
+    throw error;
+  }
   await click('#plus');
   await page.waitForFunction(()=>realMap.getZoom()>12&&!realMap.isMoving());
   await click('#home');
