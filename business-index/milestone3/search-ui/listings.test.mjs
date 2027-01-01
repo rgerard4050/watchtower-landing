@@ -40,7 +40,8 @@ const get=key=>db.prepare('SELECT * FROM listing_state WHERE business_id=?').get
 const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']});
 try{
  const page=await browser.newPage();
- page.setDefaultTimeout(7000);
+ // Allow slower isolated disk and software-rendered browser execution; this is not a latency SLA.
+ page.setDefaultTimeout(20000);
  const errors=[];
  page.on('pageerror',err=>errors.push(err.message));
  await page.route('**/*',async route=>{
@@ -86,7 +87,17 @@ try{
  await card.getByText('Remove feature').waitFor();
  assert.deepEqual(await (await call(pub)).json(),[id]);
  await page.goto(origin+'/business-index/');
- await page.waitForSelector('.featured-tag',{state:'attached'});
+ const listingStart=Date.now();
+ try{
+   await page.waitForSelector('.featured-tag',{state:'attached',timeout:20000});
+ }catch(error){
+   console.error('Featured listing diagnostic',JSON.stringify(await page.evaluate(()=>({
+     mapLibrary:!!window.maplibregl,map:!!window.testMap,cards:document.querySelectorAll('.wt-card').length,
+     status:document.querySelector('#search-status')?.textContent||''
+   }))),{errors});
+   throw error;
+ }
+ console.log('Featured listing readiness ms',Date.now()-listingStart);
  assert.equal(await page.locator('.wt-card').first().getAttribute('data-id'),id);
  await page.waitForFunction(()=>window.testMap?.getLayer('featured-halo'));
  await page.evaluate(pt=>window.testMap.jumpTo({center:[pt[1],pt[0]],zoom:19}),coords[id]);

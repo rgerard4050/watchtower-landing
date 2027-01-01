@@ -16,7 +16,8 @@ const browser=await engines[engine].launch(engine==='edge'?{channel:'msedge'}:en
 console.log('Browser:',engine);
 try{
  const page=await browser.newPage();
- page.setDefaultTimeout(6000);
+ // Functional acceptance on software-rendered browsers is separate from latency measurement.
+ page.setDefaultTimeout(20000);
  const errors=[];
  page.on('pageerror',err=>errors.push(err.message));
  let offline=false;
@@ -38,7 +39,13 @@ try{
   assert(names.has(id),'Expected a public profile for '+label);
   await page.goto(site+'?q='+encodeURIComponent(names.get(id)));
   const card=page.locator('.wt-card[data-id="'+id+'"]');
-  await card.waitFor({state:'attached'});
+  try{await card.waitFor({state:'attached'})}catch(error){
+    console.error('Source card diagnostic',JSON.stringify(await page.evaluate(()=>({
+      mapLibrary:!!window.maplibregl,cards:document.querySelectorAll('.wt-card').length,
+      status:document.querySelector('#search-status')?.textContent||''
+    }))),{errors});
+    throw error;
+  }
   const body=await card.textContent();
   assert(body.includes(label),body);
   assert(!/Not yet verified|Owner verified/.test(body),body);
