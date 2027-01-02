@@ -23,9 +23,12 @@ CREATE TABLE IF NOT EXISTS listing_edit_requests (
  created_at TEXT NOT NULL,
  decided_at TEXT,
  evidence TEXT,
- applied_revision INTEGER
+ applied_revision INTEGER,
+ owner_consent INTEGER NOT NULL DEFAULT 0 CHECK(owner_consent IN (0,1)),
+ rights_verified INTEGER NOT NULL DEFAULT 0 CHECK(rights_verified IN (0,1))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS listing_edit_one_pending ON listing_edit_requests(business_id) WHERE status='pending';
+CREATE INDEX IF NOT EXISTS listing_edit_public_receipts ON listing_edit_requests(business_id,status,owner_consent,rights_verified);
 CREATE TABLE IF NOT EXISTS listing_request_limits (
  action TEXT NOT NULL,
  actor_hash TEXT NOT NULL,

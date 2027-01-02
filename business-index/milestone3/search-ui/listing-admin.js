@@ -115,6 +115,7 @@ function openEdit(item){
  form.elements.hours.value=state.hours||'';
  form.elements.short_description.value=state.short_description||'';
  form.elements.services.value=state.services||'';
+ form.elements.owner_consent.checked=false;form.elements.rights_verified.checked=false;form.elements.review_evidence.value='';
  form.elements.is_locally_owned.checked=!!state.is_locally_owned;
  form.elements.is_veteran_owned.checked=!!state.is_veteran_owned;
  form.elements.is_equine.checked=!!state.is_equine;
@@ -175,7 +176,7 @@ $('edit-form').onsubmit=async e=>{
  const form=e.target,button=form.querySelector('button[type=submit]');
  button.disabled=true;
  try{
-  await api('',{id:editRow.id,revision:editRow.revision,action:'edit',review_evidence:form.elements.review_evidence.value,rights_verified:form.elements.rights_verified.checked,phone:form.elements.phone.value,
+  await api('',{id:editRow.id,revision:editRow.revision,action:'edit',review_evidence:form.elements.review_evidence.value,owner_consent:form.elements.owner_consent.checked,rights_verified:form.elements.rights_verified.checked,phone:form.elements.phone.value,
    website:form.elements.website.value,hours:form.elements.hours.value,
    short_description:form.elements.short_description.value,services:form.elements.services.value,
    is_locally_owned:form.elements.is_locally_owned.checked,is_veteran_owned:form.elements.is_veteran_owned.checked,

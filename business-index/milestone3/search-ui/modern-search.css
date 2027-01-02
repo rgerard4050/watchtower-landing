@@ -180,3 +180,22 @@ footer { border-top-color: var(--line) }
 .business-panel { border-color: var(--line); background: #f8f4eb }
 .business-message.ok, .business-success { color: var(--verified) }
 .business-message.error { color: #9b2c1f }
+
+/* Category-first, source-transparent discovery; no weighting by promotion. */
+#category-discovery { padding: 12px 14px 16px; border-bottom: 1px solid var(--line); background: var(--paper); }
+#category-discovery[hidden] { display: none; }
+#category-discovery h2 { margin: 0 0 .25rem; font: 600 1.3rem var(--heading); color: var(--ink); }
+#category-discovery p { margin: .35rem 0 .75rem; color: var(--muted); font-size: .9rem; }
+#discovery-categories { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; margin: .75rem 0; }
+.discovery-category { display: grid; grid-template-columns: 24px 1fr; column-gap: .45rem; text-align: left; align-items: center; min-height: 58px; padding: .5rem; color: var(--ink); background: var(--card); border: 1px solid var(--control); border-radius: .5rem; cursor: pointer; }
+.discovery-category svg { grid-row: span 2; width: 20px; height: 20px; color: var(--gold); }
+.discovery-category strong { line-height: 1.2; font-size: .92rem; overflow-wrap: anywhere; }
+.discovery-category small { color: var(--muted); font-size: .78rem; }
+.discovery-category:hover,.discovery-category:focus-visible { background: var(--accent-soft); border-color: var(--gold); }
+.discovery-category:focus-visible,#search-status:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+#category-discovery a { color: var(--gold); text-decoration: underline; text-underline-offset: .16em; }
+.business-panel .business-actions a { display: inline-flex; min-height: 44px; align-items: center; color: var(--gold); text-decoration: underline; }
+@media (max-width: 350px) { #discovery-categories { grid-template-columns: minmax(0,1fr); } }
+
+.owner-reviewed-details { margin: 1rem 0; padding: .85rem 1rem; border: 1px solid var(--line); border-left: 3px solid var(--verified); border-radius: .5rem; background: var(--card); }
+.owner-reviewed-details p { overflow-wrap: anywhere; }

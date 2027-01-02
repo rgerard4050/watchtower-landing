@@ -60,7 +60,7 @@ async function inDirectory(env,url,id){
 const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,'0')).join('');
 const newToken=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
 const submissionsEnabled=env=>(env.DIRECTORY_SUBMISSIONS_ENABLED==='true'||env.DIRECTORY_SUBMISSIONS_ENABLED==='1')&&typeof env.DIRECTORY_ADMISSION_CODE==='string'&&env.DIRECTORY_ADMISSION_CODE.length>=32&&typeof env.LISTINGS_ADMIN_TOKEN==='string'&&env.LISTINGS_ADMIN_TOKEN.length>=32&&env.DIRECTORY_ADMISSION_CODE!==env.LISTINGS_ADMIN_TOKEN;
-const ready=async(db,env)=>{if(!db||!submissionsEnabled(env))return false;try{await db.prepare('SELECT 1 FROM listing_owner_credentials CROSS JOIN listing_request_limits CROSS JOIN listing_claim_history CROSS JOIN listing_edit_requests LIMIT 1').first();return true}catch{return false}};
+const ready=async(db,env)=>{if(!db||!submissionsEnabled(env))return false;try{await db.prepare('SELECT listing_edit_requests.owner_consent,listing_edit_requests.rights_verified FROM listing_owner_credentials CROSS JOIN listing_request_limits CROSS JOIN listing_claim_history CROSS JOIN listing_edit_requests LIMIT 1').first();return true}catch{return false}};
 async function limit(db,env,req,action,max){
  const ip=req.headers.get('CF-Connecting-IP');if(!ip||ip.length>64)return false;
  const actor=await hash(env.LISTINGS_ADMIN_TOKEN+'|'+ip);
@@ -125,8 +125,8 @@ async function ownerEdit(db,data){
  const changed=fields.filter(([key,value])=>value!==(row[key]??null));
  if(!changed.length)return bad('No actual changes supplied.');
  const proposed=Object.fromEntries(changed),before=snapshot(row,changed.map(([k])=>k)),request=crypto.randomUUID();
- const result=await db.prepare(`INSERT INTO listing_edit_requests(id,business_id,base_revision,proposed_json,before_json,created_at)
- SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM listing_state WHERE business_id=? AND revision=? AND claim_status='approved')
+ const result=await db.prepare(`INSERT INTO listing_edit_requests(id,business_id,base_revision,proposed_json,before_json,created_at,owner_consent)
+ SELECT ?,?,?,?,?,?,1 WHERE EXISTS(SELECT 1 FROM listing_state WHERE business_id=? AND revision=? AND claim_status='approved')
  AND EXISTS(SELECT 1 FROM listing_owner_credentials WHERE business_id=? AND token_hash=? AND revoked_at IS NULL AND expires_at>?)
  ON CONFLICT DO NOTHING`).bind(request,id,row.revision,JSON.stringify(proposed),JSON.stringify(before),now(),id,row.revision,id,credential.token_hash,Date.now()).run();
  return result.meta.changes?json({ok:true,status:'pending_review',receipt:request}):json({error:'An edit is pending or authorization changed.'},409);
@@ -205,26 +205,26 @@ async function adminAction(db,data){
    const r=await db.prepare("UPDATE listing_edit_requests SET status='rejected',decided_at=?,evidence=? WHERE id=? AND status='pending'").bind(now(),note,edit.id).run();
    return r.meta.changes?json({saved:true}):json({error:'Edit state changed'},409);
   }
-  if(action==='approve_edit'&&data.rights_verified!==true)return bad('Verify source rights and evidence before publishing.');
+  if(action==='approve_edit'&&(data.rights_verified!==true||edit.owner_consent!==1))return bad('Verify owner publication consent and source rights before publishing.');
   const fields=Object.entries(JSON.parse(action==='rollback_edit'?edit.before_json:edit.proposed_json));
   if(!fields.length||fields.some(([k,v])=>fieldKeys.includes(k)?v!==null&&typeof v!=='string':!flagKeys.includes(k)||![0,1].includes(v)))return bad();
   const rev=action==='rollback_edit'?edit.applied_revision:edit.base_revision;
   if(revision!==rev)return json({error:'Listing changed; review the latest values first.'},409);
   const apply=db.prepare(`UPDATE listing_state SET ${fields.map(([k])=>k+'=?').join(',')},last_updated=? WHERE business_id=? AND revision=? AND claim_status='approved' AND EXISTS(SELECT 1 FROM listing_edit_requests WHERE id=? AND status=?)`).bind(...fields.map(([,v])=>v),now(),id,revision,edit.id,wanted);
-  const results=await db.batch([apply,db.prepare(`UPDATE listing_edit_requests SET status=?,decided_at=?,evidence=?,applied_revision=? WHERE id=? AND status=? AND changes()=1`).bind(action==='rollback_edit'?'rolled_back':'approved',now(),note,revision+1,edit.id,wanted)]);
+  const results=await db.batch([apply,db.prepare(`UPDATE listing_edit_requests SET status=?,decided_at=?,evidence=?,applied_revision=?,rights_verified=CASE WHEN ?='approve_edit' THEN 1 ELSE rights_verified END WHERE id=? AND status=? AND changes()=1`).bind(action==='rollback_edit'?'rolled_back':'approved',now(),note,revision+1,action,edit.id,wanted)]);
   return results[0].meta.changes&&results[1].meta.changes?json({saved:true}):json({error:'Listing changed; review before trying again.'},409);
  }
  if(action==='edit'){
   // Existing operator workflow: explicitly reviewed direct edits only.
-  if(data.rights_verified!==true||reviewEvidence(data).length<12)return bad('Document source rights and evidence before publishing.');
+  if(data.rights_verified!==true||data.owner_consent!==true||reviewEvidence(data).length<12)return bad('Document owner publication consent, source rights and evidence before publishing.');
   const fields=editableFields(data,true);if(fields instanceof Response)return fields;if(!fields.length)return bad('No changes supplied.');
   const row=await db.prepare('SELECT * FROM listing_state WHERE business_id=? AND revision=? AND claim_status=\'approved\'').bind(id,revision).first();
   if(!row)return json({error:'Listing changed or not approved.'},409);
   const changes=fields.filter(([k,v])=>v!==(row[k]??null));
   if(!changes.length)return bad('No actual changes supplied.');
   const receipt=crypto.randomUUID(),stamp=now();
-  const results=await db.batch([updateFields(db,id,revision,changes),db.prepare(`INSERT INTO listing_edit_requests(id,business_id,base_revision,proposed_json,before_json,status,created_at,decided_at,evidence,applied_revision)
-  SELECT ?,?,?,?,?,'approved',?,?,?,? WHERE changes()=1`).bind(receipt,id,revision,JSON.stringify(Object.fromEntries(changes)),JSON.stringify(snapshot(row,changes.map(([k])=>k))),stamp,stamp,reviewEvidence(data),revision+1)]);
+  const results=await db.batch([updateFields(db,id,revision,changes),db.prepare(`INSERT INTO listing_edit_requests(id,business_id,base_revision,proposed_json,before_json,status,created_at,decided_at,evidence,applied_revision,owner_consent,rights_verified)
+  SELECT ?,?,?,?,?,'approved',?,?,?,?,1,1 WHERE changes()=1`).bind(receipt,id,revision,JSON.stringify(Object.fromEntries(changes)),JSON.stringify(snapshot(row,changes.map(([k])=>k))),stamp,stamp,reviewEvidence(data),revision+1)]);
   return results[0].meta.changes&&results[1].meta.changes?json({saved:true,receipt}):json({error:'Listing changed or not approved.'},409);
  }
  return bad('Unknown action');
@@ -240,17 +240,21 @@ async function handle(req,env,url){
  if(url.pathname===statePath){
   if(req.method!=='GET')return json({},405);
   if(!db)return json({rows:[],today:today(),submissionsEnabled:false},503);
-  const after=url.searchParams.get('after')||'';
-  const limit=Math.min(500,Math.max(1,Number(url.searchParams.get('limit'))||500));
-  const {results}=await db.prepare(`SELECT business_id,claim_status,is_featured,featured_until,last_verified,last_updated,
-   is_locally_owned,is_veteran_owned,is_equine,is_family_owned,
-   phone,hours,website,short_description,services
-   FROM listing_state WHERE business_id>? ORDER BY business_id LIMIT ?`).bind(after,limit).all();
+  const exact=url.searchParams.get('id');if(exact!==null&&!validId(exact))return bad();
+  const after=exact??url.searchParams.get('after')??'';
+  const limit=exact?1:Math.min(500,Math.max(1,Number(url.searchParams.get('limit'))||500));
+  const relation=exact?'=':'>';
+  let results;
+  const common='business_id,claim_status,is_featured,featured_until,last_verified,last_updated,is_locally_owned,is_veteran_owned,is_equine,is_family_owned';
+  // Only exact values with explicit owner consent and an approved rights receipt may leave the private ledger.
+  const publicFields=fieldKeys.map(k=>`CASE WHEN claim_status='approved' AND EXISTS(SELECT 1 FROM listing_edit_requests e,json_each(e.proposed_json) p WHERE e.business_id=listing_state.business_id AND e.status='approved' AND e.owner_consent=1 AND e.rights_verified=1 AND p.key='${k}' AND p.value IS listing_state.${k}) THEN ${k} ELSE NULL END AS ${k}`).join(',');
+  try{({results}=await db.prepare(`SELECT ${common},${publicFields} FROM listing_state WHERE business_id${relation}? ORDER BY business_id LIMIT ?`).bind(after,limit).all())}
+  catch{({results}=await db.prepare(`SELECT ${common},${fieldKeys.map(k=>'NULL AS '+k).join(',')} FROM listing_state WHERE business_id${relation}? ORDER BY business_id LIMIT ?`).bind(after,limit).all())}
   const day=today();
   const rows=results.map(row=>({...row,
    claim_status:row.claim_status==='approved'?'approved':'unclaimed',
    is_featured:Number(row.is_featured)===1&&(!row.featured_until||row.featured_until>=day)?1:0}));
-  return json({rows,next:results.length===limit?results[results.length-1].business_id:null,today:day,submissionsEnabled:await ready(db,env)});
+  return json({rows,next:!exact&&results.length===limit?results[results.length-1].business_id:null,today:day,submissionsEnabled:await ready(db,env)});
  }
  if(url.pathname===claimPath||url.pathname===ownerPath||url.pathname===leadPath){
   if(!await ready(db,env))

@@ -19,7 +19,7 @@ For a fresh disposable database, apply `listings.sql` then `listings-hardening.p
 | `/api/directory-state`, `/api/directory-featured` | Public read-only listing state. Pending/rejected claimant information and credentials are never exposed. |
 | `/api/directory-claim` | Same-origin gated POST, known Marion ID, private invitation, documented authority evidence and explicit consent. A pending claim stores a private receipt, not a credential. |
 | `/api/directory-owner` | Same-origin gated POST, approved listing and unexpired unrevoked owner credential. Proposed public fields stay private pending review. |
-| `/api/directory-admin` | Protected administrator operations; independently confirm verified contact and authority before approval/credential issue. Review public-field rights before publishing a proposed edit. |
+| `/api/directory-admin` | Protected administrator operations; independently confirm verified contact and authority before approval/credential issue. Review explicit owner publication consent and public-field rights before publishing a proposed edit. The public state exports only exact values with an approved consent-and-rights receipt; missing migration and unrecorded legacy values stay private. |
 | `/api/directory-lead` | Same-origin gated POST; only approved or currently featured listings accept a lead. No payment routes. |
 
 ## Owner acceptance
@@ -27,8 +27,8 @@ For a fresh disposable database, apply `listings.sql` then `listings-hardening.p
 1. Verify the actual owner is authorized to use the chosen listing. Send no messages or create real claims without permission.
 2. Use the private invitation and submit evidence for the exact profile ID. Avoid sensitive documents, passwords or account credentials. The administrator privately verifies contact and authority using independent evidence; retain a concise evidence receipt and decision reason.
 3. Approval/rotation issues a one-time 90-day owner credential; only its hash is stored. Deliver it securely to the verified owner. Never include credentials in logs/screenshots. Revoke or rotate after compromise. Previous plaintext tokens are invalid after the migration.
-4. Submit an authorized edit. Confirm public values do not change before administrator field-rights review. On approval the stored values and revision change. Only roll back an edit against its recorded applied revision; stale revisions fail closed. Original source export and stable IDs stay intact.
-5. Verify private review data never appears in public state. The interactive listing uses reviewed overrides; static profile source material remains release evidence. Confirm public detail consistency and truthful source attribution before external activation.
+4. Submit an authorized edit. Confirm public values do not change before administrator field-rights review. On approval the stored values and revision change only after owner publication consent and verified rights are recorded. Only roll back an edit against its recorded applied revision; stale revisions fail closed. Original source export and stable IDs stay intact.
+5. Verify private review data never appears in public state. Both interactive and static profiles read approved public overrides for the exact listing ID; static source fields remain release evidence and are marked as source-listed if superseded. Verify these public views agree without exposing private claimant details before external activation.
 
 ## Tests and release boundary
 
@@ -39,4 +39,4 @@ node --test search-ui/browse-rank.test.mjs search-ui/listings-claims.test.mjs
 node search-ui/listings.test.mjs <fresh-export-directory>
 ```
 
-The first tests use disposable SQLite against the D1 contract, not actual Cloudflare. The second preserves browser/featured/ranking/map checks and uses a temporary SQLite database. Independently verify the exact local Cloudflare D1 runtime, fresh export, full browser acceptance, actual owner authorization, rollback and production read-only release checks. Neither a local test nor a green preview establishes public activation approval. Keep all submission gates off until acceptance. No deployments or real customer records are created by the tests.
+The first tests use disposable SQLite against the D1 contract, not actual Cloudflare. Set SENTINEL_PUBLIC_RELEASE to the preserved public export path for the additional real-corpus count, ID and coordinate integrity test. Browse groups are overlapping category coverage, not verified operating status. Featured is a disclosed badge/halo only and does not change organic ordering. The second preserves browser/featured/ranking/map checks and uses a temporary SQLite database. Independently verify the exact local Cloudflare D1 runtime, fresh export, full browser acceptance, actual owner authorization, rollback and production read-only release checks. Neither a local test nor a green preview establishes public activation approval. Keep all submission gates off until acceptance. No deployments or real customer records are created by the tests.

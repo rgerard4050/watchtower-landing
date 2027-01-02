@@ -1,5 +1,5 @@
 ﻿import {activeFeatured} from './featured.js';
-import {compareListings} from './browse-rank.js';
+import {compareListings,categories,matchesCategory,discoveryCounts} from './browse-rank.js';
 const localLabels=[['locallyOwned','Locally Owned'],['veteranOwned','Veteran-Owned'],['equine','Equine'],['familyOwned','Family-Owned']];
 const localFilters=new Set();
 const ownerToken=id=>{try{return sessionStorage.getItem('bi_owner_'+id)||''}catch{return ''}};
@@ -53,16 +53,16 @@ function locationFacts(doc){
 const contactCache=new Map();
 function safePhone(value){
  const v=String(value||'').trim().replace(/^tel:/i,'');
- return /^\+?[0-9().\-\s]{7,20}$/.test(v)?'tel:'+v.replace(/[^0-9+]/g,''):'';
+ const digits=v.replace(/\D/g,'');return /^\+?[0-9().\-\s]{7,25}$/.test(v)&&digits.length>=7&&digits.length<=15?'tel:'+(v.startsWith('+')?'+':'')+digits:'';
 }
 function safeWebsite(value){
- try{const u=new URL(String(value||'').trim());return u.protocol==='https:'||u.protocol==='http:'?u.href:''}catch{return ''}
+ try{const u=new URL(String(value||'').trim());return (u.protocol==='https:'||u.protocol==='http:')&&!u.username&&!u.password?u.href:''}catch{return ''}
 }
 function profileContacts(id){
  if(!contactCache.has(id))contactCache.set(id,fetch(base+'profiles/'+id).then(res=>{if(!res.ok)throw Error();return res.text()}).then(html=>{
   const doc=new DOMParser().parseFromString(html,'text/html');
   return {phone:doc.querySelector('a[href^="tel:"]')?.getAttribute('href')||'',
-   website:[...doc.querySelectorAll('.profile-actions a')].find(a=>/website/i.test(a.textContent))?.getAttribute('href')||'',
+   website:[...doc.querySelectorAll('.profile-actions a')].find(a=>/Visit business website/i.test(a.textContent))?.getAttribute('href')||'',
    ...locationFacts(doc)};
  }).catch(()=>{contactCache.delete(id);return null}));
  return contactCache.get(id);
@@ -85,13 +85,13 @@ function cardActions(li,r){
  const visit=site=>{const url=safeWebsite(site);if(url&&!row.querySelector('[data-action=website]')){
   const b=add('Website','Globe',()=>window.open(url,'_blank','noopener,noreferrer'));b.title=url}};
  const directions=()=>add('Get directions','Navigation',()=>window.open(directionsUrl(r,row.dataset.address),'_blank','noopener,noreferrer'));
- call(r.phone);visit(r.website);
+ call(r.verified?r.phone:'');visit(r.verified?r.website:'');
  let route=r.pt&&!r.serviceOnly?directions():null;
  li.append(row);
  profileContacts(r.id).then(info=>{
   if(!info||!row.isConnected)return;
-  if(!safePhone(r.phone))call(info.phone);
-  if(!safeWebsite(r.website))visit(info.website);
+  if(!r.verified||!safePhone(r.phone))call(info.phone);
+  if(!r.verified||!safeWebsite(r.website))visit(info.website);
   if(info.serviceOnly||r.serviceOnly){route?.remove();return}
   if(info.address){
    row.dataset.address=info.address;
@@ -122,9 +122,7 @@ const base='/business-index/', assets=base+'assets/', list=$('#matched-businesse
  detail=$('#detail'), hints=$('.wt-hints'),near=$('.wt-near'), industry=$('.wt-category'),suggest=$('#suggestions');
 const norm=s=>s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const outside=s=>/^(?:(tampa|orlando)( fl| florida)?|savannah( ga| georgia)?)$/.test(norm(s));
-const categories=[
- ['Restaurants','restaurant','Utensils'],['Automotive','auto','Car'],['Healthcare','health','HeartPulse'],
- ['Construction','construction','Hammer'],['Beauty','salon','Scissors'],['Retail','store','ShoppingBag'],['Professional services','service','Briefcase']];
+
 const fmt=n=>n.toLocaleString('en-US');
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const load=async name=>{const r=await fetch(assets+name+'.json');if(!r.ok)throw Error(name);return r.json()};
@@ -173,7 +171,7 @@ async function addressBook(){
  addresses??=load('mapped-addresses').catch(()=>{addresses=null;return []});
  return addresses;
 }
-const matches=r=>(!category||(industry.value?r.type===category:norm(r.type).includes(categories.find(c=>c[0]===category)[1])))&&(!localFilters.size||[...localFilters].every(key=>r.local?.[key]));
+const matches=r=>(!category||(industry.value?r.type===category:matchesCategory(r,category)))&&(!localFilters.size||[...localFilters].every(key=>r.local?.[key]));
 const within=r=>!box||(r.pt&&r.pt[1]>=box[0]&&r.pt[1]<=box[2]&&r.pt[0]>=box[1]&&r.pt[0]<=box[3]);
 const radius=()=>Number($('#radius').value);
 // Narrow the public point set by latitude before checking bounds or great-circle distance.
@@ -203,6 +201,7 @@ function run(){
  shown=0;list.replaceChildren();scroll.scrollTop=0;
  const mapped=filtered.reduce((n,r)=>n+Number(!!r.pt),0);
  $('#search-status').textContent=fmt(filtered.length)+' Marion County businesses · '+fmt(mapped)+' mapped'+(!q&&!origin&&!box&&!group?' · Browse by name':'');
+ const discovery=$('#category-discovery');if(discovery)discovery.hidden=!!(q||category||origin||box||group||localFilters.size);
  $('#scope')?.remove();
  if(box||group){
   const reset=document.createElement('button');reset.id='scope';reset.textContent=group?'Clear pin selection':'Clear area';
@@ -290,7 +289,7 @@ function draw(){
   if(submissionsEnabled){
    const action=document.createElement('button');
    action.type='button';action.className='listing-action';
-   if(r.verified||r.featured){action.textContent='Contact business';action.onclick=()=>openDetail(r,false,'contact')}
+   if(r.verified){action.textContent='Contact business';action.onclick=()=>openDetail(r,false,'contact')}
    else if(r.claim_status==='pending'){action.textContent='Claim pending';action.disabled=true}
    else{action.textContent='Claim this business';action.onclick=()=>openDetail(r,false,'claim')}
    li.append(action);
@@ -349,7 +348,7 @@ function renderAction(r,requested){
  facts.querySelector('.business-panel')?.remove();
  const panel=document.createElement('div');panel.className='business-panel';
  const note=document.createElement('p');note.className='business-note';
- const canContact=submissionsEnabled&&(r.verified||r.featured);
+ const canContact=submissionsEnabled&&r.verified;
  const canEdit=submissionsEnabled&&r.verified;
  const canClaim=submissionsEnabled&&!r.verified&&r.claim_status!=='pending';
  if(!submissionsEnabled)note.textContent=r.verified?'Owner verified.':r.featured?'Featured listing.':'Business details.';
@@ -367,6 +366,10 @@ function renderAction(r,requested){
  if(canEdit)button('Edit business','edit');
  if(canClaim)button('Claim this business','claim');
  if(!actions.childElementCount&&submissionsEnabled)actions.append(Object.assign(document.createElement('p'),{textContent:'No action is available for this listing.'}));
+ const correction=document.createElement('a');correction.href='https://www.ocalaassetsecurity.com/business?business='+encodeURIComponent(r.name)+'&business_id='+encodeURIComponent(r.id)+'&type=correction';correction.textContent='Suggest a correction';actions.append(correction);
+ const ownerPath=document.createElement('p');ownerPath.className='business-note';ownerPath.textContent=r.verified?'Owner verification is separate from individual field accuracy. Verified owners may review website request information; an audit purchase is not available here.':'Owner path: request ownership review when available, then discuss website needs. Verification does not guarantee every field.';panel.append(ownerPath);
+ if(r.verified){const help=document.createElement('a');help.href=base+'free-website';help.textContent='Website request information';panel.append(help);}
+ const imageNote=document.createElement('p');imageNote.className='business-note';imageNote.textContent='Owner-authorized photographs require a separate rights review. Photo upload is not available here.';panel.append(imageNote);
  panel.append(actions);
  if(requested==='claim'&&canClaim)claimForm(panel,r);
  else if(requested==='contact'&&canContact)contactForm(panel,r);
@@ -493,8 +496,9 @@ function openDetail(r,fromPin=false,requested=null){
   const serviceOnly=r.serviceOnly||place.serviceOnly;
   const address=serviceOnly?'':place.address;
   const locationText=serviceOnly?'Service area · '+(place.area||r.city):address||r.city;
-  const phone=doc.querySelector('a[href^="tel:"]')?.getAttribute('href');
-  const web=[...doc.querySelectorAll('.profile-actions a')].find(a=>/website/i.test(a.textContent)&&/^https?:/i.test(a.href))?.href;
+  const ownerPhone=r.verified?safePhone(r.phone):'',ownerWebsite=r.verified?safeWebsite(r.website):'';
+  const phone=ownerPhone||safePhone(doc.querySelector('a[href^="tel:"]')?.getAttribute('href'));
+  const web=ownerWebsite||safeWebsite([...doc.querySelectorAll('.profile-actions a')].find(a=>/Visit business website/i.test(a.textContent))?.getAttribute('href'));
   const facts=$('#facts');
   facts.innerHTML='<p class="address">'+icon('MapPin')+escape(locationText)+'</p><div class="actions"></div>';
   const actions=facts.querySelector('.actions');
@@ -512,7 +516,11 @@ function openDetail(r,fromPin=false,requested=null){
   action('Share profile','Share2',async e=>{const b=e.currentTarget;try{if(navigator.share)await navigator.share({title:r.name,url:canonical});else await copy(canonical,b)}catch(err){if(err.name!=='AbortError')await copy(canonical,b)}});
   if(r.pt)action('Show on map','MapPin',()=>{showMap(true);map?.fly(r.pt)});
   const extra=document.createElement('div');extra.className='metadata';
-  for(const line of [phone?.slice(4),web, ...[...doc.querySelectorAll('dl.facts div')].filter(d=>/hours|last updated/i.test(d.querySelector('dt')?.textContent)).map(d=>d.innerText||d.textContent),
+  const evidenceText=(label,value,owner)=>{if(!value)return;const p=document.createElement('p');p.textContent=label+': '+value+' · '+(owner?'Owner-authorized, rights-reviewed value; individual check date not recorded.':'Published profile value; individual check date not recorded.');extra.append(p)};
+  evidenceText('Phone',phone?.slice(4),!!ownerPhone);evidenceText('Website',web,!!ownerWebsite);
+  if(locationText)evidenceText(serviceOnly?'Service area':'Location',locationText,false);
+  if(r.lastUpdated){const date=document.createElement('p');date.textContent='Listing state last updated: '+new Date(r.lastUpdated).toLocaleDateString()+' (not a field verification date).';extra.append(date)}
+  for(const line of [ ...[...doc.querySelectorAll('dl.facts div')].filter(d=>/hours|last updated/i.test(d.querySelector('dt')?.textContent)).map(d=>d.innerText||d.textContent),
    ...[...doc.querySelectorAll('article h2 ~ p')].filter(p=>!p.querySelector('a')&&/release|verification|retrieved/i.test(p.textContent)).map(p=>p.textContent)]){
    if(line){const p=document.createElement('p');p.textContent=line;extra.append(p)}
   }
@@ -582,7 +590,14 @@ function bind(){
   rec.onerror=()=>hints.textContent='Voice unavailable. Type your search instead.';
   rec.onend=()=>voice.setAttribute('aria-pressed','false');rec.start();
  };
-for(const [label,,symbol] of categories){
+const discover=$('#discovery-categories');
+ for(const {label,icon:symbol,count} of discoveryCounts(rows)){
+  const button=document.createElement('button');button.type='button';button.className='discovery-category';button.innerHTML=icon(symbol)+'<strong>'+escape(label)+'</strong><small>'+fmt(count)+' listings</small>';
+  button.setAttribute('aria-label','Browse '+label+', '+fmt(count)+' listings');button.onclick=()=>{changeCategory(label);$('#search-status').focus()};discover?.append(button);
+ }
+ $('#owner-discovery-note').textContent=submissionsEnabled?'Find your exact business, then request a private owner claim from its listing.':'Find your exact business to see its published profile. Owner claims are currently closed.';
+ document.querySelectorAll('[data-owner-search]').forEach(a=>a.onclick=e=>{e.preventDefault();$('#nav-dialog').open&&$('#nav-dialog').close();input.focus();});
+ for(const [label,,symbol] of categories){
    const b=document.createElement('button');b.dataset.cat=label;b.innerHTML=icon(symbol)+label;b.setAttribute('aria-pressed','false');
    b.onclick=()=>changeCategory(category===label?'':label);$('.wt-chips').append(b);
   }

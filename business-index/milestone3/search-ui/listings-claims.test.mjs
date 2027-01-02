@@ -42,7 +42,9 @@ test('private admission, owner consent, approval, credential rotation, reviewed 
  assert.equal((await f.admin({id,action:'approve_edit',edit_id:edit.body.receipt,revision:f.row().revision,review_evidence:'Rights review test evidence'})).status,400);
  assert.equal((await f.admin({id,action:'approve_edit',edit_id:edit.body.receipt,revision:f.row().revision,review_evidence:'Rights review test evidence',rights_verified:true})).status,200);
  assert.equal(f.row().phone,'555-0100');
+ assert.equal((await f.call('state')).body.rows.find(r=>r.business_id===id).phone,'555-0100','only consented rights-reviewed value is public');
  assert.equal((await f.admin({id,action:'rollback_edit',edit_id:edit.body.receipt,revision:f.row().revision,review_evidence:'Isolated rollback test reason'})).status,200);assert.equal(f.row().phone,null);
+ assert.equal((await f.call('state')).body.rows.find(r=>r.business_id===id).phone,null);
  const rotate=await f.admin({id,action:'rotate',revision:f.row().revision,...evidence});assert.equal(rotate.status,200);assert.notEqual(rotate.body.owner_token,token);
  assert.equal((await f.call('owner',{id,token,consent:true,phone:'555-0101'})).status,403);
  assert.equal((await f.admin({id,action:'revoke',revision:f.row().revision,review_evidence:'Revoked in isolated test'})).status,200);
@@ -57,5 +59,24 @@ test('missing hardening schema fails closed and per-IP admission is bounded',asy
  f.sqlite.exec('DROP TABLE listing_owner_credentials');
  assert.equal((await f.call('state')).body.submissionsEnabled,false);
  assert.equal((await f.call('claim',request)).status,403);
+ }finally{f.sqlite.close()}
+});
+
+test('owner contact fields require an exact approved consent-and-rights receipt, including legacy rows',async()=>{
+ const f=fixture();try{
+ f.sqlite.prepare("INSERT INTO listing_state(business_id,claim_status,claimed_by_email,phone,website) VALUES(?,'approved','owner@example.test','555-0199','https://private.example.test/')").run(id);
+ const state=async()=>(await f.call('state')).body.rows.find(r=>r.business_id===id);
+ assert.equal((await state()).phone,null);assert.equal((await state()).website,null);
+ const edit={id,action:'edit',revision:f.row().revision,phone:'555-0102',rights_verified:true,review_evidence:'Verified publication rights fixture'};
+ assert.equal((await f.admin(edit)).status,400,'operator review is not owner consent');
+ const ok=await f.admin({...edit,owner_consent:true});assert.equal(ok.status,200);
+ assert.equal((await state()).phone,'555-0102');assert.equal((await state()).website,null);
+ const exact=await f.call('state?id='+id);assert.equal(exact.status,200);assert.equal(exact.body.rows.length,1);assert.equal(exact.body.rows[0].phone,'555-0102');assert.equal(exact.body.next,null);
+ assert.equal((await f.call('state?id=invalid')).status,400);
+ assert.deepEqual((await f.call('state?id=place-eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')).body.rows,[]);
+ f.sqlite.prepare('UPDATE listing_state SET phone=? WHERE business_id=?').run('555-0999',id);
+ assert.equal((await state()).phone,null,'unrecorded replacement cannot inherit old rights receipt');
+ f.sqlite.exec('DROP TABLE listing_edit_requests');
+ assert.equal((await state()).phone,null,'missing migration still hides private dynamic fields');
  }finally{f.sqlite.close()}
 });

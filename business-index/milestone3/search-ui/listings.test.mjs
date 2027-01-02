@@ -11,7 +11,7 @@ const root=process.argv[2], origin='https://directory.test';
 const file=path=>readFileSync(join(root,path));
 const records=JSON.parse(file('/business-index/assets/search-fl.json'));
 const coords=JSON.parse(file('/business-index/assets/marion-coordinates.json'));
-const [name,id]=records.findLast(r=>coords[r[1]]);
+const [name,id]=records.slice(1,100).find(r=>coords[r[1]]);
 const other=records[0][1];
 // Isolation: a temporary file-backed SQLite database (never plain :memory:), removed in finally.
 const dbDir=mkdtempSync(join(tmpdir(),'sentinel-listings-test-'));
@@ -95,7 +95,11 @@ try{
  await page.goto(origin+'/business-index/');
  const listingStart=Date.now();
  try{
-   await page.waitForSelector('.featured-tag',{state:'attached',timeout:20000});
+   await page.waitForSelector('#discovery-categories button',{state:'attached',timeout:20000});
+   assert.ok(await page.locator('#category-discovery').isVisible(),'category discovery leads empty browse');
+   await page.fill('[name=q]',name);await page.press('[name=q]','Enter');
+   assert.equal(await page.locator('#category-discovery').isVisible(),false,'search clears discovery panel');
+   await page.waitForSelector('.wt-card[data-id="'+id+'"] .featured-tag',{state:'attached',timeout:20000});
  }catch(error){
    console.error('Featured listing diagnostic',JSON.stringify(await page.evaluate(()=>({
      mapLibrary:!!window.maplibregl,map:!!window.testMap,cards:document.querySelectorAll('.wt-card').length,
@@ -104,7 +108,7 @@ try{
    throw error;
  }
  console.log('Featured listing readiness ms',Date.now()-listingStart);
- assert.equal(await page.locator('.wt-card').first().getAttribute('data-id'),id);
+ assert.ok(await page.locator('.wt-card[data-id="'+id+'"] .featured-tag').count(),'Featured is an annotation, not a rank boost');
  await page.waitForFunction(()=>window.testMap?.getLayer('featured-halo'));
  await page.evaluate(pt=>window.testMap.jumpTo({center:[pt[1],pt[0]],zoom:19}),coords[id]);
  await page.waitForFunction(key=>window.testMap.queryRenderedFeatures({layers:['featured-halo']})
@@ -120,7 +124,7 @@ try{
  console.log('PASS claim, contact and edit controls hidden while submissions are disabled');
  await page.goto(origin+'/business-index/locations/fl/12083.html');
  await page.waitForSelector('.listings .featured-tag');
- assert.match(await page.locator('.listings a').first().getAttribute('href'),new RegExp(id+'$'));
+ assert.equal(await page.locator('.listings a[href$="'+id+'"] .featured-tag').count(),1,'Featured badge appears in original organic page position');
  assert.deepEqual(errors,[]);
  db.prepare("UPDATE listing_state SET featured_until='2000-01-01' WHERE business_id=?").run(id);
  assert.deepEqual(await (await call(pub)).json(),[]);
@@ -130,7 +134,7 @@ try{
  assert.equal((await call(api,{...feature,id:newId,revision:0})).status,200);
  assert.equal((await call(api,{...feature,id:newId,revision:0})).status,409);
  assert.equal(get(newId).claim_status,'unclaimed');
- console.log('PASS private claims, approval timestamp, rejection, conflicts, proof escaping, featured rank, pagination, expiry, toggle');
+ console.log('PASS private claims, approval timestamp, rejection, conflicts, proof escaping, featured annotation, pagination, expiry, toggle');
 
 // Submission, ownership and public-state checks against the shipped worker.
 const pubPost=(path,body,settings=env)=>worker.fetch(new Request(origin+path,{method:'POST',
@@ -201,6 +205,11 @@ assert.equal((await pubPost('/api/directory-owner',{id:claimId,token:ownerToken,
 const approvedState=(await stateRows()).find(r=>r.business_id===claimId);
 assert.equal(approvedState.claim_status,'approved');
 assert.equal(approvedState.phone,'555-0100');
+ await page.goto(origin+'/business-index/profiles/'+claimId+'.html');
+ await page.waitForSelector('.owner-reviewed-details');
+ assert.match(await page.locator('.owner-reviewed-details').innerText(),/555-0100/);
+ assert.match(await page.locator('.owner-reviewed-details').innerText(),/example\.org/);
+ assert.equal(await page.locator('.owner-reviewed-details').innerText().then(x=>x.includes('owner@example.org')),false,'private claimant email stays private');
 assert.equal(db.prepare('SELECT COUNT(*) AS n FROM leads').get().n,1);
 db.prepare("UPDATE listing_state SET is_featured=1,featured_until='2000-01-01' WHERE business_id=?").run(claimId);
 assert.equal((await stateRows()).find(r=>r.business_id===claimId).is_featured,0);
