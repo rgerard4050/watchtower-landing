@@ -351,7 +351,7 @@ function renderAction(r,requested){
  const canContact=submissionsEnabled&&r.verified;
  const canEdit=submissionsEnabled&&r.verified;
  const canClaim=submissionsEnabled&&!r.verified&&r.claim_status!=='pending';
- if(!submissionsEnabled)note.textContent=r.verified?'Owner verified.':r.featured?'Featured listing.':'Business details.';
+ if(!submissionsEnabled)note.textContent=requested==='claim'?'Owner claims are currently closed. No information has been submitted.':r.verified?'Owner verified.':r.featured?'Featured listing.':'Business details.';
  else if(r.verified)note.textContent='Owner verified. Contact the owner, or edit your listing with the owner token shared after approval.';
  else if(r.claim_status==='pending')note.textContent='Claim received. This listing is pending review.';
  else if(r.featured)note.textContent='Featured listing.';
@@ -720,7 +720,7 @@ const [data,points,icons,featured,state,equineIds,registry]=await Promise.all([.
  }catch(e){console.error(e);mapFailed=true;showMap(false);geoError='WebGL unavailable. Use list view.';$('#view').hidden=true}
  run();
  const claimId=params.get('claim');
- if(claimId&&ids.has(claimId)){openDetail(ids.get(claimId),false,'claim');if(!submissionsEnabled)message($('#facts .business-panel'),'Owner claims are currently closed. No information has been submitted.',false);}
+ if(claimId&&ids.has(claimId))openDetail(ids.get(claimId),false,'claim');
  performance.mark('directory-ready');
 }
 init().catch(e=>{console.error(e);$('#search-status').textContent='Directory unavailable. Please reload.'});

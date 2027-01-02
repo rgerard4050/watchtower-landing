@@ -190,7 +190,7 @@ for(const p of pages){
     assert(!h.includes('>Get Verified</a>'),'Stale verification promise in navigation');
     const js=read('assets/modern-search.js');
     assert(js.includes("querySelectorAll('[data-owner-search]')")&&js.includes('input.focus()'),'Owner navigation must focus search');
-    assert(js.includes("params.get('claim')")&&js.includes('ids.has(claimId)')&&js.includes("openDetail(ids.get(claimId),false,'claim')")&&js.includes('Owner claims are currently closed. No information has been submitted.'),'Stable ID claim entry must retain closed-admission guard');
+    assert(js.includes("params.get('claim')")&&js.includes('ids.has(claimId)')&&js.includes("openDetail(ids.get(claimId),false,'claim')")&&js.includes("if(!submissionsEnabled)note.textContent=requested==='claim'?'Owner claims are currently closed. No information has been submitted.'")&&!js.includes("message($('#facts .business-panel')"),'Stable ID claim entry must render closed-admission notice safely inside the loaded panel');
   }
   const seoCopy={
     'industries/legal-service':{
