@@ -4,7 +4,7 @@ const localLabels=[['locallyOwned','Locally Owned'],['veteranOwned','Veteran-Own
 const localFilters=new Set();
 const ownerToken=id=>{try{return sessionStorage.getItem('bi_owner_'+id)||''}catch{return ''}};
 // Claim, contact and owner-edit submissions stay hidden until /api/directory-state confirms the gate is on.
-let submissionsEnabled=false;
+let submissionsEnabled=false,selfService=false;
 function badges(r){
  let out='';
  if(r.verified)out+='<span class="badge verified-badge">Owner verified</span>';
@@ -109,6 +109,7 @@ async function directoryState(){
    const res=await fetch('/api/directory-state?'+new URLSearchParams({after:cursor}),{cache:'no-store',signal:AbortSignal.timeout(4000)});
    if(!res.ok)break;
    const data=await res.json();
+   if(data.selfServiceAvailable===true)selfService=true;
    if(data.submissionsEnabled===true)submissionsEnabled=true;
    for(const row of data.rows||[])rows.set(row.business_id,row);
    cursor=data.next||'';
@@ -287,7 +288,11 @@ function draw(){
   card(link,r.id,r.name);
   li.append(link);
   cardActions(li,r);
-  if(submissionsEnabled&&!r.reviewHold){
+  if(selfService&&!r.reviewHold){
+   const link=document.createElement('a');
+   link.className='listing-action';link.href=base+'owner?listing='+encodeURIComponent(r.id);
+   link.textContent='Owner access';li.append(link);
+  }else if(submissionsEnabled&&!r.reviewHold){
    const action=document.createElement('button');
    action.type='button';action.className='listing-action';
    if(r.verified){action.textContent='Contact business';action.onclick=()=>openDetail(r,false,'contact')}
@@ -350,9 +355,10 @@ function renderAction(r,requested){
  const panel=document.createElement('div');panel.className='business-panel';
  const note=document.createElement('p');note.className='business-note';
  const canContact=submissionsEnabled&&!r.reviewHold&&r.verified;
- const canEdit=submissionsEnabled&&!r.reviewHold&&r.verified;
- const canClaim=submissionsEnabled&&!r.reviewHold&&!r.verified&&r.claim_status!=='pending';
+ const canEdit=!selfService&&submissionsEnabled&&!r.reviewHold&&r.verified;
+ const canClaim=!selfService&&submissionsEnabled&&!r.reviewHold&&!r.verified&&r.claim_status!=='pending';
  if(r.reviewHold)note.textContent='Operator corrected; owner and contact details are held for separate review.';
+ else if(selfService)note.textContent='Use your independently reviewed business inbox to verify or recover access.';
  else if(!submissionsEnabled)note.textContent=requested==='claim'?'Owner claims are currently closed. No information has been submitted.':r.verified?'Owner verified.':r.featured?'Featured listing.':'Business details.';
  else if(r.verified)note.textContent='Owner verified. Contact the owner, or edit your listing with the owner token shared after approval.';
  else if(r.claim_status==='pending')note.textContent='Claim received. This listing is pending review.';
@@ -364,6 +370,7 @@ function renderAction(r,requested){
   const b=document.createElement('button');b.type='button';b.className='business-button';b.textContent=label;
   b.onclick=()=>renderAction(r,kind);actions.append(b);return b;
  }
+ if(!r.reviewHold){const owner=document.createElement('a');owner.href=base+'owner?listing='+encodeURIComponent(r.id);owner.textContent='Verify ownership or sign in';actions.append(owner)}
  if(canContact)button('Contact business','contact');
  if(canEdit)button('Edit business','edit');
  if(canClaim)button('Claim this business','claim');
@@ -597,7 +604,7 @@ const discover=$('#discovery-categories');
   const button=document.createElement('button');button.type='button';button.className='discovery-category';button.innerHTML=icon(symbol)+'<strong>'+escape(label)+'</strong><small>'+fmt(count)+' listings</small>';
   button.setAttribute('aria-label','Browse '+label+', '+fmt(count)+' listings');button.onclick=()=>{changeCategory(label);$('#search-status').focus()};discover?.append(button);
  }
- $('#owner-discovery-note').textContent=submissionsEnabled?'Find your exact business, then request a private owner claim from its listing.':'Find your exact business to see its published profile. Owner claims are currently closed.';
+ $('#owner-discovery-note').textContent=selfService?'Choose your business to verify ownership or sign in.':submissionsEnabled?'Find your exact business, then request a private owner claim from its listing.':'Find your exact business to see its published profile. Owner claims are currently closed.';
  document.querySelectorAll('[data-owner-search]').forEach(a=>a.onclick=e=>{e.preventDefault();$('#nav-dialog').open&&$('#nav-dialog').close();input.focus();});
  for(const [label,,symbol] of categories){
    const b=document.createElement('button');b.dataset.cat=label;b.innerHTML=icon(symbol)+label;b.setAttribute('aria-pressed','false');

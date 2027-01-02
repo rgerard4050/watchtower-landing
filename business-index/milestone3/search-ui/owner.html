@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Business owner access | Sentinel</title>
+<style>
+*{box-sizing:border-box}body{background:#0b1624;color:#eff6ff;font:17px/1.5 system-ui;margin:0}
+main{max-width:40rem;padding:clamp(16px,5vw,40px);margin:auto;overflow-wrap:anywhere}
+a,h2,label{color:#8de5d1}h1,h2{line-height:1.2}label,button{display:block;margin-top:1rem}
+input:not([type=checkbox]),textarea,select,button{width:100%;padding:12px;background:#172b40;color:white;border:1px solid #587187;border-radius:8px;font:inherit}
+button{background:#83e6c8;color:#071725;font-weight:bold;cursor:pointer}button:disabled{opacity:.6}
+#status{color:#ffda94}section{border-top:1px solid #587187;margin-top:20px}
+</style></head><body><main>
+<a href="/business-index/">← Sentinel directory</a>
+<h1>Business owner access</h1>
+<label>Find your business<input id="search" type="search" placeholder="Business name or city"></label>
+<label>Marion County listing<select id="listing"></select></label>
+<h2 id="selected"></h2>
+<p>Use the business inbox independently reviewed for this listing. Website control alone does not prove business ownership.</p>
+<form hidden id="start">
+<label>Business email<input name="email" type="email" required maxlength="254"></label>
+<div id="bot"></div><button>Request claim, sign in or recover access</button></form>
+<form hidden id="confirm">
+<label>One-time code<input name="code" autocomplete="one-time-code" required maxlength="101"></label>
+<label>Your name<input name="name" required maxlength="120"></label>
+<label>Role and authority to represent this business<textarea name="proof" required minlength="12" maxlength="1200"></textarea></label>
+<label><input type="checkbox" required> I am authorized and consent to private review.</label>
+<div id="again"></div><button>Verify and continue</button></form>
+<p id="status" role="status">Loading listings…</p>
+<section hidden id="session"><h2>Request a listing update</h2>
+<p>Only completed fields will be reviewed. Nothing is published automatically.</p>
+<form id="edit">
+<label>Business phone<input name="phone" maxlength="120"></label>
+<label>Hours<input name="hours" maxlength="200"></label>
+<label>Website<input name="website" type="url" maxlength="240"></label>
+<label>Description<textarea name="short_description" maxlength="900"></textarea></label>
+<label>Services<textarea name="services" maxlength="900"></textarea></label>
+<label><input type="checkbox" required> I authorize publication and have rights to these changes.</label>
+<button>Submit for review</button></form><button id="logout">Sign out</button></section>
+<p>No access to that inbox, or no code after ten minutes? <a id="manual" href="https://www.ocalaassetsecurity.com/business">Request manual review</a>. Never share codes or passwords.</p>
+<a href="/business-index/owner">Start over</a>
+</main><script type="module" src="/business-index/assets/owner.js"></script></body></html>

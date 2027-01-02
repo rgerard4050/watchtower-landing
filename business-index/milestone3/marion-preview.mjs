@@ -37,9 +37,10 @@ const symbols=Object.fromEntries('Moon Sun Locate Navigation Plus Minus ScanSear
 put('assets/icons.json',JSON.stringify(symbols));
 for(const name of ['discovery.css','public-map.js'])put('assets/'+name,ui('search-ui/'+name));
 write('_worker.js',ui('search-ui/listings-worker.mjs'));
-write('_routes.json',JSON.stringify({version:1,include:['/api/directory-admin','/api/directory-featured','/api/directory-state','/api/directory-claim','/api/directory-owner','/api/directory-lead'],exclude:[]}));
+write('_routes.json',JSON.stringify({version:1,include:['/api/directory-admin','/api/directory-featured','/api/directory-state','/api/directory-claim','/api/directory-owner','/api/directory-lead','/api/directory-owner-config','/api/directory-contact-start','/api/directory-contact-confirm'],exclude:[]}));
 write('admin/listings.html',ui('search-ui/admin.html'));
-for(const file of ['listing-admin.js','featured.js'])put('assets/'+file,ui('search-ui/'+file));
+put('owner.html',ui('search-ui/owner.html'));
+for(const file of ['listing-admin.js','featured.js','owner.js'])put('assets/'+file,ui('search-ui/'+file));
 const rows=JSON.parse(read('assets/search-fl.json')).filter(r=>r[3]==='Marion County');
 const releaseIds=new Set(rows.map(r=>r[1]));
 assert.equal(rows.length,RELEASE_COUNT);

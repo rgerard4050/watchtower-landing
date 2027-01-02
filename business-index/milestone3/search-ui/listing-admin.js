@@ -44,6 +44,30 @@ function render(extend=false){
   const card=add($('rows'),'article','');
   add(card,'h2',name);
   add(card,'small',info+' · '+id);
+  if(view==='features'||view==='claims'){
+   const audit=add(card,'details','');
+   add(audit,'summary','Private authority and access history');
+   const log=add(audit,'pre','');
+   audit.ontoggle=async()=>{
+    if(!audit.open){log.textContent='';return}
+    try{const result=await api('?view=audit&id='+encodeURIComponent(id));log.textContent=JSON.stringify(result.rows,null,2)}
+    catch(error){log.textContent=error.message}
+   };
+  }
+  if(view==='features'&&state.claim_status!=='pending'){
+   const panel=add(card,'details','');
+   add(panel,'summary','Manage private sign-in authorization');
+   add(panel,'p','Verify the exact business inbox and representative independently. Domain control alone is insufficient. A new review ends existing sessions.');
+   const address=add(add(panel,'label','Independently sourced email'),'input','');address.type='email';
+   const method=add(panel,'select','');
+   method.append(new Option('Choose evidence',''),new Option('Registry and independent callback','registry_and_callback'),new Option('Signed mandate','signed_mandate'));
+   const reason=add(add(panel,'label','Private evidence reference or withdrawal reason'),'textarea','');
+   const contact=add(add(panel,'label','I verified this contact independently'),'input','');contact.type='checkbox';
+   const checked=add(add(panel,'label','I verified business authority independently'),'input','');checked.type='checkbox';
+   for(const [action,title] of [['vet_contact','Verify inbox only for manual review'],['vet_owner','Authorize for 30 days'],['withdraw_authority','Withdraw authorization and sessions']]){
+    add(panel,'button',title).onclick=()=>update(()=>api('',{id,action,email:address.value,method:method.value,review_evidence:reason.value,authority_verified:checked.checked,contact_verified:contact.checked}));
+   }
+  }
   if(view==='claims'){
    add(card,'p',['Claimant: '+(state.claimed_by_name||'Not provided'),'Email: '+(state.claimed_by_email||'Not provided'),
     'Phone: '+(state.claimed_by_phone||'Not provided'),'Submitted: '+(state.claimed_at||'Not provided')].join('\n'));
