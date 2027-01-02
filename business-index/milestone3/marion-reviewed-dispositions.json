@@ -1,0 +1,608 @@
+{
+  "baseline": "cbb0c205c6a2315522fcbadf7f88b891d8633b92",
+  "search_sha256": "6958693656e49128f55797992bb1fe2d152012007b3d4164c85f03c11eb2a4af",
+  "coordinates_sha256": "dc6ae971f089fe8570ec5aef58636d730030b6fd357f7c3e070ed7bc87a468e8",
+  "records": [
+    {
+      "id": "place-245c0c0a-598a-416e-9047-950211890824",
+      "kind": "historical_site",
+      "original_name": "Big Lots",
+      "display_name": "Big Lots",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2025/03/11/big-lots-closes-east-ocala-location-southwest-store-closing-this-week/",
+        "https://www.ocala-news.com/2025/10/25/big-lots-returns-to-ocala-in-former-roses-location/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "60e41abf892a357f95f7c2f40cadaad020e526f12fb3789c0713e3c85b715e9d",
+      "row_sha256": "fb1b3d63c1532fd9fb32fa23e106bcc701a287357fb4b5ff336e992f74bf2484",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-2a7f6b74-f12d-44d1-8b60-6873fca86079",
+      "kind": "historical_site",
+      "original_name": "Shuckin' Shack Oyster Bar",
+      "display_name": "Shuckin' Shack Oyster Bar",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2026/11/27/ocala-oyster-bar-shuckin-shack-closes-restaurant-after-six-years-in-business/",
+        "https://classichitsocala.com/local-news/archives/2026-11/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "dfe0659ce767fa6d805076a837a28f274dd1303f6e0be5b5ac20d7262c8e0b84",
+      "row_sha256": "99734b65631c7bb120cebe8c64f96cc884e9cf402b4bf605f50a473101ea8c2b",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-395a4865-1069-4e6b-901d-784fa9519c88",
+      "kind": "historical_site",
+      "original_name": "Kmart",
+      "display_name": "Kmart",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2020/09/30/boulevard-market-ocala-bringing-new-life-flea-market-to-shuttered-location/",
+        "https://www.wuft.org/human-interest/2023-04-20/small-business-owners-at-the-new-ocala-mall-say-they-are-thriving-and-plan-to-expand"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "3bd71704da9f74e6d8051225210c7a79bf0d9a581e7b249a9d414b8e34ede685",
+      "row_sha256": "78c1ebbc3839ed7c472c6c9cc285d913e085220c6f75ed4ec12bae0bab3b376f",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-433f6ee5-0797-4a3f-bd55-e7e244a39b8c",
+      "kind": "historical_site",
+      "original_name": "Sears Auto Centers",
+      "display_name": "Sears Auto Centers",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.tobinsince1926.com/tobin-real-estate-closes-on-paddock-mall-complex-in-ocala/",
+        "https://members.ocalacep.com/event-calendar/Details/ribbon-cutting-for-restaurant-depot-grand-opening-1221719?sourceTypeId=Hub"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "7b4899754e90de3368a09b52e16ce6ba9f09d5ad443caf0527454566a7d910bc",
+      "row_sha256": "4ca4597f7e722124db6b8f109f84c49cb9975c0ec5495b18b441d4325e52143b",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-4674e5cd-cfe0-4ecd-af07-2fa114f12c26",
+      "kind": "historical_site",
+      "original_name": "Ocala Fresh Produce & Deli",
+      "display_name": "Ocala Fresh Produce & Deli",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2026/11/02/ocala-deli-closes-doors-amid-rising-costs-changes-in-business-environment/",
+        "https://onlyinocala.com/news/ocala-fresh-produce-deli-closes-2026"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "58db273e58db4a45328790c34dd6bf1fa838045d7d52110eba78d1b94159c335",
+      "row_sha256": "fb87e9bcad6a4df0945e4d67c2cab6d17ca8f5e62a9225f92e5332dc6ae28bec",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-4c23daeb-4a50-4986-971d-ad9f483b8be5",
+      "kind": "historical_site",
+      "original_name": "The Remedy Dog Bar",
+      "display_name": "The Remedy Dog Bar",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2026/12/23/dog-bar-breakfast-restaurant-in-ocala-permanently-closed-mooyah-closed-temporarily/",
+        "https://352today.com/news/257752-swamp-dawg-restaurant-management-group-closes-ocala-restaurants-remedy-dog-bar-eggs-up-grill/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "1d221ad2e7dcf40151fa12ce5d2a0b103d2f7338e79d62a692c73600ec09a06f",
+      "row_sha256": "a16e26128551bc82aeca039760213cbdb3b35d2e093637ce50d26adb900bba47",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-6987c2f4-9653-48fb-adfb-972af03c33c0",
+      "kind": "historical_site",
+      "original_name": "Kmart",
+      "display_name": "Kmart",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://thepostsearchlight.com/wp-content/uploads/sites/32/2011/12/sears_closings_122711.pdf#page=1",
+        "https://www.burlington.com/stores/fl/ocala/856"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "913d3863392525e2c66ce4cd32e488075cfcb5c7f72bea9fca1e08d1586617a5",
+      "row_sha256": "c320b79a49e999dd36cdd8c35637b8df3e860b79dad4b920d3cb7975346ac971",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-740fcd7d-04f6-44fb-b434-ed7131847e58",
+      "kind": "historical_site",
+      "original_name": "Winn-Dixie",
+      "display_name": "Winn-Dixie",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.segrocers.com/-/media/segrocers/media/pdfs/southeastern-grocers-affected-stores.pdf#page=1",
+        "https://www.goldsgym.com/locations/FL/ocala/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "b3b7e2c732a7f7883893ef853d38b48c4899c7bee3c1ca5e266a1afceb3e90e7",
+      "row_sha256": "df987b199628d5c9b14e48c974ea50773035bfd0bbd66931fa1918a83f14ac58",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-79a8a5cf-09e9-4486-84e1-ff429a60a6ac",
+      "kind": "historical_site",
+      "original_name": "Bed Bath & Beyond",
+      "display_name": "Bed Bath & Beyond",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2026/02/05/bealls-permanently-closing-ocala-store/",
+        "https://www.bedbathandbeyond.com/store-locations",
+        "https://www.ocala-news.com/2024/03/26/ocala-furniture-retailer-that-replaced-bed-bath-beyond-closing-shop/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "fcc3594e27096e376146c7d74b4894f932a4285a31dd5180766115faeb14d97c",
+      "row_sha256": "fd12c3e0b209316606a0fcd0eb1a41a4cccfd7aafb480efdec4267001f7e88c3",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-7ac546b4-d21b-4513-8533-f8d8981be163",
+      "kind": "historical_site",
+      "original_name": "Joann Fabric And Crafts",
+      "display_name": "Joann Fabric And Crafts",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2025/05/28/joann-permanently-closes-ocala-fabrics-store/",
+        "https://www.ocala-news.com/2025/07/14/shuttered-ocala-joann-fabrics-replaced-with-furniture-store/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "1c63a000ea8868957297e43a68ea0d9eec078b57c99ab5d4257732fcd3ddc2a7",
+      "row_sha256": "e4c6476b0cd344a9c84f8e2ac12c6dc46611063953d6609bdc5b7ce3dea1cdb8",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-b10860e2-eaa8-4d1d-b10a-b6b46e04f306",
+      "kind": "historical_site",
+      "original_name": "WingHouse Bar and Grill",
+      "display_name": "WingHouse Bar and Grill",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2026/10/04/winghouse-permanently-closes-ocala-restaurant/",
+        "https://352today.com/news/257752-winghouse-permanently-closes-ocala-restaurant/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "804fd0a0f0356d0d3ad82ef7b6a94d1bba860e59950cf0713f6c16f61aa59e63",
+      "row_sha256": "2e3d2f837247252afb854960cc549eb1504b8310126ba77ccbcf518fa0997a44",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-bc4abb26-a751-4685-973e-292ad2aa9605",
+      "kind": "historical_site",
+      "original_name": "Stella's Modern Pantry",
+      "display_name": "Stella's Modern Pantry",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2026/07/08/stellas-closes-ocala-shop-ahead-of-move-to-new-location/",
+        "https://onlyinocala.com/stellas-ocala"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "7d20ed247ac48811f8dde238f3c0f30f6b2ddccc564d6ff7ba5daed895861091",
+      "row_sha256": "f890991d607cb8318caafb8b93b61dd445954ce06e736ee22c7184de94f89370",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-be329112-6e5e-4e00-8980-995c3b38e4f6",
+      "kind": "historical_site",
+      "original_name": "Pi On Broadway",
+      "display_name": "Pi On Broadway",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://ocala.legistar.com/View.ashx?GUID=35862E76-2D1D-4ED9-A0A8-2363D9E91C8F&ID=14985968&M=F#page=2",
+        "https://districtbk.com/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "a12b48fa3236941ec6af2790d8f4dddd1c168bccfab7b9b627394bd25f946ea9",
+      "row_sha256": "5bebc7a8ef04e4b23127670d1be9c5a4d425bd9007c9c06b70119a09f69702a1",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-d4f774e9-80cf-4122-86b4-220cef8e8b0d",
+      "kind": "historical_site",
+      "original_name": "Bob Evans",
+      "display_name": "Bob Evans",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2026/01/15/bob-evans-permanently-closes-ocala-restaurant-on-state-road-200/",
+        "https://www.peachvalleycafe.com/locations"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "aa32f947db4a921014f52ea2de0eb076cb53549d969fe98286ae1ccf3c2650d9",
+      "row_sha256": "469b57664ed173d365a09f1883c181ba14ba6a432fa1658d07be557227addda6",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-d9c53513-799c-498d-b37a-f99498086194",
+      "kind": "historical_site",
+      "original_name": "The Pink Hanger Collection",
+      "display_name": "The Pink Hanger Collection",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2026/07/31/downtown-ocala-has-seen-at-least-a-dozen-business-closures-half-a-dozen-openings-since-2023/",
+        "https://onlyinocala.com/businesses/pink-hanger-boutique-ocala",
+        "https://352today.com/news/257752-these-businesses-closed-across-north-central-florida-in-july-2026/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "2b3fb7947b789c6d8f623d03848bddfe0c77871cacaf6743bbba9734376038b7",
+      "row_sha256": "8d8107ddcf01e74433409b16382b09b881b58c26dc7364da8e2b0825cf39f18f",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-dcaf9a98-9306-4a50-81b2-0f5a0ef31ae4",
+      "kind": "historical_site",
+      "original_name": "La Cuisine Restaurant",
+      "display_name": "La Cuisine Restaurant",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2026/06/15/downtown-ocala-restaurant-abruptly-closes-doors-ahead-of-schedule/",
+        "https://firstaveocala.com/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "a468ef82f27e424c921344938c1258a43a8ce18948014f936a3ab901f3753ee7",
+      "row_sha256": "61bda4e598ca8f79550214ca0e77ddbcce8b455e98b76ee7483cf1946ca73ef8",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-e91fa6bf-63d1-4199-a026-ef745affbc21",
+      "kind": "historical_site",
+      "original_name": "Eggs Up Grill",
+      "display_name": "Eggs Up Grill",
+      "status": "Historical listing - closure reported at this location",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.ocala-news.com/2026/12/23/dog-bar-breakfast-restaurant-in-ocala-permanently-closed-mooyah-closed-temporarily/",
+        "https://352today.com/news/257752-swamp-dawg-restaurant-management-group-closes-ocala-restaurants-remedy-dog-bar-eggs-up-grill/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "a4df4ce69e7fefe615e448172882e524bad95122095def3c405eb2a53baf1d29",
+      "row_sha256": "a25b45ccb543a4233de1dab0cb04d3cf19a1551aa0efb59b190466fbb6ae4db6",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-51535379-e1fb-4739-9639-7cc90ccae068",
+      "kind": "historical_location_reference",
+      "original_name": "Fabian Construction",
+      "display_name": "Fabian Construction",
+      "status": "Previously published location - preferred listing linked",
+      "historical": true,
+      "related": [
+        "place-50b15648-cf2b-4edf-86fa-9f89e3ed8af5"
+      ],
+      "source_urls": [
+        "https://fabianconstruction.com/contact/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "061edb8c832d23ffa5eb9ec11bb730da33302df3505d4981ee52c868bae86a76",
+      "row_sha256": "175c84ca580cfd5a221c2af4ebfe1d772486631fb2d20ae95176a976c19d1044",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-00041a32-b596-4ec6-8762-4aa53c5a7cf8",
+      "kind": "historical_location_reference",
+      "original_name": "ASAP Garage Doors & Services",
+      "display_name": "ASAP Garage Doors & Services",
+      "status": "Previously published location - preferred listing linked",
+      "historical": true,
+      "related": [
+        "place-47126e2b-bb6c-4f0f-9a4b-8d561f2c0736"
+      ],
+      "source_urls": [
+        "https://asapgaragedoors24-7.com/contact-us/",
+        "https://asapgaragedoors24-7.com/about-us/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "82c8e0fbd50051ab024660cef035c38e6a90e263625f844832d8b5b62de94252",
+      "row_sha256": "686d810d526dc079eba5478c9bca205c01a946a4107de3ca82a53fb8df0d3df1",
+      "contact_suppressed": true,
+      "private_registry_corroboration": [
+        "Florida business registry"
+      ]
+    },
+    {
+      "id": "place-0492ffc2-47d2-47ad-9f59-82b4fdb7b2d8",
+      "kind": "historical_location_reference",
+      "original_name": "Nadeau-Stout Custom Homes",
+      "display_name": "Nadeau-Stout Custom Homes",
+      "status": "Previously published location - preferred listing linked",
+      "historical": true,
+      "related": [
+        "place-7e996e53-4f0e-4199-bde5-c9e404a55c90"
+      ],
+      "source_urls": [
+        "https://www.nshomes.us/contact/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "a3e6c96c488307bca24c4d0ab442a74c4a8c61cf927ffec0d5effec5ef7cedf0",
+      "row_sha256": "fd9bcb021b8a3bdc2dfab2c6af3af0e8dfa81161ab5f90f6134612b80e528bc2",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-2928ff40-2988-40d2-bc48-c73c45882d14",
+      "kind": "historical_location_reference",
+      "original_name": "Quality Services Roofing",
+      "display_name": "Quality Services Roofing",
+      "status": "Previously published location - preferred listing linked",
+      "historical": true,
+      "related": [
+        "place-2155d3db-6634-42e2-b98b-05ce2bd1a724"
+      ],
+      "source_urls": [
+        "https://www.ocalafl.gov/home/showpublisheddocument/31182/639116607982030000#page=7"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "1a4bc8fec581d23abff258d2dec42a5c10249bba1078836218b15bb950130e9e",
+      "row_sha256": "c6982cf7818ef24ab1bc8ce3537d9a59b2879172a86b0a0f10629fb57c82c97b",
+      "contact_suppressed": true,
+      "private_registry_corroboration": [
+        "Florida business registry",
+        "Florida professional licensing registry"
+      ]
+    },
+    {
+      "id": "place-bb63148c-d0f7-4436-b0c4-ba33d8d52eb3",
+      "kind": "historical_location_reference",
+      "original_name": "Allen Curry Plumbing",
+      "display_name": "Allen Curry Plumbing",
+      "status": "Previously published location - preferred listing linked",
+      "historical": true,
+      "related": [
+        "place-493c5224-9bae-4a57-a399-074315edb44a"
+      ],
+      "source_urls": [
+        "https://www.allencurryplumbing.com/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "ed8d9122074d51575c56960583a4c77d2904a36a15fd0863338d8a8b2119becb",
+      "row_sha256": "d58803b2a4d817e232d8f7e1b4bbd95037daeac6c83e0a0017a2f2184292fef7",
+      "contact_suppressed": true,
+      "private_registry_corroboration": [
+        "Florida professional licensing registry"
+      ]
+    },
+    {
+      "id": "place-c8a0ef5d-519f-44b7-8500-cee3e252a77d",
+      "kind": "historical_location_reference",
+      "original_name": "West Shore Home",
+      "display_name": "West Shore Home",
+      "status": "Previously published location - preferred listing linked",
+      "historical": true,
+      "related": [
+        "place-c430ddd1-eeca-42e1-8a37-375766137976"
+      ],
+      "source_urls": [
+        "https://westshorehome.com/locations/ocala-fl/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "353c352c29732dcb99e5ecce92f95952c4f0f527685a72b119e183085d7b4604",
+      "row_sha256": "4036b96fa1ca407c65b2f9374ebe7b3dc59cb82a83055bb8c11fe113eda31f96",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-cf33a560-5873-475c-a844-3675eee12ff1",
+      "kind": "historical_location_reference",
+      "original_name": "Service Plumbing Inc",
+      "display_name": "Service Plumbing Inc",
+      "status": "Previously published location - preferred listing linked",
+      "historical": true,
+      "related": [
+        "place-2b88fc2e-4ae9-481b-98d0-19b969f4c6d3"
+      ],
+      "source_urls": [
+        "https://service-plumbing.com/about-us/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "da1aa3c0ae102403aa1b3f2c036d315d56849cfa8b353037c44d8caf8cb8d3e6",
+      "row_sha256": "cbf792bb89a3c5738b73d018b639bb940230ca15f388f93f4963ecc8cd67fc65",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-dbf6851d-7127-4218-ac45-a9cbfcce62ec",
+      "kind": "historical_location_reference",
+      "original_name": "Drake Construction Services",
+      "display_name": "Drake Construction Services",
+      "status": "Previously published location - preferred listing linked",
+      "historical": true,
+      "related": [
+        "place-f07c495e-b0a3-4aa3-beee-1735a77fff72"
+      ],
+      "source_urls": [
+        "https://www.drakeconstructionservices.com/index.asp"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "782256dcc4e83b4d774fead9ecf0ebf4fc5a234e4da89d2d2151b5d07be64d60",
+      "row_sha256": "4331b6bd8aae26ae0b481a0fca86cb34f4df98f02a9daab4a8dc86daf6e20977",
+      "contact_suppressed": true,
+      "private_registry_corroboration": [
+        "Florida business registry"
+      ]
+    },
+    {
+      "id": "place-e0396cf8-3ae8-4790-8abc-5e3a5738bb51",
+      "kind": "historical_location_reference",
+      "original_name": "Luetgert Development Corporation",
+      "display_name": "Luetgert Development Corporation",
+      "status": "Previously published location - preferred listing linked",
+      "historical": true,
+      "related": [
+        "place-69f7a6ee-142f-4d3d-9423-eb3c6d333504"
+      ],
+      "source_urls": [
+        "https://www.luetgertdev.com/"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "3a0f7201a4c4171da62ec062b604469879013888e78aa77dc722b586cc87c16f",
+      "row_sha256": "a69c83e2bb1e2ee8eec5dcf1b6f4a92586b285b71db055aa013766c330310b44",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-069df9b4-ee41-4cf6-8153-b6951e7889c8",
+      "kind": "current_branch_operator_correction",
+      "original_name": "Suntrust",
+      "display_name": "Truist Bank - Golden Hills Branch",
+      "status": "Published operator correction - current operating status not independently verified",
+      "historical": false,
+      "related": [],
+      "source_urls": [
+        "https://www.truist.com/branch/fl/ocala/34482/4800-nw-blitchton-rd"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "98d1311e4fb57df0757cf554945612f564a83a1b6e2005e04202bfc9198f50c9",
+      "row_sha256": "d4a4d158695aed4a65c3dadb998e142d3c72ecf8468645ef7d9e7b49834f5d89",
+      "contact_suppressed": true,
+      "private_registry_corroboration": [
+        "FDIC branch registry"
+      ]
+    },
+    {
+      "id": "place-54c3300c-a262-4792-9fe8-2294b2335019",
+      "kind": "current_branch_operator_correction",
+      "original_name": "BBVA Bank",
+      "display_name": "PNC Bank - Ocala Main / 19th Avenue Branch",
+      "status": "Published operator correction - current operating status not independently verified",
+      "historical": false,
+      "related": [],
+      "source_urls": [
+        "https://locator.pnc.com/en/details/fl/ocala/branch/2620-sw-19th-avenue-rd?lnksrc=branch-listing"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "68d50b2ac48a5084915221b11ba51a0d8276fe896ee8759e1a936a2f5f1734f3",
+      "row_sha256": "a5bb8ecc02eccfd03debff1b9bfa11cdbba6f4ff2ad12c556702158976626890",
+      "contact_suppressed": true,
+      "private_registry_corroboration": [
+        "FDIC branch registry"
+      ]
+    },
+    {
+      "id": "place-93346ccf-f1df-47d5-b8bf-b0fee0f7026e",
+      "kind": "current_branch_operator_correction",
+      "original_name": "BBVA Bank",
+      "display_name": "PNC Bank - Maricamp Branch",
+      "status": "Published operator correction - current operating status not independently verified",
+      "historical": false,
+      "related": [],
+      "source_urls": [
+        "https://locator.pnc.com/en/details/fl/ocala/branch/3620-se-maricamp-rd",
+        "https://www.pnc.com/content/dam/es/pnc-com/pdf/aboutpnc/CorporateResponsibilityReports/cra-public-file/List_of_Current_PNC_Branches.pdf#page=3"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "00f4b22a1a21f64f8ca18ceb68bedde4640b04e3476dc4df8860f090b49c2a1a",
+      "row_sha256": "89960f1f87b8a3fa74f9c564ad9f60d9e9b211661e228238c67e2d420813a28b",
+      "contact_suppressed": true,
+      "private_registry_corroboration": [
+        "FDIC branch registry"
+      ]
+    },
+    {
+      "id": "place-b3875759-a5f9-4556-89d2-d6949981f8d8",
+      "kind": "current_branch_operator_correction",
+      "original_name": "BBVA Bank",
+      "display_name": "PNC Bank - Heathbrook Branch",
+      "status": "Published operator correction - current operating status not independently verified",
+      "historical": false,
+      "related": [],
+      "source_urls": [
+        "https://locator.pnc.com/en/details/fl/ocala/branch/5500-sw-college-rd",
+        "https://www.pnc.com/content/dam/es/pnc-com/pdf/aboutpnc/CorporateResponsibilityReports/cra-public-file/List_of_Current_PNC_Branches_Lobby_and_Drive_Up_Hours.pdf#page=4"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "cb14fffc6edfddeae76e2a04599dec0971b914a2e5b4d419ad4dcc2fbfd8a438",
+      "row_sha256": "fa60ec11ad17754b7e814bf54ad028d90ca7426fb84035827f8dd457d8c63cf8",
+      "contact_suppressed": true,
+      "private_registry_corroboration": [
+        "FDIC branch registry"
+      ]
+    },
+    {
+      "id": "place-04656641-e081-4b67-bb3e-723bc83b35d3",
+      "kind": "historical_prior_occupant",
+      "original_name": "Harveys Supermarket",
+      "display_name": "Harveys Supermarket",
+      "status": "Historical prior occupant - operating claims not current",
+      "historical": true,
+      "related": [
+        "place-c12cccc4-3552-421d-b16a-54626de66a7c"
+      ],
+      "source_urls": [
+        "https://www.ocala-news.com/2025/10/25/big-lots-returns-to-ocala-in-former-roses-location/",
+        "https://www.supermarketnews.com/grocery-marketing/7-more-winn-dixie-stores-to-become-harveys",
+        "https://www.supermarketnews.com/foodservice-retail/southeastern-grocers-to-close-22-stores"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "038bd2fea7e825a0667d6986e361337de33f0d5d7d793ad05749997a523d90f6",
+      "row_sha256": "daff69cad2cc9f8aa75cefff3c9f44a0f5932c5f46d154c2ca264e5f85c2eb1f",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-c12cccc4-3552-421d-b16a-54626de66a7c",
+      "kind": "historical_prior_occupant",
+      "original_name": "Winn-Dixie",
+      "display_name": "Winn-Dixie",
+      "status": "Historical prior occupant - operating claims not current",
+      "historical": true,
+      "related": [
+        "place-04656641-e081-4b67-bb3e-723bc83b35d3"
+      ],
+      "source_urls": [
+        "https://www.ocala-news.com/2025/10/25/big-lots-returns-to-ocala-in-former-roses-location/",
+        "https://www.supermarketnews.com/grocery-marketing/7-more-winn-dixie-stores-to-become-harveys",
+        "https://www.supermarketnews.com/foodservice-retail/southeastern-grocers-to-close-22-stores"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "687b8b5e35e8a5a0c09d709096e455d60bfd05d466d073a914d5b9eeef31c7d8",
+      "row_sha256": "ac560580d5948e7e740eb088f6c69b193bc34a007286e9c70d6d8395f559f59f",
+      "contact_suppressed": true
+    },
+    {
+      "id": "place-f05c40db-3dfd-4071-b9c9-46319d1999fd",
+      "kind": "historical_prior_occupant",
+      "original_name": "Circuit City",
+      "display_name": "Circuit City",
+      "status": "Historical prior occupant - operating claims not current",
+      "historical": true,
+      "related": [],
+      "source_urls": [
+        "https://www.hudsonsfurniture.com/pages/hudson-s-furniture-oca?loc=9"
+      ],
+      "review_date": "2027-01-01",
+      "before_sha256": "319e529fe98fbacd7ef446c8588f4d2b3d7eb15716adca449c32bbd3cc43616b",
+      "row_sha256": "c14ef68fcd67c829b7168060e34b3ff4db1181ce393e48f3d2b9dd5a01b7ac95",
+      "contact_suppressed": true
+    }
+  ]
+}

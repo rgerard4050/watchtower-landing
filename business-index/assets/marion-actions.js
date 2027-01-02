@@ -2,13 +2,14 @@ const group = document.querySelector('.profile-actions');
 const profile = document.querySelector('.profile');
 const firstDt = document.querySelector('dl.facts dt')?.textContent.trim();
 const address = document.querySelector('dl.facts dd')?.textContent.trim();
+const reviewedDisposition = profile?.dataset.reviewedDisposition;
 const isServiceAreaOnly =
   profile?.dataset.serviceAreaOnly === 'true' ||
   group?.dataset.serviceAreaOnly === 'true' ||
   firstDt !== 'Published address';
 
 if (group) {
-  if (!isServiceAreaOnly && address) {
+  if (reviewedDisposition!=='historical' && !isServiceAreaOnly && address) {
     const map = document.createElement('a');
     map.className = 'cta';
     map.href = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(address);
@@ -56,7 +57,7 @@ if (group) {
 // Read only the approved, rights-cleared public state for this exact profile.
 async function displayOwnerUpdates(){
  const id=location.pathname.split('/').filter(Boolean).at(-1)?.replace(/\.html$/,'');
- if(!group||!/^place-[0-9a-f-]{1,80}$/.test(id||''))return;
+ if(reviewedDisposition||!group||!/^place-[0-9a-f-]{1,80}$/.test(id||''))return;
  try{
   const response=await fetch('/api/directory-state?id='+encodeURIComponent(id),{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(4000)});
   if(!response.ok)return;

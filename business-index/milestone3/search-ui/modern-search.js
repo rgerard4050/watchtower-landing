@@ -286,7 +286,7 @@ function draw(){
   card(link,r.id,r.name);
   li.append(link);
   cardActions(li,r);
-  if(submissionsEnabled){
+  if(submissionsEnabled&&!r.reviewHold){
    const action=document.createElement('button');
    action.type='button';action.className='listing-action';
    if(r.verified){action.textContent='Contact business';action.onclick=()=>openDetail(r,false,'contact')}
@@ -348,10 +348,11 @@ function renderAction(r,requested){
  facts.querySelector('.business-panel')?.remove();
  const panel=document.createElement('div');panel.className='business-panel';
  const note=document.createElement('p');note.className='business-note';
- const canContact=submissionsEnabled&&r.verified;
- const canEdit=submissionsEnabled&&r.verified;
- const canClaim=submissionsEnabled&&!r.verified&&r.claim_status!=='pending';
- if(!submissionsEnabled)note.textContent=requested==='claim'?'Owner claims are currently closed. No information has been submitted.':r.verified?'Owner verified.':r.featured?'Featured listing.':'Business details.';
+ const canContact=submissionsEnabled&&!r.reviewHold&&r.verified;
+ const canEdit=submissionsEnabled&&!r.reviewHold&&r.verified;
+ const canClaim=submissionsEnabled&&!r.reviewHold&&!r.verified&&r.claim_status!=='pending';
+ if(r.reviewHold)note.textContent='Operator corrected; owner and contact details are held for separate review.';
+ else if(!submissionsEnabled)note.textContent=requested==='claim'?'Owner claims are currently closed. No information has been submitted.':r.verified?'Owner verified.':r.featured?'Featured listing.':'Business details.';
  else if(r.verified)note.textContent='Owner verified. Contact the owner, or edit your listing with the owner token shared after approval.';
  else if(r.claim_status==='pending')note.textContent='Claim received. This listing is pending review.';
  else if(r.featured)note.textContent='Featured listing.';
@@ -674,19 +675,23 @@ const discover=$('#discovery-categories');
  },{passive:true});
 }
 async function init(){
-const [data,points,icons,featured,state,equineIds,registry]=await Promise.all([...['search-fl','marion-coordinates','icons'].map(load),activeFeatured(),directoryState(),
+const [data,points,icons,featured,state,equineIds,registry,disposition]=await Promise.all([...['search-fl','marion-coordinates','icons'].map(load),activeFeatured(),directoryState(),
   // Build-generated list of equine listings, so the Equine filter works before any owner tags exist.
   load('equine').catch(()=>[]),
-  load('listing-sources').then(listingSources).catch(()=>null)]);
+  load('listing-sources').then(listingSources).catch(()=>null),load('listing-dispositions')]);
+  if(!Array.isArray(disposition.historical)||disposition.historical.length!==29||!Array.isArray(disposition.operator)||disposition.operator.length!==4)throw Error('Directory disposition unavailable');
+  const historicalIds=new Set(disposition.historical),operatorIds=new Set(disposition.operator);
+  const sourceIds=new Set(data.map(r=>r[1]));
+  if(historicalIds.size!==29||operatorIds.size!==4||[...historicalIds].some(id=>!sourceIds.has(id)||id in points||operatorIds.has(id))||[...operatorIds].some(id=>!sourceIds.has(id)))throw Error('Directory disposition invalid');
  const equineSet=new Set(equineIds);
   symbols=icons;coords=points;
   document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon)));
   const states=state;
-  rows=data.filter(r=>r[3]==='Marion County').map(([name,id,city,county,type],order)=>{
-   const n=norm(name),s=states.get(id)||{};
+  rows=data.filter(r=>r[3]==='Marion County'&&!historicalIds.has(r[1])).map(([name,id,city,county,type],order)=>{
+   const n=norm(name),reviewHold=operatorIds.has(id),s=reviewHold?{}:states.get(id)||{};
    const source=registry?(registry.sources.get(id)||'overture'):null;
-   return {name,id,source,serviceOnly:!!source&&source!=='overture',
-    nonprofit:source==='irs'||registry?.irsMatches.has(id),featured:Number(s.is_featured)===1||featured.has(id),verified:s.claim_status==='approved',
+   return {name,id,reviewHold,source,serviceOnly:!!source&&source!=='overture',
+    nonprofit:source==='irs'||registry?.irsMatches.has(id),featured:!reviewHold&&(Number(s.is_featured)===1||featured.has(id)),verified:s.claim_status==='approved',
     claim_status:s.claim_status||null,
     local:{locallyOwned:!!s.is_locally_owned,veteranOwned:!!s.is_veteran_owned,equine:!!s.is_equine||equineSet.has(id),familyOwned:!!s.is_family_owned},
     phone:s.phone||'',website:s.website||'',hours:s.hours||'',shortDescription:s.short_description||'',services:s.services||'',
@@ -721,6 +726,7 @@ const [data,points,icons,featured,state,equineIds,registry]=await Promise.all([.
  run();
  const claimId=params.get('claim');
  if(claimId&&ids.has(claimId))openDetail(ids.get(claimId),false,'claim');
+ else if(claimId&&historicalIds.has(claimId))location.replace(base+'profiles/'+claimId);
  performance.mark('directory-ready');
 }
 init().catch(e=>{console.error(e);$('#search-status').textContent='Directory unavailable. Please reload.'});

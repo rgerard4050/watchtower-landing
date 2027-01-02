@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 import {join,dirname} from 'node:path';
+import {applyDispositionStage} from './marion-dispositions.mjs';
 const [source,out]=process.argv.slice(2);
 assert(source && out && !existsSync(out),'Supply a release root and a NEW output directory');
 const base='/business-index', origin='https://directory.ocalaassetsecurity.com';
@@ -556,4 +557,5 @@ const priority=new Set(['','equine','nonprofits','free-website',...categoryGuide
 assert.equal(priority.size,paths.size,'Unknown priority URL');
 put('sitemaps/marion.xml',xml+'<urlset'+ns+'>'+Array.from(priority,p=>'<url><loc>'+publicUrl(p)+'</loc></url>').join('\n')+'</urlset>');
 put('sitemap.xml',xml+'<sitemapindex'+ns+'><sitemap><loc>'+origin+base+'/sitemaps/marion.xml</loc></sitemap></sitemapindex>');
+applyDispositionStage(out);
 console.log({serviceAreaContractors:contractors.size,nonprofitNetNew:nonprofits.size,nonprofitBadgedListings:nonprofitBadges.size,profiles:ids.size,removedDuplicates:removedIds.size,sunbizAdditions:sunbiz.size,cities:cities.length,industries:industries.length,pages:paths.size,equine:equineListings.filter(([id])=>!removedIds.has(id)).length,categoryFixes:categoryFixes.size,carriedContacts});

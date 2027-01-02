@@ -1,3 +1,4 @@
+const dispositionBlocked=new Set(/* REVIEWED_DISPOSITION_IDS */ []);
 const admin='/api/directory-admin',featured='/api/directory-featured',statePath='/api/directory-state',
  claimPath='/api/directory-claim',ownerPath='/api/directory-owner',leadPath='/api/directory-lead';
 const json=(value,status=200)=>Response.json(value,{status,headers:{
@@ -235,7 +236,7 @@ async function handle(req,env,url){
   if(req.method!=='GET')return json({},405);
   if(!db)return json([]);
   const {results}=await db.prepare('SELECT business_id FROM listing_state WHERE is_featured=1 AND (featured_until IS NULL OR featured_until>=?)').bind(today()).all();
-  return json(results.map(r=>r.business_id));
+  return json(results.map(r=>r.business_id).filter(id=>!dispositionBlocked.has(id)));
  }
  if(url.pathname===statePath){
   if(req.method!=='GET')return json({},405);
@@ -251,7 +252,7 @@ async function handle(req,env,url){
   try{({results}=await db.prepare(`SELECT ${common},${publicFields} FROM listing_state WHERE business_id${relation}? ORDER BY business_id LIMIT ?`).bind(after,limit).all())}
   catch{({results}=await db.prepare(`SELECT ${common},${fieldKeys.map(k=>'NULL AS '+k).join(',')} FROM listing_state WHERE business_id${relation}? ORDER BY business_id LIMIT ?`).bind(after,limit).all())}
   const day=today();
-  const rows=results.map(row=>({...row,
+  const rows=results.filter(row=>!dispositionBlocked.has(row.business_id)).map(row=>({...row,
    claim_status:row.claim_status==='approved'?'approved':'unclaimed',
    is_featured:Number(row.is_featured)===1&&(!row.featured_until||row.featured_until>=day)?1:0}));
   return json({rows,next:!exact&&results.length===limit?results[results.length-1].business_id:null,today:day,submissionsEnabled:await ready(db,env)});
@@ -264,6 +265,7 @@ async function handle(req,env,url){
   if(data instanceof Response)return data;
   const id=validId(data.id);
   if(!id)return bad();
+  if(dispositionBlocked.has(id))return json({error:'Listing history or operator requires separate review.'},403);
   const known=await inDirectory(env,url,id);
   if(known===null)return json({error:'Directory unavailable'},503);
   if(!known)return json({error:'Listing is not in the Marion County directory.'},404);
@@ -284,6 +286,7 @@ async function handle(req,env,url){
   if(req.headers.get('Origin')!==url.origin)return json({error:'Origin denied'},403);
   const data=await readAdmin(req);
   if(data instanceof Response)return data;
+  if(dispositionBlocked.has(data.id))return json({error:'Listing history or operator requires separate review.'},403);
   if(data.action==='feature'){
    const {is_featured,featured_until}=data;
    if(typeof is_featured!=='boolean'||!(featured_until===null||is_featured&&validDate(featured_until)))return bad();
