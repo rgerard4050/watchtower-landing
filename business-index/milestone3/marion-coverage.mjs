@@ -68,8 +68,9 @@ function shell(id,name,city,industry,eyebrow,body){
     '</article></main><footer><a href="/business-index/">Business Index</a></footer><script type="module" src="/business-index/assets/marion-actions.js"><\/script></body></html>';
 }
 
-export function playbookCallout(name){
-  const claim='https://www.ocalaassetsecurity.com/business?business='+encodeURIComponent(name);
+export function playbookCallout(id){
+  assert(/^place-[a-f0-9-]+$/.test(id),'Playbook owner link requires a stable profile ID');
+  const claim='/business-index/?claim='+encodeURIComponent(id);
   return '<section class="playbook-offer"><h2>Lean Contractor Playbook &amp; Toolkit</h2><p>'+escape(playbookOffer)+'</p>'+
     '<p><a href="'+claim+'">Claim or verify this listing</a></p></section>';
 }
@@ -77,7 +78,7 @@ export function playbookCallout(name){
 export function contractorProfile(p){
   const body='<p class="lede">'+escape(p.name)+' is listed for '+escape(p.serviceArea)+'. Confirm availability and credentials directly before hiring.</p>'+
     facts([['Service area',escape(p.serviceArea)],['Industry','<a href="/business-index/industries/'+p.category.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'">'+escape(p.category)+'</a>']])+
-    '<div class="profile-actions"></div>'+playbookCallout(p.name)+
+    '<div class="profile-actions"></div>'+playbookCallout(p.id)+
     '<h2>Source and verification</h2><p>Listing source: Florida Department of Business and Professional Regulation (DBPR). Listed by service area only. No street address is published.</p>';
   const html=shell(p.id,p.name,p.city,p.category,escape(p.category)+' · Service area only',body);
   assert(!streetLike.test(html),'Street address on service-area contractor '+p.id);

@@ -159,7 +159,9 @@ for(const p of pages){
   linked.set(p,links);
   if(p.startsWith('profiles/')){
     const [name]=ids.get(p.slice(9));
-    assert(h.includes('href="'+verificationUrl+'?business='+encodeURIComponent(name)+'">Claim or verify this listing</a>'),p);
+    const id=p.slice(9),inquiry=verificationUrl+'?business='+encodeURIComponent(name)+'&amp;business_id='+encodeURIComponent(id);
+    const claimLinks=[...h.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>Claim or verify this listing<\/a>/g)].map(m=>m[1]);
+    assert(claimLinks.length>0&&claimLinks.every(href=>href==='/business-index/?claim='+encodeURIComponent(id)),p+' all owner entry points must use stable local claim ID');
     const data=structured.filter(item=>item['@type']==='LocalBusiness');
     assert.equal(data.length,1,p);
     const [business]=data;
@@ -169,19 +171,26 @@ for(const p of pages){
     if(h.includes('href="tel:'))assert(business.telephone,p);
     assert(h.includes('class="profile-actions"')&&h.includes('marion-actions.js')&&h.includes('Marion County'),p);
     assert(h.includes('<nav class="breadcrumb" aria-label="Breadcrumb">'),p+' missing visible breadcrumb');
-    assert(h.includes('type=correction">Suggest a correction</a>'),p+' missing Suggest a correction');
+    assert(h.includes('href="'+inquiry+'&amp;type=correction">Suggest a correction</a>'),p+' missing stable-ID correction');
     if(h.includes('<dt>Service area</dt>')){
       assert(h.includes('data-service-area-only="true"'),p+' missing data-service-area-only');
       assert(!h.includes('<dt>County</dt>'),p+' doubled County on service-area profile');
     }
     if(h.includes('<dt>Industry</dt>'))assert(h.includes('<dt>Industry</dt><dd><a href="/business-index/industries/'),p+' industry not clickable');
     if(!h.includes('Visit business website</a>'))assert(h.includes('class="free-website-offer"')&&h.includes('/business-index/free-website')&&
-      h.includes('href="'+verificationUrl+'?business='+encodeURIComponent(name)+'&amp;type=free-website"'),p+' missing free website offer');
+      h.includes('href="'+inquiry+'&amp;type=free-website"'),p+' missing stable-ID free website offer');
     continue;
   }
   if(!p){
-    const verified=h.split('href="'+verificationUrl+'">Get Verified</a>').length-1;
-    assert(verified>=2,'Home page must show Get Verified in desktop and mobile navigation');
+    const ownerEntry='<a href="#directory-search" data-owner-search>Find or claim</a>';
+    const header=h.match(/<header>[\s\S]*?<\/header>/)?.[0]||'';
+    const mobile=h.match(/<dialog id="nav-dialog">[\s\S]*?<\/dialog>/)?.[0]||'';
+    assert(header.includes(ownerEntry)&&mobile.includes(ownerEntry),'Desktop and mobile navigation must focus the real directory search');
+    assert(h.includes('<form id="directory-search" action="/business-index/">'),'Owner entry requires existing search form');
+    assert(!h.includes('>Get Verified</a>'),'Stale verification promise in navigation');
+    const js=read('assets/modern-search.js');
+    assert(js.includes("querySelectorAll('[data-owner-search]')")&&js.includes('input.focus()'),'Owner navigation must focus search');
+    assert(js.includes("params.get('claim')")&&js.includes('ids.has(claimId)')&&js.includes("openDetail(ids.get(claimId),false,'claim')")&&js.includes('Owner claims are currently closed. No information has been submitted.'),'Stable ID claim entry must retain closed-admission guard');
   }
   const seoCopy={
     'industries/legal-service':{
@@ -357,6 +366,8 @@ function pagedIndustryHas(p,id){
     assert(h.includes('Listing source: Florida Department of Business and Professional Regulation (DBPR).'),'Missing DBPR attribution on '+id);
     assert(h.includes('<dt>Service area</dt><dd>'+p.serviceArea.replaceAll('&','&amp;')+'</dd>'),'Service area missing on '+id);
     assert(h.includes(offer),'Lean Contractor Playbook offer missing on '+id);
+    const playbook=h.match(/<section class="playbook-offer">[\s\S]*?<\/section>/)?.[0]||'';
+    assert(playbook.includes('href="/business-index/?claim='+encodeURIComponent(id)+'">Claim or verify this listing</a>'),id+' playbook must honor local claim gate');
     assert(/no street address is published/i.test(h),'Service-area statement missing on '+id);
     assert(!coords[id]&&!mappedIds.has(id),'Service-area contractor must not be pinned or mapped: '+id);
     const list=read('industries/'+p.category.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.html');
@@ -376,7 +387,7 @@ function pagedIndustryHas(p,id){
   assert(![...contractors.values(),...sunbiz.values()].some(p=>['licenses','status','stamp','reinstated','documentNumber','individual','key','source'].some(k=>k in p)));
   // Lean Contractor Playbook offer on every trade page that lists service-area contractors.
   const trades=new Set([...contractors.values()].map(p=>'industries/'+p.category.toLowerCase().replace(/[^a-z0-9]+/g,'-')));
-  for(const t of trades)assert(read(t+'.html').includes(offer),'Lean Contractor Playbook offer missing on '+t);
+  for(const t of trades){const h=read(t+'.html');assert(h.includes(offer),'Lean Contractor Playbook offer missing on '+t);assert(h.includes('href="/business-index/#directory-search">Find or claim a contractor listing</a>'),t+' must route owner search locally');}
   // Nonprofits hub.
   assert(pages.has('nonprofits'),'Nonprofits hub missing');
   const hub=read('nonprofits.html');
@@ -404,6 +415,7 @@ function pagedIndustryHas(p,id){
   const fw=read('free-website.html');
   assert(fw.includes('<link rel="canonical" href="'+base+'/free-website">'),'free-website canonical');
   assert(fw.includes('https://www.ocalaassetsecurity.com/business?type=free-website'),'free-website CTA');
+  assert(!fw.includes('Claim your listing &amp; request'),'Commercial request must not be described as owner verification');
   assert(!/service=free-website|555-0199|Marion County Trade &amp; Service LLC/.test(fw),'Wrong form or fictitious contact');
   assert(fw.includes('class="website-preview-card"'),'free-website request instructions');
   assert(sitemapUrls.includes(base+'/free-website'),'free-website missing from sitemap');

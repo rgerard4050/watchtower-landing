@@ -77,7 +77,7 @@ const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const contractorTrades=new Set([...contractors.values()].map(p=>'industries/'+slug(p.category)));
 const tradePlaybook='<section class="playbook-offer"><h2>Lean Contractor Playbook &amp; Toolkit</h2><p>'+escape(
   'Verified local contractors can unlock the free, private Lean Contractor Playbook & Toolkit once they verify their profile. Verification is unpaid and merit-based, and no storefront is required.')+
-  '</p><p><a href="https://www.ocalaassetsecurity.com/business">Claim or verify a contractor listing</a></p></section>';
+  '</p><p><a href="/business-index/#directory-search">Find or claim a contractor listing</a></p></section>';
 const sorted=rows.sort((a,b)=>a[0].localeCompare(b[0],'en'));
 function groups(column,root){
   // City pages exist only for the four listing cities; service-area records in other Marion communities stay on the county, industry and hub pages.
@@ -546,7 +546,7 @@ put('assets/mapped-addresses.json',JSON.stringify([...streets].filter(([,id])=>i
     '<div class="benefit-card"><h3>Contact details</h3><p>Let customers call from a phone using the business number you approve.</p></div>'+
     '<div class="benefit-card"><h3>Business credentials</h3><p>Show the relevant license or registration details after review.</p></div></div>'+
     '<section class="website-preview-card"><h2>What to send</h2><p>Include your business name, the services you want to highlight, your service area and your preferred contact method. We will follow up to confirm the details.</p></section>'+
-    '<div class="profile-actions"><a class="cta" href="https://www.ocalaassetsecurity.com/business?type=free-website">Claim your listing &amp; request your free basic site</a> <a class="cta-secondary" href="'+base+'/">Back to Business Index</a></div>'+
+    '<div class="profile-actions"><a class="cta" href="https://www.ocalaassetsecurity.com/business?type=free-website">Request your free basic site</a> <a class="cta-secondary" href="'+base+'/">Back to Business Index</a></div>'+
     '</article></main><footer><a href="'+base+'/">Business Index</a> · '+link('sources','Sources and verification')+'</footer></body></html>');
 }
 const xml='<?xml version="1.0" encoding="UTF-8"?>\n';
