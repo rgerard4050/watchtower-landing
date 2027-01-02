@@ -23,7 +23,7 @@ export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup,onHover}
  const gl=window.maplibregl;
  const map=new gl.Map({container:'map',style:style(false),center,zoom:11.4,minZoom:6,maxZoom:19,
   attributionControl:false,dragRotate:false,pitchWithRotate:false,renderWorldCopies:false});
- map.addControl(new gl.AttributionControl({compact:false}));
+ map.addControl(new gl.AttributionControl({compact:false,customAttribution:'Business data from <a href="/business-index/sources">Overture Maps Foundation and its contributors</a> (CDLA-Permissive-2.0, Apache 2.0, CC0); map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL)'}));
  const source='public-businesses';
  let dark=false,data={type:'FeatureCollection',features:[]},user,focus,ready=false;
  const pinImages=Promise.all(Object.entries(palette).map(async ([name,color])=>{
@@ -33,7 +33,7 @@ export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup,onHover}
   await image.decode();
   return [name,image];
  }));
- // Ocala Heritage pin variants: warm brass for Sentinel Verified businesses, muted teal for verified 501(c)(3) nonprofits.
+ // Ocala Heritage pin variants: warm brass for owner-verified businesses, muted teal for verified 501(c)(3) nonprofits.
  const variantImages=Promise.all([['vf-','#c9a14a','#143528'],['np-','#2f6f6d','#fffcf6']].flatMap(([prefix,fill,ink])=>
   Object.keys(palette).map(async name=>{
    const image=new Image();
@@ -43,8 +43,8 @@ export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup,onHover}
   })));
  // Badge lists for pin styling. Listings without coordinates are never mapped, so service-area listings never get a pin.
  const pinKinds=fetch('/business-index/assets/map-pins.json').then(r=>r.ok?r.json():{}).catch(()=>({}))
-  .then(j=>({verified:new Set(j.verified||[]),nonprofit:new Set(j.nonprofit||[])}));
- let kinds={verified:new Set(),nonprofit:new Set()};
+  .then(j=>({nonprofit:new Set(j.nonprofit||[])}));
+ let kinds={nonprofit:new Set()};
  pinKinds.then(k=>{kinds=k;if(ready)map.getSource(source)?.setData(decorate(data))});
  map.on('style.load',async()=>{
   for(const layer of map.getStyle().layers){
@@ -69,7 +69,7 @@ export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup,onHover}
    filter:['all',['!',clusters],['==',['get','verified'],true]],
    paint:{'circle-radius':24,'circle-translate':[0,-22],'circle-color':'#176b54',
     'circle-stroke-color':'#ffffff','circle-stroke-width':3}});
-  // Sentinel Verified (FL DBPR / FL Sunbiz / Featured) pins get an elevated warm brass halo.
+  // Approved owner pins get an elevated warm brass halo.
   map.addLayer({id:'sentinel-verified-halo',source,type:'circle',
    filter:['all',['!',clusters],['==',['get','pinKind'],'verified']],
    paint:{'circle-radius':23,'circle-translate':[0,-21],'circle-color':'#c9a14a','circle-opacity':.55,
@@ -129,12 +129,12 @@ export function publicMap({icons,onSelect,onMove,onPick,onError,onGroup,onHover}
   return new gl.Marker({element});
  };
  const ro=new ResizeObserver(()=>map.resize());ro.observe(map.getContainer());
- const kindOf=p=>kinds.nonprofit.has(p.id)?'nonprofit':(kinds.verified.has(p.id)||p.verified||p.featured)?'verified':'standard';
+ const kindOf=p=>kinds.nonprofit.has(p.id)?'nonprofit':p.verified?'verified':'standard';
  function decorate(fc){
   for(const f of fc.features){
    const k=kindOf(f.properties);
    f.properties.pinKind=k;
-   f.properties.badge=kinds.nonprofit.has(f.properties.id)?'IRS 501(c)(3) Nonprofit':kinds.verified.has(f.properties.id)?'Sentinel Verified':f.properties.verified?'Verified':f.properties.featured?'Featured':'';
+   f.properties.badge=kinds.nonprofit.has(f.properties.id)?'IRS 501(c)(3) Nonprofit':f.properties.verified?'Owner verified':f.properties.featured?'Featured':'';
   }
   return fc;
  }

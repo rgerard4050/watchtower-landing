@@ -53,6 +53,38 @@ if (group) {
   if (qrButton) share.after(qrButton);
 }
 
+// Read only the approved, rights-cleared public state for this exact profile.
+async function displayOwnerUpdates(){
+ const id=location.pathname.split('/').filter(Boolean).at(-1)?.replace(/\.html$/,'');
+ if(!group||!/^place-[0-9a-f-]{1,80}$/.test(id||''))return;
+ try{
+  const response=await fetch('/api/directory-state?id='+encodeURIComponent(id),{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(4000)});
+  if(!response.ok)return;
+  const result=await response.json(),row=result.rows?.find(r=>r.business_id===id&&r.claim_status==='approved');
+  if(!row)return;
+  const section=document.createElement('section');section.className='owner-reviewed-details';section.setAttribute('aria-label','Owner-authorized information');
+  const h=document.createElement('h2');h.textContent='Owner-authorized information';section.append(h);
+  const note=document.createElement('p');note.textContent='These updates are separate from the published source record. Owner consent and publication rights were reviewed; individual field check dates are not recorded.';section.append(note);
+  const add=(label,value,href)=>{if(typeof value!=='string'||!value.trim())return false;const p=document.createElement('p');const name=document.createElement('strong');name.textContent=label+': ';p.append(name);
+   if(href){const a=document.createElement('a');a.href=href;a.textContent=value;a.rel='noopener noreferrer';p.append(a)}else p.append(document.createTextNode(value));section.append(p);return true};
+  const phone=String(row.phone||'').trim(),digits=phone.replace(/\D/g,'');
+  if(/^\+?[0-9().\-\s]{7,25}$/.test(phone)&&digits.length>=7&&digits.length<=15){
+   add('Phone',phone,'tel:'+(phone.startsWith('+')?'+':'')+digits);
+   for(const a of group.querySelectorAll('a[href^="tel:"]'))a.textContent='Source-listed phone';
+  }
+  let site;
+  try{const u=new URL(row.website);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)site=u.href}catch{}
+  if(site){
+   add('Website',site,site);
+   for(const a of group.querySelectorAll('a'))if(/Visit business website/i.test(a.textContent))a.textContent='Source-listed website';
+  }
+  add('Hours',row.hours);add('Description',row.short_description);add('Services',row.services);
+  if(section.childElementCount===2)return;
+  group.before(section);
+ }catch{/* Source profile remains intact if dynamic owner state is unavailable. */}
+}
+void displayOwnerUpdates();
+
 // Sentinel-branded QR code card (Level H, drawn fully client-side from assets/sentinel-qr.js).
 const qrTrigger = document.querySelector('.qr-code-button');
 if (qrTrigger) {

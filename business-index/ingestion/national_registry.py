@@ -1,4 +1,4 @@
-"""Acquire bounded government registration evidence. No establishment profiles are created."""
+"""Offline historical evidence decoders. No national transport or resume command."""
 import argparse
 from collections import Counter
 import csv
@@ -12,7 +12,7 @@ import ssl
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler
 
 from ingest import archive_original, fact, iso_date, name_key, quarantine
 
@@ -98,39 +98,12 @@ class PublisherRedirects(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(opener, url, limit=MAX_BYTES, *, method='GET'):
-    request = Request(url, headers={'User-Agent': USER_AGENT, 'Accept-Encoding': 'identity'}, method=method)
-    for attempt in range(3):
-        try:
-            with opener.open(request, timeout=18) as response:
-                content = response.read(limit + 1)
-                if len(content) > limit:
-                    raise ValueError('Publisher response exceeds byte cap')
-                return content, response.headers.get_content_type(), response.headers.get('Last-Modified')
-        except HTTPError as error:
-            if error.code not in {429, 500, 502, 503, 504} or attempt == 2:
-                raise
-            retry_after = error.headers.get('Retry-After', '')
-            if retry_after.isdigit() and int(retry_after) > 10:
-                raise
-            time.sleep(max(2 ** attempt, int(retry_after) if retry_after.isdigit() else 0))
-        except (URLError, TimeoutError) as error:
-            if attempt == 2 or isinstance(getattr(error, 'reason', None), ssl.SSLCertVerificationError):
-                raise
-            time.sleep(2 ** attempt)
+def fetch(*args, **kwargs):
+    raise ValueError('Marion DBPR and Sunbiz only. Use a prefiltered input with marion_import.py.')
 
 
-def snapshot(opener, source):
-    if source.homepage == SEC_URL:
-        return None, 'US-government-origin'
-    raw, _, _ = fetch(opener, source.metadata, 1_600_000)
-    details = json.loads(raw)
-    if not set(source.columns).issubset({col['fieldName'] for col in details['columns']}):
-        raise ValueError('Publisher metadata no longer matches the expected schema')
-    updated = details.get('rowsUpdatedAt')
-    if type(updated) is not int:
-        raise ValueError('Publisher did not identify a snapshot update time')
-    return updated, details.get('licenseId')
+def snapshot(*args, **kwargs):
+    raise ValueError('Marion DBPR and Sunbiz only. Use a prefiltered input with marion_import.py.')
 
 
 def sha256(path):
@@ -144,46 +117,8 @@ def write_json(path, value):
     pending.replace(path)
 
 
-def download(opener, provider, destination, page_size, pages, start_page=0):
-    source = SOURCES[provider]
-    if not 0 <= start_page < start_page + pages <= 8 or (start_page and source.homepage == SEC_URL):
-        raise ValueError('Invalid registry page range')
-    version, license_id = snapshot(opener, source)
-    destination.mkdir(parents=True, exist_ok=True)
-    checkpoint_path = destination / 'snapshot.json'
-    checkpoint = {'provider': provider, 'source_rows_updated_at': version, 'publisher_license': license_id,
-                  'page_size': page_size, 'pages': pages, 'format_version': FORMAT_VERSION}
-    if start_page:
-        checkpoint['start_page'] = start_page
-    if checkpoint_path.exists() and json.loads(checkpoint_path.read_bytes()) != checkpoint:
-        raise ValueError('Source snapshot or bounds changed. Keep this evidence and start a new acquisition directory.')
-    write_json(checkpoint_path, checkpoint)
-    results = []
-    for page in range(start_page, 1 if source.homepage == SEC_URL else start_page + pages):
-        url = source.data_url(page_size, page * page_size)
-        saved = destination / f'page-{page:04}.receipt.json'
-        if saved.exists():
-            receipt = json.loads(saved.read_bytes())
-            archived = destination / 'evidence' / receipt['sha256']
-            if (receipt['endpoint'] != url or not re.fullmatch(r'[a-f0-9]{64}', receipt['sha256'])
-                    or sha256(archived) != receipt['sha256'] or archived.stat().st_size != receipt['bytes']):
-                raise ValueError('Checkpoint evidence failed verification')
-        else:
-            raw, media, modified = fetch(opener, url)
-            if media != ('application/json' if source.homepage == SEC_URL else 'text/csv') or not raw:
-                raise ValueError('Unexpected publisher response type')
-            staging = destination / f'page-{page:04}.download'
-            staging.write_bytes(raw)
-            archived, digest, size = archive_original(staging, destination / 'evidence')
-            receipt = {'provider': provider, 'endpoint': url, 'media_type': media, 'page': page,
-                       'limit': page_size, 'offset': page * page_size, 'sha256': digest, 'bytes': size,
-                       'collected_at': datetime.now(timezone.utc).isoformat(), 'last_modified': modified}
-            write_json(saved, receipt)
-            staging.unlink()
-        results.append((archived, receipt))
-    if snapshot(opener, source)[0] != version:
-        raise ValueError('Publisher refreshed while pages were being collected. This batch cannot be combined.')
-    return results
+def download(*args, **kwargs):
+    raise ValueError('Marion DBPR and Sunbiz only. Use a prefiltered input with marion_import.py.')
 
 
 def clean(value, max_length):
@@ -317,69 +252,5 @@ def snapshot_diff(observations_path, old_sha, new_sha):
     raise NotImplementedError('Use per-snapshot JSONL partitions for private comparison')
 
 
-def summarize(destination, provider, pages, catalog):
-    import duckdb
-
-    source = SOURCES[provider]
-    scope = source.jurisdiction.removeprefix('US-')
-    names = {name_key(row.get('display_name', row.get('name'))) for row in catalog
-             if scope == 'US' or row.get('state_code') == scope}
-    seen = set()
-    candidates = set()
-    counts = Counter()
-    normal = destination / 'observations.jsonl'
-    rejected = destination / 'rejected.jsonl'
-    with normal.with_suffix('.jsonl.part').open('w', encoding='utf-8') as out, rejected.with_suffix('.jsonl.part').open('w', encoding='utf-8') as errors:
-        for path, receipt in pages:
-            for record in observations(path, receipt):
-                counts['downloaded_records'] += 1
-                if 'error' in record:
-                    counts['rejected_records'] += 1
-                    errors.write(json.dumps({'source_sha256': receipt['sha256'], **record}) + '\n')
-                    continue
-                claims = record['fact']
-                counts['normalized_records'] += 1
-                seen.add(claims['identifier'])
-                if name_key(claims['name']) in names:
-                    candidates.add(claims['identifier'])
-                out.write(json.dumps({'source_sha256': receipt['sha256'], 'source_locator': record['locator'],
-                                      'collected_at': receipt['collected_at'], **claims}, ensure_ascii=False) + '\n')
-    for artifact in (normal, rejected):
-        artifact.with_suffix('.jsonl.part').replace(artifact)
-    parquet = destination / 'registry-observations.parquet'
-    if counts['normalized_records']:
-        pending = parquet.with_suffix('.parquet.part')
-        with duckdb.connect(config={'memory_limit': '384MB', 'threads': '2'}) as con:
-            # JSON inference preserves quoted identifiers. The assertion prevents a future schema regression.
-            rel = con.read_json(str(normal), format='newline_delimited')
-            if dict(zip(rel.columns, map(str, rel.types)))['identifier'] != 'VARCHAR':
-                raise ValueError('Registry identifier lost its string type')
-            rel.write_parquet(str(pending), compression='zstd')
-        pending.replace(parquet)
-    report = {'source': provider, 'downloaded_records': counts['downloaded_records'],
-              'normalized_records': counts['normalized_records'], 'rejected_records': counts['rejected_records'],
-              'duplicate_identity_rows': counts['normalized_records'] - len(seen), 'unique_identities': len(seen),
-              'possible_existing_catalog_name_matches': len(candidates), 'automatic_registry_to_place_links': 0,
-              'publication_eligible': 0, 'raw_bytes': sum(r['bytes'] for _, r in pages),
-              'parquet_bytes': parquet.stat().st_size if parquet.exists() else 0}
-    write_json(destination / 'metrics.json', report)
-    return report
-
-
 if __name__ == '__main__':
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('source', choices=sorted(SOURCES))
-    cli.add_argument('destination', type=Path)
-    cli.add_argument('--ca-bundle', type=Path)
-    cli.add_argument('--catalog', type=Path, required=True)
-    cli.add_argument('--page-size', type=int, choices=range(1, 5001), default=3000, metavar='1..5000')
-    cli.add_argument('--pages', type=int, choices=range(1, 9), default=2)
-    cli.add_argument('--start-page', type=int, default=0, help='Zero-based first page within the eight-page limit')
-    args = cli.parse_args()
-    context = ssl.create_default_context()
-    if args.ca_bundle:
-        context.load_verify_locations(args.ca_bundle)
-    transport = build_opener(HTTPSHandler(context=context), PublisherRedirects())
-    catalog = json.loads(args.catalog.read_bytes())['profiles']
-    actual = download(transport, args.source, args.destination, args.page_size, args.pages, args.start_page)
-    print(json.dumps(summarize(args.destination, args.source, actual, catalog)))
+    raise SystemExit('Marion DBPR and Sunbiz only. Use a prefiltered input with marion_import.py.')

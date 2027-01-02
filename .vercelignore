@@ -8,3 +8,5 @@ api/offers.js
 api/transactions.js
 api/resident-collection.js
 api/resident-pickup.js
+business-index/ingestion/
+business-index/milestone3/

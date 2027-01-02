@@ -1,48 +1,42 @@
-# Marion County listing claims, owner edits, leads and featured listings
+# Marion County listing review and gated owner claims
 
-`listings-worker.mjs` is the current directory Worker. `marion-preview.mjs` copies it to `_worker.js` in the export, writes `admin/listings.html` from `admin.html`, and writes `_routes.json`. The earlier `review-worker.mjs`, `review.sql` and `listings-migration.sql` files are superseded and have been removed. Use only `listings.sql`.
+The existing `listings-worker.mjs` remains the sole Pages Worker. `marion-preview.mjs` generates the Worker, admin interface, directory and static profile links. Both claim entry points use the stable public place ID. No claim, edit or payment should create a new business ID.
 
-## Database
+## Private database and activation
 
-For a new private D1 database, apply `listings.sql` once and bind it as `LISTINGS`. It creates `listing_state` (including claim, owner-token, featured and owner-editable fields) and `leads`, plus the revision trigger. It is standalone: do not run it over an existing `listing_state` table, and do not apply partial migrations on top of it.
+For a fresh disposable database, apply `listings.sql` then `listings-hardening.proposed.sql`. The latter is additive and retires legacy plaintext owner credentials; preserve the existing database, approved status and published data. For an existing database, confirm schema, authorized migration and backup/rollback before applying the additive migration. Never apply it to production merely to run tests.
 
-## Secrets and configuration
+- Bind the isolated private D1 database as `LISTINGS`.
+- Protect the admin endpoint with a distinct administrator secret (`LISTINGS_ADMIN_TOKEN`).
+- Keep `DIRECTORY_SUBMISSIONS_ENABLED` unset by default. Even when set, the public submission routes fail closed unless a private `DIRECTORY_ADMISSION_CODE` (at least 32 characters) and all four new tables are present.
+- A real Cloudflare IP header is required for the per-IP, daily, scoped request limit; only a salted hash is stored. Never expose the invitation code or share it publicly. Public self-service needs separate admission/abuse review.
+- Existing contact forwarding requires its separately approved configuration. Do not configure or send outbound email during tests.
 
-- `LISTINGS_ADMIN_TOKEN`: secret, at least 32 characters. Never embed it in assets or URLs. Rotate it on access changes.
-- `DIRECTORY_SUBMISSIONS_ENABLED`: public claim, owner-edit and lead routes (`/api/directory-claim`, `/api/directory-owner`, `/api/directory-lead`) return 403 unless this is exactly `true` or `1`. It is off by default. `/api/directory-state` reports the gate as the boolean `submissionsEnabled`, and the public UI hides the Claim, Contact and Edit controls unless that value is `true`.
-- `CONTACT_ENDPOINT` and `CONTACT_FALLBACK_EMAIL` (optional): lead notification delivery. Leads are stored even when delivery is not configured.
-- Keep activation separate from implementation: leave `DIRECTORY_SUBMISSIONS_ENABLED` unset until the admin secret, edge access controls and a trusted verification process are in place.
+## Routes
 
-## Routes in `_routes.json`
+| Route | Boundary |
+| --- | --- |
+| `/api/directory-state`, `/api/directory-featured` | Public read-only listing state. Pending/rejected claimant information and credentials are never exposed. |
+| `/api/directory-claim` | Same-origin gated POST, known Marion ID, private invitation, documented authority evidence and explicit consent. A pending claim stores a private receipt, not a credential. |
+| `/api/directory-owner` | Same-origin gated POST, approved listing and unexpired unrevoked owner credential. Proposed public fields stay private pending review. |
+| `/api/directory-admin` | Protected administrator operations; independently confirm verified contact and authority before approval/credential issue. Review explicit owner publication consent and public-field rights before publishing a proposed edit. The public state exports only exact values with an approved consent-and-rights receipt; missing migration and unrecorded legacy values stay private. |
+| `/api/directory-lead` | Same-origin gated POST; only approved or currently featured listings accept a lead. No payment routes. |
 
-| Route | Access | Purpose |
-|-------|--------|---------|
-| `/api/directory-admin` | `Authorization: Bearer <LISTINGS_ADMIN_TOKEN>` | List pending claims, listings and leads; approve or reject claims; edit approved listings; feature or unfeature listings. |
-| `/api/directory-featured` | Public GET | Active featured business IDs. |
-| `/api/directory-state` | Public GET | Public listing state (claim status reduced to `approved` or `unclaimed`, badges, owner-edited fields) and `submissionsEnabled`. Never returns claimant details or owner tokens. |
-| `/api/directory-claim` | Public POST, gated | Submit a claim. Creates or updates a `pending` row. |
-| `/api/directory-owner` | Public POST, gated | Edit an approved listing with its owner token. |
-| `/api/directory-lead` | Public POST, gated | Send a message to an approved or currently featured listing. |
+## Owner acceptance
 
-## Claim and owner-token flow
+1. Verify the actual owner is authorized to use the chosen listing. Send no messages or create real claims without permission.
+2. Use the private invitation and submit evidence for the exact profile ID. Avoid sensitive documents, passwords or account credentials. The administrator privately verifies contact and authority using independent evidence; retain a concise evidence receipt and decision reason.
+3. Approval/rotation issues a one-time 90-day owner credential; only its hash is stored. Deliver it securely to the verified owner. Never include credentials in logs/screenshots. Revoke or rotate after compromise. Previous plaintext tokens are invalid after the migration.
+4. Submit an authorized edit. Confirm public values do not change before administrator field-rights review. On approval the stored values and revision change only after owner publication consent and verified rights are recorded. Only roll back an edit against its recorded applied revision; stale revisions fail closed. Original source export and stable IDs stay intact.
+5. Verify private review data never appears in public state. Both interactive and static profiles read approved public overrides for the exact listing ID; static source fields remain release evidence and are marked as source-listed if superseded. Verify these public views agree without exposing private claimant details before external activation.
 
-1. A visitor submits a claim. The Worker stores the claimant details and generates an `owner_token` server-side. The response is `{ ok: true, id, claim_status: "pending" }`; the token is **not** returned while the claim is pending, and the pending token cannot edit anything.
-2. An administrator opens `/admin/listings.html`, signs in with the admin key, and checks the submitted proof.
-3. On approval, the admin response includes `owner_token` (generated at approval if the row had none). The admin page shows it with `textContent`, both in the confirmation above the pending-claims list and on the approved listing in the listings view. The administrator delivers it only to the verified owner through a trusted channel.
-4. The owner opens the verified listing, chooses **Edit business**, and enters the token. It is kept in `sessionStorage` for that browser tab session and sent to `/api/directory-owner`, which accepts it only while the listing is approved.
-5. Rejection leaves the listing unverified; a later claim generates a new token.
+## Tests and release boundary
 
-## Edge restriction checklist for `/admin/*`
+From `business-index/milestone3`:
 
-The admin page and its scripts are static files, and the Worker only handles `/api/*`. The data endpoints require `LISTINGS_ADMIN_TOKEN`, but the page itself is publicly reachable unless it is restricted at the edge. Before enabling submissions in production:
+```powershell
+node --test search-ui/browse-rank.test.mjs search-ui/listings-claims.test.mjs
+node search-ui/listings.test.mjs <fresh-export-directory>
+```
 
-- [ ] Put `/admin/*` behind Cloudflare Access (or an equivalent edge rule) limited to named administrators.
-- [ ] Confirm `/api/directory-admin` still requires `LISTINGS_ADMIN_TOKEN` and rejects foreign origins on POST.
-- [ ] Confirm `DIRECTORY_SUBMISSIONS_ENABLED` is unset until the above is verified.
-- [ ] Serve over HTTPS only and keep `LISTINGS_ADMIN_TOKEN` as a secret binding.
-
-This checklist is an operational requirement; nothing in this repository configures Cloudflare Access.
-
-## Verification
-
-From `business-index/milestone3`, build a fresh export and run `node search-ui/listings.test.mjs <fresh-export-directory>` with Node supporting `node:sqlite` and Playwright installed (set `NODE_PATH` if Playwright lives elsewhere). The test uses a temporary file-backed SQLite database that is deleted afterwards.
+The first tests use disposable SQLite against the D1 contract, not actual Cloudflare. Set SENTINEL_PUBLIC_RELEASE to the preserved public export path for the additional real-corpus count, ID and coordinate integrity test. Browse groups are overlapping category coverage, not verified operating status. Featured is a disclosed badge/halo only and does not change organic ordering. The second preserves browser/featured/ranking/map checks and uses a temporary SQLite database. Independently verify the exact local Cloudflare D1 runtime, fresh export, full browser acceptance, actual owner authorization, rollback and production read-only release checks. Neither a local test nor a green preview establishes public activation approval. Keep all submission gates off until acceptance. No deployments or real customer records are created by the tests.

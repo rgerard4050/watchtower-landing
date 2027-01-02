@@ -24,7 +24,7 @@ dialog label{display:block;font-weight:400;margin:6px 0}dialog input[type=checkb
 <header>SENTINEL &nbsp; / &nbsp; MARION COUNTY</header>
 <main id="main"><h1>Listing review</h1>
 <form id="login"><label>Administrator key <input type="password" autocomplete="off" required></label><button class="save">Sign in</button></form>
-<section hidden id="desk"><nav><button id="claims">Pending claims</button><button id="features">Featured listings</button><button id="leads">Leads</button>
+<section hidden id="desk"><nav><button id="claims">Pending claims</button><button id="features">Featured listings</button><button id="leads">Leads</button><button id="edits">Owner edits</button>
 <button id="refresh">Refresh</button><button id="exit">Sign out</button></nav>
 <input id="filter" type="search" placeholder="Find a business" aria-label="Find a business"></section>
 <p id="status" role="status"></p><div id="rows"></div><button hidden id="more">Show more</button>
@@ -42,6 +42,6 @@ dialog label{display:block;font-weight:400;margin:6px 0}dialog input[type=checkb
 <label><input type="checkbox" name="is_equine"> Equine</label>
 <label><input type="checkbox" name="is_family_owned"> Family owned</label>
 </fieldset>
-<div class="dialog-actions"><button type="button" id="edit-cancel">Cancel</button><button class="save" type="submit">Save changes</button></div>
+<label>Private review evidence <textarea name="review_evidence" maxlength="2000" required></textarea></label><label><input type="checkbox" name="owner_consent" required> Owner authorized publication of these specific fields</label><label><input type="checkbox" name="rights_verified" required> Source rights and public-field evidence verified</label><div class="dialog-actions"><button type="button" id="edit-cancel">Cancel</button><button class="save" type="submit">Save changes</button></div>
 </form></dialog>
 </main><script type="module" src="/business-index/assets/listing-admin.js"></script></html>

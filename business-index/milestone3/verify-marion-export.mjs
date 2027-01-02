@@ -4,20 +4,27 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {equineListings,equineSections,correctCategories} from './equine-directory.mjs';
-import {overrides,removedIds,expectedCount,publishedCount,applyHygiene,applyListingOverrides,dbprStamps,stampLabel,auditLogLine,sunbizAdditions,addSunbizListings} from './marion-hygiene.mjs';
-import {addCoverageListings,serviceAreaDbpr,irsNonprofits,dbprLicenseLabel,playbookOffer,nonprofitBadge,isListingCity,streetLike} from './marion-coverage.mjs';
+import {overrides,removedIds,expectedCount,publishedCount,applyHygiene,applyListingOverrides,auditLogLine,sunbizAdditions,addSunbizListings} from './marion-hygiene.mjs';
+import {addCoverageListings,serviceAreaDbpr,irsNonprofits,playbookOffer,nonprofitBadge,isListingCity,streetLike} from './marion-coverage.mjs';
 const [root,release]=process.argv.slice(2);
 assert(root && release,'Provide public output and original release');
-const read=(file,dir=root)=>readFileSync(join(dir,'business-index',file),'utf8');
+// A verification run reads the immutable export repeatedly. Cache only this run's files.
+const cache=new Map();
+const read=(file,dir=root)=>{
+  const path=join(dir,'business-index',file);
+  if(!cache.has(path))cache.set(path,readFileSync(path,'utf8'));
+  return cache.get(path);
+};
+const attribution='Business data from <a href="/business-index/sources">Overture Maps Foundation and its contributors</a> (CDLA-Permissive-2.0, Apache 2.0, CC0); map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL)';
+assert(read('assets/public-map.js').includes(attribution),'Map attribution missing');
 const rows=JSON.parse(read('assets/search-fl.json'));
 const expected=JSON.parse(read('assets/search-fl.json',release)).filter(r=>r[3]==='Marion County');
 // The build applies deterministic equine category corrections; mirror them on the independent release copy.
 const categoryFixes=correctCategories(expected);
 // Mirror the audited Dec 28, 2026 hygiene pass: 26 exact duplicate copies removed, 13 audited category fixes.
 for(const [id,fix] of applyHygiene(expected))categoryFixes.set(id,fix);
-const dbpr=dbprStamps(expected);
 applyListingOverrides(expected);
-// Mirror the Sunbiz-verified service-area listings added after the release.
+// Mirror the Sunbiz-sourced service-area listings added after the release.
 const sunbiz=addSunbizListings(expected);
 // Mirror the Marion Coverage Integration additions.
 const coverage=addCoverageListings(expected);
@@ -53,7 +60,7 @@ assert.equal(categoryGuides.size,11,'Ten industry guides plus equine');
 let offset=0;
 for(const tier of [[''],['equine'],['nonprofits'],['free-website'],[...categoryGuides.keys()].filter(p=>p!=='equine'),
   ['dunnellon','ocala','silver-springs','belleview','summerfield'].map(city=>'locations/fl/12083/'+city),
-  [...dbpr.keys(),...sunbiz.keys(),...contractors.keys()].map(id=>'profiles/'+id)]){
+  [...sunbiz.keys(),...contractors.keys()].map(id=>'profiles/'+id)]){
   assert.deepEqual(sitemapUrls.slice(offset,offset+tier.length).sort(),tier.map(p=>base+'/'+p).sort());
   offset+=tier.length;
 }
@@ -152,7 +159,9 @@ for(const p of pages){
   linked.set(p,links);
   if(p.startsWith('profiles/')){
     const [name]=ids.get(p.slice(9));
-    assert(h.includes('href="'+verificationUrl+'?business='+encodeURIComponent(name)+'">Claim or verify this listing</a>'),p);
+    const id=p.slice(9),inquiry=verificationUrl+'?business='+encodeURIComponent(name)+'&amp;business_id='+encodeURIComponent(id);
+    const claimLinks=[...h.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>Claim or verify this listing<\/a>/g)].map(m=>m[1]);
+    assert(claimLinks.length>0&&claimLinks.every(href=>href==='/business-index/?claim='+encodeURIComponent(id)),p+' all owner entry points must use stable local claim ID');
     const data=structured.filter(item=>item['@type']==='LocalBusiness');
     assert.equal(data.length,1,p);
     const [business]=data;
@@ -162,18 +171,26 @@ for(const p of pages){
     if(h.includes('href="tel:'))assert(business.telephone,p);
     assert(h.includes('class="profile-actions"')&&h.includes('marion-actions.js')&&h.includes('Marion County'),p);
     assert(h.includes('<nav class="breadcrumb" aria-label="Breadcrumb">'),p+' missing visible breadcrumb');
-    assert(h.includes('type=correction">Suggest a correction</a>'),p+' missing Suggest a correction');
+    assert(h.includes('href="'+inquiry+'&amp;type=correction">Suggest a correction</a>'),p+' missing stable-ID correction');
     if(h.includes('<dt>Service area</dt>')){
       assert(h.includes('data-service-area-only="true"'),p+' missing data-service-area-only');
       assert(!h.includes('<dt>County</dt>'),p+' doubled County on service-area profile');
     }
     if(h.includes('<dt>Industry</dt>'))assert(h.includes('<dt>Industry</dt><dd><a href="/business-index/industries/'),p+' industry not clickable');
-    if(!h.includes('Visit business website</a>'))assert(h.includes('class="free-website-offer"')&&h.includes('/business-index/free-website'),p+' missing free website offer');
+    if(!h.includes('Visit business website</a>'))assert(h.includes('class="free-website-offer"')&&h.includes('/business-index/free-website')&&
+      h.includes('href="'+inquiry+'&amp;type=free-website"'),p+' missing stable-ID free website offer');
     continue;
   }
   if(!p){
-    const verified=h.split('href="'+verificationUrl+'">Get Verified</a>').length-1;
-    assert(verified>=2,'Home page must show Get Verified in desktop and mobile navigation');
+    const ownerEntry='<a href="#directory-search" data-owner-search>Find or claim</a>';
+    const header=h.match(/<header>[\s\S]*?<\/header>/)?.[0]||'';
+    const mobile=h.match(/<dialog id="nav-dialog">[\s\S]*?<\/dialog>/)?.[0]||'';
+    assert(header.includes(ownerEntry)&&mobile.includes(ownerEntry),'Desktop and mobile navigation must focus the real directory search');
+    assert(h.includes('<form id="directory-search" action="/business-index/">'),'Owner entry requires existing search form');
+    assert(!h.includes('>Get Verified</a>'),'Stale verification promise in navigation');
+    const js=read('assets/modern-search.js');
+    assert(js.includes("querySelectorAll('[data-owner-search]')")&&js.includes('input.focus()'),'Owner navigation must focus search');
+    assert(js.includes("params.get('claim')")&&js.includes('ids.has(claimId)')&&js.includes("openDetail(ids.get(claimId),false,'claim')")&&js.includes("if(!submissionsEnabled)note.textContent=requested==='claim'?'Owner claims are currently closed. No information has been submitted.'")&&!js.includes("message($('#facts .business-panel')"),'Stable ID claim entry must render closed-admission notice safely inside the loaded panel');
   }
   const seoCopy={
     'industries/legal-service':{
@@ -241,33 +258,46 @@ const reached=new Set(['']);
 }
 for(const path of reached)for(const link of linked.get(path))if(pages.has(link))reached.add(link);
 assert.deepEqual([...pages].filter(p=>!reached.has(p)),[]);
-// DBPR stamps, search-card badge wiring and the public audit log line.
+// Listing sources are attribution only. Registry data and owner approval stay separate.
 {
-  const stamps=JSON.parse(read('assets/dbpr-verified.json'));
-  assert.deepEqual(Object.keys(stamps).sort(),[...dbpr.keys(),...contractors.keys()].sort(),'dbpr-verified.json must list exactly the audited Current/Active licensed matches plus the service-area licensed contractors');
-  for(const [id,stamp] of dbpr){
-    assert.deepEqual(stamps[id],stamp.licenses.map(l=>l.license_number),id);
-    const h=read('profiles/'+id+'.html');
-    assert(h.includes('<span class="dbpr-badge">'+stampLabel(stamp).replaceAll('&','&amp;')+'</span>'),'DBPR badge missing on profile '+id);
+  assert.deepEqual(JSON.parse(read('assets/listing-sources.json')),{
+    dbpr:[...contractors.keys()].sort(),sunbiz:[...sunbiz.keys()].sort(),
+    irs:[...nonprofits.keys()].sort(),irsMatches:[...nonprofitBadges.keys()].sort()
+  },'Search source tags must match the public records');
+  assert(!files.has('assets/dbpr-verified.json'),'Registry asset must be absent');
+  const numbers=new Set([
+    ...overrides.dbprVerified.flatMap(p=>p.licenses.map(l=>l.license_number)),
+    ...serviceAreaDbpr.profiles.flatMap(p=>p.licenses.map(l=>l.number)),
+    ...sunbizAdditions.map(a=>a.documentNumber)
+  ]);
+  assert([...numbers].every(n=>/^[a-z0-9]{7,}$/i.test(n)));
+  const restricted=new RegExp([...numbers].join('|'),'i');
+  const scan=(f,body)=>{
+    assert(!restricted.test(body),'Registry identifier in '+f);
+    assert(!/dbpr-verified|Sentinel Verified|FL Sunbiz Active|Current\/Active|entity status|license_number|documentNumber|license_type_label|reinstated|data-qr-subtitle="[^"]*Verified|ingest_profile_links|private_observations/i.test(body),'Restricted assertion or field in '+f);
+  };
+  for(const f of files){
+    if(!/\.(?:png|jpg|ico|webp)$/i.test(f))scan(f,read(f));
+    if(f.endsWith('.html'))assert(read(f).includes(auditLogLine.replaceAll('&','&amp;')),'Source disclosure missing on '+f);
   }
-  const profileBadges=[...files].filter(f=>f.startsWith('profiles/')&&f.endsWith('.html')&&read(f).includes('class="dbpr-badge"')).length;
-  assert.equal(profileBadges,dbpr.size+contractors.size,'Unexpected DBPR badge on a profile that is not an audited Current/Active licensed match or a service-area licensed contractor');
-  for(const f of files)if(f.endsWith('.html'))assert(read(f).includes(auditLogLine.replaceAll('&','&amp;')),'Audit log line missing on '+f);
-  assert(read('assets/modern-search.js').includes("load('dbpr-verified')"),'Search must load the DBPR stamps');
-  assert(read('assets/modern-search.js').includes('badge dbpr-badge'),'Search cards must render the DBPR badge');
-  assert(read('assets/directory.css').includes('.dbpr-badge'),'Directory CSS must style the DBPR badge');
-  console.log('DBPR stamps',dbpr.size,'· audit log line on every directory page');
+  for(const f of ['_worker.js','_routes.json','_headers','_redirects','robots.txt','404.html','admin/listings.html'])
+    scan(f,readFileSync(join(root,f),'utf8'));
+  const js=read('assets/modern-search.js');
+  assert(js.includes("verified:s.claim_status==='approved'")&&!js.includes('r.dbpr'));
+  assert(!read('assets/public-map.js').includes('kinds.verified'));
+  console.log('Registry exclusions:',numbers.size,'unique identifiers checked, source IDs only, no registry badges');
 }
 // Kept duplicate records must carry any phone, website or social link that only the removed copy had.
 {
   const releaseProfile=id=>read('profiles/'+id+'.html',release);
   const phone=h=>h.match(/href="tel:([^"]+)"/)?.[1]||null;
   const website=h=>/Visit business website<\/a>/.test(h);
+  const clearedWebsiteIds=new Set((overrides.websiteClears||[]).map(r=>r.id));
   const social=h=>h.includes('>Social profile</a>');
   for(const d of overrides.duplicates){
     const kept=read('profiles/'+d.keep.id+'.html'),removed=releaseProfile(d.remove.id);
     if(phone(removed))assert(phone(kept),'Kept duplicate lost a phone number: '+d.keep.id);
-    if(website(removed))assert(website(kept),'Kept duplicate lost a website: '+d.keep.id);
+    if(website(removed)&&!clearedWebsiteIds.has(d.keep.id))assert(website(kept),'Kept duplicate lost a website: '+d.keep.id);
     if(social(removed))assert(social(kept),'Kept duplicate lost a social profile: '+d.keep.id);
     if(phone(kept)){
       const data=[...kept.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(x=>JSON.parse(x[1])).find(x=>x['@type']==='LocalBusiness');
@@ -275,14 +305,33 @@ assert.deepEqual([...pages].filter(p=>!reached.has(p)),[]);
     }
   }
 }
-// Sunbiz-verified additions: stamp present, service area shown, and no street address anywhere on the profile.
+// Reviewed website corrections: exact visible and structured-data acceptance.
+{
+  const corrections=[...(overrides.websiteClears||[]).map(r=>({...r,replacement_url:null})),...(overrides.websiteReplacements||[])];
+  const escaped=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  assert.equal(new Set(corrections.map(r=>r.id)).size,corrections.length,'Duplicate website correction ID');
+  for(const r of corrections){
+    assert(ids.has(r.id),'Website correction lost profile '+r.id);
+    const h=read('profiles/'+r.id+'.html');
+    const tags=[...h.matchAll(/<a\b[^>]*>Visit business website<\/a>/g)].map(m=>m[0]);
+    if(r.replacement_url)assert(tags.length===1&&tags[0].includes('href="'+escaped(r.replacement_url)+'"'),'Replacement link missing '+r.id);
+    else assert.equal(tags.length,0,'Cleared website action still visible '+r.id);
+    const ld=[...h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap(m=>JSON.parse(m[1])).find(v=>v['@type']==='LocalBusiness');
+    assert(ld,'Missing LocalBusiness '+r.id);
+    const same=[ld.sameAs??[]].flat();
+    assert(!same.includes(r.listed_url),'Stale structured website '+r.id);
+    if(r.replacement_url)assert(same.includes(r.replacement_url),'Replacement structured website missing '+r.id);
+  }
+  console.log('Reviewed website corrections:',corrections.length,'exact profile checks');
+}
+// Sunbiz-sourced additions: source attributed, service area shown, and no street address anywhere on the profile.
 {
   assert.equal(sunbiz.size,sunbizAdditions.length);
   for(const a of sunbizAdditions){
     const row=ids.get(a.id);
     assert(row&&row[0]===a.name&&row[2]===a.city&&row[4]===a.industry,'Sunbiz addition missing from search data: '+a.id);
     const h=read('profiles/'+a.id+'.html');
-    assert(h.includes('<span class="sunbiz-badge">'+a.stamp.replaceAll('&','&amp;')+'</span>'),'Sunbiz stamp missing on '+a.id);
+    assert(h.includes('Listing source: Florida Division of Corporations (Sunbiz).')&&!h.includes(a.source),'Sunbiz attribution on '+a.id);
     assert(h.includes('<dt>Service area</dt><dd>'+a.serviceArea+'</dd>'),'Service area missing on '+a.id);
     assert(!h.includes('Published address')&&!h.includes('streetAddress'),'Street address published on '+a.id);
     if(a.businessNote)assert(h.includes('<p class="business-note">'+a.businessNote.replaceAll('&','&amp;')+'</p>'),'Business note missing on '+a.id);
@@ -309,18 +358,17 @@ function pagedIndustryHas(p,id){
   assert.equal(nonprofits.size,1228,'Expected 1,228 net-new IRS 501(c)(3) nonprofits');
   assert.equal(nonprofitBadges.size,140,'Expected 140 existing listings badged as IRS 501(c)(3)');
   const coords=JSON.parse(read('assets/marion-coordinates.json'));
-  const stamps=JSON.parse(read('assets/dbpr-verified.json'));
   const mapped=JSON.parse(read('assets/mapped-addresses.json'));
   const mappedIds=new Set(mapped.map(([,id])=>id));
   const offer=playbookOffer.replaceAll('&','&amp;');
   for(const [id,p] of contractors){
     const h=read('profiles/'+id+'.html');
-    assert(h.includes('<span class="dbpr-badge">'+dbprLicenseLabel(p).replaceAll('&','&amp;')+'</span>'),'DBPR stamp missing on service-area contractor '+id);
+    assert(h.includes('Listing source: Florida Department of Business and Professional Regulation (DBPR).'),'Missing DBPR attribution on '+id);
     assert(h.includes('<dt>Service area</dt><dd>'+p.serviceArea.replaceAll('&','&amp;')+'</dd>'),'Service area missing on '+id);
     assert(h.includes(offer),'Lean Contractor Playbook offer missing on '+id);
-    assert(h.includes('no street address is published'),'Service-area statement missing on '+id);
-    for(const l of p.licenses)assert(h.includes('<li>'+l.number+' '),'License '+l.number+' missing on '+id);
-    assert.deepEqual(stamps[id],p.licenses.map(l=>l.number),'Search stamp mismatch on '+id);
+    const playbook=h.match(/<section class="playbook-offer">[\s\S]*?<\/section>/)?.[0]||'';
+    assert(playbook.includes('href="/business-index/?claim='+encodeURIComponent(id)+'">Claim or verify this listing</a>'),id+' playbook must honor local claim gate');
+    assert(/no street address is published/i.test(h),'Service-area statement missing on '+id);
     assert(!coords[id]&&!mappedIds.has(id),'Service-area contractor must not be pinned or mapped: '+id);
     const list=read('industries/'+p.category.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.html');
     assert(list.includes('profiles/'+id+'"')||pagedIndustryHas(p,id),'Service-area contractor missing from its industry pages: '+id);
@@ -336,12 +384,10 @@ function pagedIndustryHas(p,id){
   }
   const badges=[...files].filter(f=>f.startsWith('profiles/')&&f.endsWith('.html')&&read(f).includes('<span class="nonprofit-badge">')).length;
   assert.equal(badges,nonprofits.size+nonprofitBadges.size,'Unexpected nonprofit badge count');
-  const profileBadges=[...files].filter(f=>f.startsWith('profiles/')&&f.endsWith('.html')&&read(f).includes('class="dbpr-badge"')).length;
-  assert.equal(profileBadges,dbpr.size+contractors.size,'Unexpected DBPR badge count');
-  assert.equal(Object.keys(stamps).length,dbpr.size+contractors.size,'dbpr-verified.json count');
+  assert(![...contractors.values(),...sunbiz.values()].some(p=>['licenses','status','stamp','reinstated','documentNumber','individual','key','source'].some(k=>k in p)));
   // Lean Contractor Playbook offer on every trade page that lists service-area contractors.
   const trades=new Set([...contractors.values()].map(p=>'industries/'+p.category.toLowerCase().replace(/[^a-z0-9]+/g,'-')));
-  for(const t of trades)assert(read(t+'.html').includes(offer),'Lean Contractor Playbook offer missing on '+t);
+  for(const t of trades){const h=read(t+'.html');assert(h.includes(offer),'Lean Contractor Playbook offer missing on '+t);assert(h.includes('href="/business-index/#directory-search">Find or claim a contractor listing</a>'),t+' must route owner search locally');}
   // Nonprofits hub.
   assert(pages.has('nonprofits'),'Nonprofits hub missing');
   const hub=read('nonprofits.html');
@@ -368,8 +414,10 @@ function pagedIndustryHas(p,id){
   assert(pages.has('free-website'),'free-website page missing');
   const fw=read('free-website.html');
   assert(fw.includes('<link rel="canonical" href="'+base+'/free-website">'),'free-website canonical');
-  assert(fw.includes('https://www.ocalaassetsecurity.com/business?service=free-website'),'free-website CTA');
-  assert(fw.includes('class="website-preview-card"'),'free-website preview card');
+  assert(fw.includes('https://www.ocalaassetsecurity.com/business?type=free-website'),'free-website CTA');
+  assert(!fw.includes('Claim your listing &amp; request'),'Commercial request must not be described as owner verification');
+  assert(!/service=free-website|555-0199|Marion County Trade &amp; Service LLC/.test(fw),'Wrong form or fictitious contact');
+  assert(fw.includes('class="website-preview-card"'),'free-website request instructions');
   assert(sitemapUrls.includes(base+'/free-website'),'free-website missing from sitemap');
   const css=read('assets/directory.css');
   assert(css.includes('a:hover')&&css.includes('.cta:hover'),'hover highlight styles missing from directory.css');
@@ -389,15 +437,23 @@ function pagedIndustryHas(p,id){
     const h=read(f);
     assert(h.includes(favicon),'Sentinel favicon tag missing on '+f);
     const footer=h.match(/<footer>[\s\S]*?<\/footer>/)?.[0]||'';
+    if(f==='index.html')assert(h.indexOf('<footer>')>h.indexOf('id="scroll"') &&
+      h.indexOf('</footer>')<h.indexOf('id="detail"'),'Footer must scroll with search results');
+    for(const required of [attribution,'Sentinel is not a government agency, and a listing is not a government or Sentinel endorsement','<a href="mailto:contact.watchtowerer@gmail.com?subject=Correct%20or%20remove%20a%20Sentinel%20listing">Correct or remove a listing</a>',
+      auditLogLine])
+      assert(footer.includes(required),'Missing footer disclosure on '+f);
+    assert(!h.includes('Verified against FL DBPR'),'Overstated verification on '+f);
     assert(footer.includes('<a href="https://www.ocalaassetsecurity.com/privacy">Privacy Policy</a>'),'Privacy Policy footer link missing on '+f);
     assert(footer.includes('<a href="https://www.ocalaassetsecurity.com/terms">Terms of Use</a>'),'Terms of Use footer link missing on '+f);
     assert(h.includes('class="audit-log"')&&h.includes('class="footer-nonprofits"'),'Existing footer markup lost on '+f);
     checked++;
   }
   const pins=JSON.parse(read('assets/map-pins.json')),pinCoords=JSON.parse(read('assets/marion-coordinates.json'));
-  for(const id of [...pins.verified,...pins.nonprofit])assert(pinCoords[id],'Map pin style listed for an unmapped listing: '+id);
-  for(const id of [...contractors.keys(),...nonprofits.keys(),...sunbiz.keys()])assert(!pins.verified.includes(id)&&!pins.nonprofit.includes(id),'Service-area listing in map pin styles: '+id);
-  console.log('Sentinel favicon + Privacy/Terms footer on',checked,'directory pages · map pin styles: verified',pins.verified.length,'· nonprofit',pins.nonprofit.length);
+  assert.deepEqual(Object.keys(pins),['nonprofit']);
+  assert.deepEqual(pins.nonprofit,[...nonprofitBadges.keys()].filter(id=>pinCoords[id]).sort());
+  for(const id of pins.nonprofit)assert(pinCoords[id],'Map pin style listed for an unmapped listing: '+id);
+  for(const id of [...contractors.keys(),...nonprofits.keys(),...sunbiz.keys()])assert(!pins.nonprofit.includes(id),'Service-area listing in map pin styles: '+id);
+  console.log('Sentinel favicon + Privacy/Terms footer on',checked,'directory pages · nonprofit pins',pins.nonprofit.length);
 }
 // Profile QR Code button on every Marion profile, the client-side QR encoder asset, and Founding Member #001 contact details.
 {
@@ -424,8 +480,8 @@ function pagedIndustryHas(p,id){
   assert(!alex.includes('Published address'),'Published address on Marion Fence LLC');
   assert(!alex.includes('free-website-offer')&&!alex.includes('No website listed yet?'),'No-Website free-website callout still shown on Marion Fence LLC');
   assert(alex.includes('data-service-area-only="true"')&&alex.includes('<dt>Service area</dt>'),'Marion Fence LLC lost service-area privacy');
-  assert(alex.includes('Founding Member #001')&&alex.includes('L17000133858'),'Marion Fence LLC founding badge missing');
-  assert(alex.includes('data-qr-subtitle="SENTINEL VERIFIED · FOUNDING MEMBER #001"'),'Marion Fence LLC QR subtitle');
+  assert(alex.includes('Founding Member #001')&&!alex.includes('L17000133858'),'Marion Fence LLC founding badge missing');
+  assert(alex.includes('data-qr-subtitle="SENTINEL · FOUNDING MEMBER #001"'),'Marion Fence LLC QR subtitle');
   assert(!JSON.parse(read('assets/marion-coordinates.json'))[alexId],'Marion Fence LLC must not be pinned');
   console.log('QR Code button on',withQr,'profiles · sentinel-qr.js encoder present · Marion Fence LLC website + phone, no street address, no free-website callout');
 }

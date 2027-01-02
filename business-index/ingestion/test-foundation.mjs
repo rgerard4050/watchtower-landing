@@ -30,7 +30,7 @@ async function setUp(t, ids = [1]) {
   function prepare(format, file, options = [], day = "2026-01-02") {
     const path = join(work, format + ".sql");
     rmSync(path, { force: true });
-    const result = JSON.parse(execFileSync("python3", [join(root, "ingest.py"), format, file,
+    const result = JSON.parse(execFileSync("python3", ["-c", "import sys;sys.path.insert(0,sys.argv.pop(1));from ingest import foundation_test_main;foundation_test_main()", root, format, file,
       "--archive", join(work, "archive"), "--sql", path, "--url", "https://example.test/source",
       "--source-date", day, "--collected-at", "2026-01-03T12:00:00Z", ...options], { encoding: "utf8" }));
     const sql = readFileSync(path, "utf8");

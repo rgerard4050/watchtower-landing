@@ -49,6 +49,8 @@ def save_once(path, obj):
 
 
 def run(code="12083", *, online=False):
+    if online or code != '12083':
+        raise ValueError('Only offline Marion history is available')
     catalog = counties()
     boxes = tiles(catalog[code])
     checkpoint = OUT/(code+"-checkpoint.json")

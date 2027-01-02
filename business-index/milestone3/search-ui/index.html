@@ -12,7 +12,7 @@
 <script defer src="/business-index/assets/maplibre-gl.js"></script>
 <script type="module" src="/business-index/assets/modern-search.js"></script></head>
 <body class="discovery" data-sheet="partial">
-<header><a class="brand" href="/business-index/"><img width="60" height="60" src="/business-index/assets/sentinel-logo.png" alt=""><span>Sentinel<small>Business Index</small></span></a><nav aria-label="Primary"><a href="/business-index/">Directory</a><a href="/business-index/locations">Locations</a><a href="/business-index/industries">Industries</a><a href="https://www.ocalaassetsecurity.com/business">Get Verified</a></nav></header>
+<header><a class="brand" href="/business-index/"><img width="60" height="60" src="/business-index/assets/sentinel-logo.png" alt=""><span>Sentinel<small>Business Index</small></span></a><nav aria-label="Primary"><a href="/business-index/">Directory</a><a href="/business-index/locations">Locations</a><a href="/business-index/industries">Industries</a><a href="#directory-search" data-owner-search>Find or claim</a></nav></header>
 <main>
 <section class="workspace" aria-label="Business discovery">
 <div class="map-stage">
@@ -58,14 +58,14 @@
 <button type="button" data-local="familyOwned" aria-pressed="false">Family-Owned</button>
 </div>
 <div id="results">
-<div class="summary"><h1>Ocala &amp; Marion County Business Directory</h1><p id="search-status" role="status">Loading businesses…</p></div>
-<div id="scroll"><ul id="matched-businesses"></ul><button id="more-matches" hidden>More results</button>
-<div id="browse"><!-- county-browse --><p><a href="/business-index/industries">All industries</a> · <a href="/business-index/sources">Sources</a></p></div></div>
+<div class="summary"><h1>Ocala &amp; Marion County Business Directory</h1><p id="search-status" role="status" tabindex="-1">Loading businesses…</p></div>
+<div id="scroll"><section id="category-discovery" aria-labelledby="discovery-title" hidden><h2 id="discovery-title">Explore local categories</h2><p>Choose a category or search by name, service or city. Counts reflect published listings, not verified active businesses.</p><div id="discovery-categories"></div><p id="owner-discovery-note"></p><a href="#directory-search" data-owner-search>Find your business</a> · <a href="/business-index/sources">How we verify listings</a></section><ul id="matched-businesses"></ul><button id="more-matches" hidden>More results</button>
+<div id="browse"><!-- county-browse --><p><a href="/business-index/industries">All industries</a> · <a href="/business-index/sources">Sources</a></p></div><footer></footer></div>
 </div>
 <article id="detail" hidden></article>
 </section>
 </section>
 </main>
 <dialog id="nav-dialog"><button data-icon="X" aria-label="Close navigation"></button>
-<strong>Sentinel Business Index</strong><a href="/business-index/">Directory</a><a href="/business-index/locations">Locations</a><a href="/business-index/industries">Industries</a><a href="https://www.ocalaassetsecurity.com/business">Get Verified</a><a href="/business-index/sources">Sources and verification</a></dialog>
+<strong>Sentinel Business Index</strong><a href="/business-index/">Directory</a><a href="/business-index/locations">Locations</a><a href="/business-index/industries">Industries</a><a href="#directory-search" data-owner-search>Find or claim</a><a href="/business-index/sources">Sources and verification</a></dialog>
 </body></html>

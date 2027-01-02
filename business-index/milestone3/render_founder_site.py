@@ -148,50 +148,17 @@ query.addEventListener('input', search); search();</script>'''
 
 
 def registry_section(snapshot, gaps):
-    if snapshot["project"] != PROJECT:
-        raise ValueError("Refusing non-staging registry snapshot")
-    totals = snapshot["totals"]
-    facts = snapshot["registrations"]
-    counts = "".join(f'<div><dt>{k.title()}</dt><dd>{int(totals[k]):,}</dd></div>'
-                     for k in ("entities", "observations", "evidence", "quarantine"))
-    offsets = " · ".join(f'{escape(k[:2].upper())} {int(v):,}' for k, v in sorted(totals["cursors"].items()))
-    filings = []
-    groups = {}
-    for row in sorted(facts, key=lambda x: x["filed"], reverse=True):
-        if not re.fullmatch(r"[a-f0-9]{64}", row["sha"]):
-            raise ValueError("Invalid receipt digest")
-        key = (row["provider"], row["filed"], " ".join(row["name"].split()[:3]))
-        groups.setdefault(key, set()).add(row["id"])
-        filings.append(f'<li>{escape(row["filed"])} · <strong>{escape(row["name"])}</strong> · '
-                       f'{link(row["source"], row["provider"][:2].upper()+" "+row["id"])}'
-                       f'<small> · {escape(row["locator"])} · SHA-256 {row["sha"][:12]}</small></li>')
-    clusters = "".join(f'<p><strong>{escape(prefix)}</strong> · {len(ids)} registrations on {escape(day)} '
-                       f'in {escape(provider[:2].upper())}. Check common ownership and permits before treating these as a project.</p>'
-                       for (provider, day, prefix), ids in groups.items() if len(ids) >= 3 and len(prefix.split()) == 3)
-    review = []
-    for status in sorted({r["status"] for r in gaps}):
-        subset = [r for r in gaps if r["status"] == status]
-        items = "".join(f'<li>{escape(r["name"])} · {escape(r["address"])}<br>'
-                        f'{escape(r["note"])} {link(r["url"], "Evidence")}</li>' for r in subset)
-        review.append(f'<details><summary>{escape(status)} ({len(subset)})</summary><ul>{items}</ul></details>')
-    project = ""
-    for r in gaps:
-        if r["status"] == "Redevelopment" and r["name"] == "Robles Park Village":
-            project += f"""<h3>Robles Park South · Tampa</h3>
-<p>The September 3 council agenda lists a Phase 1 agreement for public infrastructure. Check the executed agreement and current procurement notices before pursuing work. No open bid verified.</p>
-<p>{link(r['url'], 'Housing Authority history')} · {link('https://www.tampamonitor.com/tampa-city-council/agendas/9-3-26-regular-meeting/', 'Agenda item DEO26-26532')}</p>"""
-        if r["url"] == "https://bos.com/tampa/":
-            project += f"""<h3>BOS Tampa · Furniture recovery</h3>
-<p>The Florida Business Interiors showroom address and phone match BOS Tampa. BOS describes decommissioning, resale and recycling through AOI. Check local coverage and overflow needs before treating BOS as a recovery partner. No request for services observed.</p>
-<p>{link(r['url'], 'Showroom evidence')} · {link('https://bos.com/360/services/decommissioning/', 'Recovery services')}</p>"""
-    return f"""<!-- registry:start --><section id="registry"><h2>National acquisition</h2>
-<p>Staging snapshot · {escape(snapshot['at'])}</p><dl class="results">{counts}</dl>
-<p>Next source offsets · {offsets}</p><h2>Commercial signals</h2>{project}{clusters}
-<details open><summary>Recent registrations ({len(filings)})</summary>
-<p>Up to 500 records filed in the previous ten days or today. Registration alone does not establish an operating location or purchase intent.</p>
-<ul>{''.join(filings)}</ul></details>
-<h3>Tampa website review ({len(gaps)})</h3>
-<p>Private source matches only. Existing monitoring targets are unchanged.</p>{''.join(review)}</section><!-- registry:end -->"""
+    if (snapshot.get("project") != PROJECT or snapshot.get("scope") != "marion-dbpr-sunbiz"
+            or gaps or "registrations" in snapshot):
+        raise ValueError("Only the private Marion DBPR and Sunbiz summary is supported")
+    labels = {"source_keys": "Source records", "businesses": "Distinct matched profiles",
+              "pending_reviews": "Current reviews", "material_changes": "Changes"}
+    if any(type(snapshot.get(k)) is not int or snapshot[k] < 0 for k in labels):
+        raise ValueError("Invalid Marion summary")
+    counts = "".join(f"<dt>{label}</dt><dd>{snapshot[key]:,}</dd>" for key,label in labels.items())
+    return ('<!-- registry:start --><section id="registry"><h2>Marion County</h2>'
+            f'<p>DBPR and Sunbiz as of {escape(snapshot["at"])}</p>'
+            f'<dl class="results">{counts}</dl></section><!-- registry:end -->')
 
 
 def refresh_registry(destination, snapshot, gaps):
@@ -209,6 +176,12 @@ def refresh_registry(destination, snapshot, gaps):
 
 
 def render(export, destination, *, intelligence=None):
+    if export.get("scope") == "marion-dbpr-sunbiz":
+        summary = registry_section(export, [])
+        body = "<p>Founder-only staging snapshot</p>" + summary
+        (destination/"operator.html").write_text(page("Operator dashboard", body, has_report=False),
+                                                encoding="utf-8")
+        return
     if export["project"] != PROJECT:
         raise ValueError("Refusing non-staging export")
     profiles = export.get("profiles")
