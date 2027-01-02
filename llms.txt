@@ -12,8 +12,8 @@
 ## Agent discovery
 
 - [Agent API overview](https://www.ocalaassetsecurity.com/agents): Machine-readable commercial intelligence interface.
-- [API catalog](https://www.ocalaassetsecurity.com/api/v1/catalog): Declared resources and pricing; consult current runtime responses for availability.
-- [OpenAPI](https://www.ocalaassetsecurity.com/openapi.json): Interface specification, not evidence of live settlement.
+- [API catalog](https://www.ocalaassetsecurity.com/api/v1/catalog): Read-only availability; agent and AI listing generation services are paused, and no provider request or payment is accepted.
+- [OpenAPI](https://www.ocalaassetsecurity.com/openapi.json): Paused interface specification, not evidence of live settlement.
 - [Agent card](https://www.ocalaassetsecurity.com/.well-known/agent.json): Agent discovery metadata.
 
 ## Limitations

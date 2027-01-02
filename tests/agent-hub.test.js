@@ -55,7 +55,7 @@ function requestJson(urlValue, options = {}) {
   });
 }
 
-test('catalog exposes three production paid resources', () => {
+test('offline catalog contract documents three historical paid resources', () => {
   const catalog = publicCatalog();
   assert.equal(catalog.protocol, 'x402-v2');
   assert.deepEqual(Object.keys(catalog.endpoints), ['refine', 'asset', 'matrix']);
@@ -120,7 +120,10 @@ test('public catalog is reachable without payment', async () => {
     const response = await requestJson(`${origin}/api/v1/catalog`);
     assert.equal(response.status, 200);
     const body = response.json();
-    assert.equal(body.status, 'production');
+    assert.equal(body.status, 'paused');
+    assert.equal(body.available,false);
+    assert.equal(body.payment_enabled,false);
+    assert.deepEqual(body.endpoints,{});
   });
 });
 
@@ -143,7 +146,7 @@ test('paid provider work fails closed when x402 credentials are absent', async (
       });
       assert.equal(response.status, 503);
       const body = response.json();
-      assert.equal(body.code, 'X402_NOT_CONFIGURED');
+      assert.equal(body.code, 'SERVICE_PAUSED');
     });
   } finally {
     if (previous.payTo) process.env.X402_PAY_TO = previous.payTo;
@@ -152,15 +155,21 @@ test('paid provider work fails closed when x402 credentials are absent', async (
   }
 });
 
-test('malformed JSON is rejected before provider or payment work', async () => {
+test('paused service rejects even malformed JSON before provider or payment work', async () => {
   await withServer(async origin => {
     const response = await requestJson(`${origin}/api/v1/refine-data`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{not-json',
     });
-    assert.equal(response.status, 400);
+    assert.equal(response.status, 503);
     const body = response.json();
-    assert.equal(body.code, 'INVALID_JSON');
+    assert.equal(body.code, 'SERVICE_PAUSED');
   });
+});
+
+// Direct and consolidated aliases stay closed irrespective of configured provider credentials.
+test('all paused public provider aliases fail closed without reading requests',async()=>{
+ const paths=['/api/v1/refine-data','/api/v1/asset/value','/api/v1/procurement/matrix','/api/generate-listing','/api/generate-listing.js','/api/agent-hub?resource=refine','/api/agent-hub?resource=asset','/api/agent-hub?resource=matrix','/api/agent-hub?resource=legacy-listing'];
+ for(const url of paths){const headers={};const req={url,method:'POST',get body(){throw Error('Paused route read body')}};const res={setHeader(k,v){headers[k]=v},end(b){assert.equal(this.statusCode,503);assert.equal(JSON.parse(b).code,'SERVICE_PAUSED');assert.equal(headers['Cache-Control'],'no-store');}};app(req,res);}
 });
