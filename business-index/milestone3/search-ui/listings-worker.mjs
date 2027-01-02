@@ -507,12 +507,29 @@ async function vetOwner(db,env,url,data){
 async function withdrawAuthority(db,data){
  const id=validId(data.id),note=reviewEvidence(data);
  if(!id||note.length<12)return bad();
- const stamp=now(),decision=crypto.randomUUID();
- const withdraw=db.prepare('UPDATE listing_contact_authorizations SET revoked_at=? WHERE business_id=? AND revoked_at IS NULL').bind(Date.now(),id);
+ const stamp=now(),at=Date.now(),decision=crypto.randomUUID();
+ const withdraw=db.prepare('UPDATE listing_contact_authorizations SET revoked_at=? WHERE business_id=? AND revoked_at IS NULL').bind(at,id);
+ // Preserve the former public projection and its revision in private history.
+ // Every subsequent write is gated by this transaction's unique receipt.
  const audit=db.prepare(`INSERT INTO listing_claim_history(id,business_id,event,evidence,created_at)
- SELECT ?,?,'revoked',?,? WHERE changes()=1`).bind(decision,id,JSON.stringify({kind:'withdrawal',note}),stamp);
- const revoke=db.prepare('UPDATE listing_owner_credentials SET revoked_at=? WHERE business_id=? AND EXISTS(SELECT 1 FROM listing_claim_history WHERE id=?)').bind(stamp,id,decision);
- const [result]=await db.batch([withdraw,audit,revoke]);
+ SELECT ?,?,'revoked',json_object('kind','withdrawal','note',?,'previous',
+ json((SELECT json_object('claim_status',claim_status,'revision',revision,'last_verified',last_verified,
+ 'phone',phone,'website',website,'hours',hours,'short_description',short_description,'services',services,
+ 'is_locally_owned',is_locally_owned,'is_veteran_owned',is_veteran_owned,'is_equine',is_equine,'is_family_owned',is_family_owned)
+ FROM listing_state WHERE business_id=?))),? WHERE changes()=1`).bind(decision,id,note,id,stamp);
+ const guard='EXISTS(SELECT 1 FROM listing_claim_history WHERE id=? AND business_id=?)';
+ const revoke=db.prepare('UPDATE listing_owner_credentials SET revoked_at=? WHERE business_id=? AND '+guard).bind(stamp,id,decision,id);
+ const stale=db.prepare("UPDATE listing_contact_challenges SET expires_at=min(expires_at,?) WHERE business_id=? AND consumed_at IS NULL AND "+guard).bind(at,id,decision,id);
+ const reject=db.prepare("UPDATE listing_edit_requests SET status='rejected',decided_at=?,evidence=? WHERE business_id=? AND status='pending' AND "+guard).bind(stamp,'Authority withdrawn: '+decision,id,decision,id);
+ // An explicit authority withdrawal is distinct from credential-only revoke.
+ // The original profile and reviewed historical receipts remain intact, but
+ // neither an old edit nor a former owner's field/flag may reappear on a
+ // later claim without fresh consent and review. The revision trigger advances.
+ const invalidate=db.prepare(`UPDATE listing_state SET claim_status='unclaimed',owner_token=NULL,last_verified=NULL,last_updated=?,
+ phone=NULL,website=NULL,hours=NULL,short_description=NULL,services=NULL,
+ is_locally_owned=0,is_veteran_owned=0,is_equine=0,is_family_owned=0
+ WHERE business_id=? AND ${guard}`).bind(stamp,id,decision,id);
+ const [result]=await db.batch([withdraw,audit,revoke,stale,reject,invalidate]);
  return result.meta.changes?json({receipt:decision}):json({error:'No active authorization.'},409);
 }
 

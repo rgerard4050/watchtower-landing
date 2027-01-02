@@ -16,7 +16,7 @@ function fixture(options={}){
  const sent=[],pending=[];
  const env={LISTINGS:db,LISTINGS_ADMIN_TOKEN:adminKey,DIRECTORY_SELF_SERVICE_ENABLED:'true',DIRECTORY_CONTACT_HMAC:hmacKey,DIRECTORY_TURNSTILE_SECRET:'test-turnstile-secret',DIRECTORY_CONTACT_TRANSPORT:{fetch:async request=>{assert.equal(request.url,'https://directory-contact-transport.internal/send');const body=await request.json();sent.push(body);return Response.json(options.badSend?{accepted:true,challenge:'wrong'}:{accepted:true,challenge:body.challenge});}},ASSETS:{fetch:()=>Response.json([['Sentinel / Ocala Asset Security',id,'Ocala','Marion County','Software Development'],['fixture',other,'Ocala','Marion County','Software Development']])}};
  const oldFetch=globalThis.fetch;globalThis.fetch=async(url,init)=>{assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify');const data=JSON.parse(init.body);assert.equal(data.secret,env.DIRECTORY_TURNSTILE_SECRET);return Response.json({success:data.response==='test-bot-ok',hostname:options.badHost?'wrong.test':'directory.test',action:'directory-contact',challenge_ts:new Date().toISOString()});};
- const call=async(path,body,settings=env,headers={})=>{const r=await worker.fetch(new Request(origin+'/api/directory-'+path,{method:body?'POST':'GET',headers:{'content-type':'application/json',origin,'CF-Connecting-IP':'192.0.2.1',...headers},body:body?JSON.stringify(body):undefined}),settings,{waitUntil:p=>pending.push(p)});return {status:r.status,body:await r.json()}};
+ const call=async(path,body,settings=env,headers={})=>{const r=await worker.fetch(new Request(origin+'/api/directory-'+path,{method:body?'POST':'GET',headers:{'content-type':'application/json',origin,'CF-Connecting-IP':'192.0.2.1',...headers},body:body?JSON.stringify(body):undefined}),settings,{waitUntil:p=>pending.push(p)});return {status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')}};
  const drain=async()=>{await Promise.all(pending.splice(0))};
  const authorize=(listing=id,contact=contactHash,receipt='fixture-reviewed-contact-receipt')=>sqlite.prepare('INSERT INTO listing_contact_authorizations VALUES(?,?,?,?,NULL)').run(listing,contact,receipt,Date.now()+900000);
  const row=()=>sqlite.prepare('SELECT * FROM listing_state WHERE business_id=?').get(id);
@@ -75,3 +75,62 @@ test('atomic listing/contact/global/IP quota admission and no sends after cap',a
  }finally{f.cleanup()}});
 
 test('wrong Turnstile hostname cannot reserve or send',async()=>{const f=fixture({badHost:true});try{f.authorize();assert.equal((await f.call('contact-start',f.start)).status,403);await f.drain();assert.equal(f.sent.length,0);assert.equal(f.sqlite.prepare('SELECT count(*) n FROM listing_contact_challenges').get().n,0)}finally{f.cleanup()}});
+
+test('authority withdrawal revokes public status and surplus contact action, preserves private history, invalidates stale edits and requires fresh consent',async()=>{
+ const f=fixture();try{
+ const admin=data=>f.call('admin',data,f.env,{authorization:'Bearer '+adminKey});
+ const vet={id,email:mail,action:'vet_owner',method:'signed_mandate',contact_verified:true,authority_verified:true,review_evidence:'Independent signed authority fixture'};
+ async function login(start=f.start){
+  assert.equal((await f.call('contact-start',start)).status,202);await f.drain();
+  const c=f.sent.at(-1),r=await f.call('contact-confirm',{...f.confirm(c),...start});
+  assert.equal(r.status,200);assert.match(r.cookie,/HttpOnly; Secure; SameSite=Strict/);
+  return r.cookie.split(';')[0];
+ }
+ assert.equal((await admin(vet)).status,200);
+ const cookie=await login();
+ assert.equal((await f.call('owner',{id:other,action:'resume'},f.env,{cookie})).body.expires,null);
+ const first=await f.call('owner',{id,website:'https://former-owner.example.test',consent:true},f.env,{cookie});
+ assert.equal(first.status,200);
+ const review={id,action:'approve_edit',rights_verified:true,review_evidence:'Independent rights and consent review fixture'};
+ assert.equal((await admin({...review,revision:f.row().revision,edit_id:first.body.receipt})).status,200);
+ assert.equal((await f.call('state?id='+id)).body.rows[0].website,'https://former-owner.example.test');
+ const pending=await f.call('owner',{id,website:'https://stale-pending.example.test',consent:true},f.env,{cookie});
+ assert.equal(pending.status,200);
+ // Outstanding recovery code must be unusable after authority withdrawal.
+ assert.equal((await f.call('contact-start',f.start)).status,202);await f.drain();
+ const outstanding=f.sent.at(-1),revision=f.row().revision;
+ const withdraw=await admin({id,action:'withdraw_authority',review_evidence:'Independent authority withdrawn'});
+ assert.equal(withdraw.status,200);
+ assert.equal(f.row().revision,revision+1);
+ assert.equal((await f.call('owner',{id,action:'resume'},f.env,{cookie})).body.expires,null);
+ assert.equal((await f.call('owner',{id,phone:'555-0100',consent:true},f.env,{cookie})).status,403);
+ assert.equal((await f.call('contact-confirm',f.confirm(outstanding))).status,403);
+ const pub=(await f.call('state?id='+id)).body.rows[0];
+ assert.equal(pub.claim_status,'unclaimed');assert.equal(pub.last_verified,null);assert.equal(pub.website,null);
+ assert.ok(!JSON.stringify(pub).includes(mail));
+ assert.equal((await admin({...review,revision,edit_id:pending.body.receipt})).status,409);
+ assert.equal((await admin({...review,revision:f.row().revision,edit_id:pending.body.receipt})).status,409);
+ const history=(await f.call('admin?view=audit&id='+id,undefined,f.env,{authorization:'Bearer '+adminKey})).body.rows;
+ const receipt=history.find(r=>r.id===withdraw.body.receipt);
+ const previous=JSON.parse(receipt.evidence).previous;
+ assert.equal(previous.website,'https://former-owner.example.test');
+ assert.equal(f.sqlite.prepare('SELECT status FROM listing_edit_requests WHERE id=?').get(first.body.receipt).status,'approved');
+ assert.equal(f.sqlite.prepare('SELECT status FROM listing_edit_requests WHERE id=?').get(pending.body.receipt).status,'rejected');
+ // Fresh representative uses a separately reviewed inbox. Old approved rights
+ // cannot reappear merely because listing_state becomes approved again.
+ const nextMail='new-owner@example.test';
+ assert.equal((await admin({...vet,email:nextMail})).status,200);
+ const nextCookie=await login({...f.start,email:nextMail});
+ assert.equal((await f.call('state?id='+id)).body.rows[0].website,null);
+ assert.equal((await f.call('owner',{id,action:'resume'},f.env,{cookie})).body.expires,null);
+ assert.ok((await f.call('owner',{id,action:'resume'},f.env,{cookie:nextCookie})).body.expires);
+ const fresh=await f.call('owner',{id,website:'https://former-owner.example.test',consent:true},f.env,{cookie:nextCookie});
+ assert.equal(fresh.status,200);
+ assert.equal((await admin({...review,revision:f.row().revision,edit_id:fresh.body.receipt})).status,200);
+ assert.equal((await f.call('state?id='+id)).body.rows[0].website,'https://former-owner.example.test');
+ // Credential-only revoke does not assert that business authority was withdrawn.
+ assert.equal((await admin({id,revision:f.row().revision,action:'revoke',review_evidence:'Credential-only revocation fixture'})).status,200);
+ assert.equal((await f.call('owner',{id,action:'resume'},f.env,{cookie:nextCookie})).body.expires,null);
+ const current=(await f.call('state?id='+id)).body.rows[0];assert.equal(current.claim_status,'approved');assert.equal(current.website,'https://former-owner.example.test');
+ }finally{f.cleanup()}
+});
