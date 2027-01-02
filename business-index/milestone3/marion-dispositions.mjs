@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
+import {ownerSubmission,ownerSubmissionRow} from './marion-owner-submission.mjs';
 const spec=JSON.parse(readFileSync(new URL('./marion-reviewed-dispositions.json',import.meta.url),'utf8'));
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -17,8 +18,10 @@ for(const r of dispositions.values()){
  for(const v of r.source_urls){const u=new URL(v);assert(u.protocol==='https:'&&!u.username&&!u.password);}
 }
 export function projectRows(bytes){
- assert.equal(sha(bytes),spec.search_sha256,'Search baseline changed');
- const rows=JSON.parse(bytes), ids=new Set(rows.map(r=>r[1]));assert.equal(ids.size,10464);
+ const rows=JSON.parse(bytes), ids=new Set(rows.map(r=>r[1]));
+ const owner=rows.filter(r=>r[1]===ownerSubmission.id);assert(owner.length<=1);if(owner.length)assert.deepEqual(owner[0],ownerSubmissionRow,'Owner-approved public fields changed');
+ assert.equal(sha(owner.length?JSON.stringify(rows.filter(r=>r[1]!==ownerSubmission.id)):bytes),spec.search_sha256,'Original search baseline changed');
+ assert.equal(ids.size,10464+owner.length);assert.equal(rows.length,ids.size);
  for(const r of rows){const d=dispositions.get(r[1]);if(!d)continue;
   assert.equal(sha(JSON.stringify(r)),d.row_sha256);assert.equal(r[0],d.original_name);assert(d.related.every(id=>ids.has(id)));
   if(!d.historical)r[0]=d.display_name;
@@ -84,7 +87,7 @@ export function renderProjectionWorker(text){
 }
 export function projectPage(html,path){
  const result=projectBrowse(html);
- if(path==='index.html')return result.replaceAll('Search 10,464 Marion County business listings','Search 10,435 Marion County directory listings (29 historical records retained)');
+ if(path==='index.html')return result.replaceAll('Search 10,464 Marion County business listings','Search 10,435 Marion County directory listings (29 historical records retained)').replaceAll('Search 10,465 Marion County business listings','Search 10,436 Marion County directory listings (29 historical records retained)');
  // The existing page count and pager are for all preserved published records,
  // including archived records. Only active entries stay in the current list.
  if(/^(?:locations|industries)(?:\/|\.html)/.test(path)||/class="directory-links listings"[^>]*data-start=/.test(result))return result.replace(/(<p class="lede">[\d,]+ Marion County )(business(?:es)?)(<\/p>)/,(_,a,b,c)=>a+'published records (including historical records)'+c);

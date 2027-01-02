@@ -52,12 +52,12 @@ export function addCoverageListings(rows){
   return {contractors,nonprofits,badges,licenses};
 }
 
-const facts=(items)=>'<dl class="facts">'+items.map(([k,v])=>'<div><dt>'+escape(k)+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>';
+export const facts=(items)=>'<dl class="facts">'+items.map(([k,v])=>'<div><dt>'+escape(k)+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>';
 
-function shell(id,name,city,industry,eyebrow,body){
+export function shell(id,name,city,industry,eyebrow,body,website=null){
   const url=origin+'/profiles/'+id;
   const data={'@context':'https://schema.org','@type':'LocalBusiness','@id':url,name,url,
-    address:{'@type':'PostalAddress',addressLocality:city,addressRegion:'FL',addressCountry:'US'},areaServed:'Marion County, FL'};
+    address:{'@type':'PostalAddress',addressLocality:city,addressRegion:'FL',addressCountry:'US'},areaServed:'Marion County, FL',...(website?{sameAs:[website]}:{})};
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow">'+
     '<title>'+escape(name+' in '+city+', FL')+' | Sentinel</title><meta name="description" content="'+escape(name)+' is listed for '+escape(city)+', Marion County, Florida, under '+escape(industry)+'.">'+
     '<link rel="canonical" href="'+url+'">'+

@@ -26,10 +26,11 @@ function stamp(r){
  return relativeStamp(r.lastUpdated,'Updated');
 }
 // Registry checks and owner approval are independent. Only an approved claim grants owner actions.
-const sourceLabels={dbpr:'FL DBPR',sunbiz:'FL Sunbiz',irs:'IRS',overture:'Overture Maps'};
+const sourceLabels={dbpr:'FL DBPR',sunbiz:'FL Sunbiz',irs:'IRS',ownerSubmitted:'Owner submitted',overture:'Overture Maps'};
 function listingSources(data){
  const sources=new Map();
- for(const key of ['dbpr','sunbiz','irs']){
+ for(const key of ['dbpr','sunbiz','irs','ownerSubmitted']){
+  if(key==='ownerSubmitted'&&data?.[key]===undefined)continue;
   if(!Array.isArray(data?.[key]))return null;
   for(const id of data[key])sources.set(id,key);
  }

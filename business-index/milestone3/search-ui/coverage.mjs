@@ -2,6 +2,7 @@
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
+import {ownerSubmission,ownerSubmissionRow} from '../marion-owner-submission.mjs';
 const rings=JSON.parse(readFileSync(new URL('marion-rings.json',import.meta.url)));
 export function inside(pair){
  if(!Array.isArray(pair)||pair.length!==2||!pair.every(Number.isFinite))return false;
@@ -17,7 +18,9 @@ export function validate(rows,coords){
  const ids=new Set(rows.map(r=>r[1]));
  const entries=Object.entries(coords);
  // 8,340 release records, or 8,314 after the 26 audited exact-duplicate copies are removed.
- assert([8340,8314,8316,10464].includes(ids.size),'Unexpected Marion listing count '+ids.size);
+ const owner=rows.filter(r=>r[1]===ownerSubmission.id);
+ if(owner.length){assert.equal(owner.length,1);assert.deepEqual(owner[0],ownerSubmissionRow);assert.equal(ids.size,10465);assert(!Object.hasOwn(coords,ownerSubmission.id),'Owner city-level profile cannot receive a pin');}
+ else assert([8340,8314,8316,10464].includes(ids.size),'Unexpected Marion listing count '+ids.size);
  if(ids.size===8340)assert.equal(entries.length,7475);
  else assert(entries.length<=7475,'More coordinates than the release');
  const points={};
