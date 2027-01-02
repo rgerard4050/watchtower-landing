@@ -154,3 +154,20 @@ nav a:hover,nav a:focus-visible{background:#ece3d1;color:#143528;text-decoration
 .qr-modal-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.6rem;margin-top:.6rem}
 .qr-modal-actions button{min-height:44px}
 body.qr-modal-open{overflow:hidden}
+
+/* Sentinel editorial palette: shared visual identity, independent directory behavior. */
+:root{--ink:#152832;--muted:#425b64;--paper:#f6f4ee;--card:#fffdf8;--line:#d6dfd9;--accent:#165d50;--accent-dark:#165d50}
+header{background:var(--card);border-bottom-color:var(--line)}
+.hero{background:radial-gradient(ellipse at 100% 0,#275a52 0,transparent 55%),linear-gradient(135deg,#142a37,#183e40);color:#fff;border-top:3px solid #c6a25b;border-radius:1.4rem;box-shadow:0 12px 30px #172f3520}
+.hero .eyebrow{color:#e7d4a2}
+.hero .lede{color:#e0eae3}
+.hero .cta,.profile-actions .cta{background:#efdfb6;color:#20352c;border-color:#ae8a3e;border-radius:.65rem}
+.hero .cta:hover,.hero .cta:focus-visible,.profile-actions .cta:hover,.profile-actions .cta:focus-visible{background:#fff5df;color:#20352c;border-color:#775b1d}
+.hero a:not(.cta){color:#efdfb6}
+.hero :focus-visible{outline-color:#ffe3a2}
+.profile{background:var(--card);border:1px solid var(--line);border-top:3px solid #c6a25b;border-radius:1.1rem;padding:clamp(1rem,3vw,2rem);box-shadow:0 7px 20px #131f2810}
+.profile h1{font-weight:500;letter-spacing:-.025em;font-size:clamp(1.95rem,5vw,3.7rem);line-height:1.12}
+.profile .facts{grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))}
+.profile .facts div,.free-website-offer,.benefit-card,.directory-links li a{border-color:var(--line);border-radius:.75rem}
+.profile .free-website-offer{border-left:3px solid #c6a25b}
+@media(prefers-reduced-motion:reduce){.cta,.cta-secondary,a{transition:none}.cta:active{transform:none}}
